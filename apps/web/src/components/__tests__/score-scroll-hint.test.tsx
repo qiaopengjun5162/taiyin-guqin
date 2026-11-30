@@ -18,7 +18,7 @@
  * 真实像素由 `scripts/verify-layout-geometry.mjs` 在真浏览器里量。
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { ScoreView } from "../score-view";

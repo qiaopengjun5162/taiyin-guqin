@@ -32,7 +32,6 @@
  */
 
 import type { JianziState, NoteColumn, NoteType, PitchSlide } from "./types";
-import { durationToBeats, pitchSlide } from "./jianzi";
 import { chineseNumToHui, fenToFraction, jianziToFrequency } from "./jianzi-pitch";
 import { DEFAULT_TUNING, type TuningId } from "./tuning";
 import { CONCERT_PITCH_DEFAULT } from "./concert-pitch";

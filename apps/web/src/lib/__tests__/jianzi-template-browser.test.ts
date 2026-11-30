@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const h = vi.hoisted(() => ({
-  recognizeSingle: vi.fn((_payload: string) =>
+  recognizeSingle: vi.fn<(payload: string) => string>(() =>
     JSON.stringify({ match: { name: "sm_zhong4", text: "中指四", distance: 7, margin: 3, score: 0.9 } }),
   ),
 }));

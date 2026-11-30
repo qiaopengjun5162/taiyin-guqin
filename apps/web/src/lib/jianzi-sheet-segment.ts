@@ -24,11 +24,6 @@ import {
 } from "./jianzi-template";
 import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
-const MIN_RUN = 3;
-const THRESH = 128;
-const COL_GAP_FRAC = 0.10;
-const ROW_GAP_FRAC = 0.10;
-
 /** 字格外接框（end-exclusive）。 */
 export interface CellBox {
   y0: number;

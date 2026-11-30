@@ -7,7 +7,6 @@ import {
   rgbaToLuma,
   parseTemplateIndex,
   recognizeLuma,
-  TEMPLATE_SIZE,
   type TemplateIndex,
 } from "../jianzi-template";
 
