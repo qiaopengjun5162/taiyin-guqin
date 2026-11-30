@@ -310,7 +310,7 @@ export function SequenceMode({
         <button
           onClick={handleTranslate}
           disabled={!input.trim() || loading || disabled}
-          className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300 disabled:opacity-30"
+          className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900 disabled:opacity-30"
         >
           {loading ? "翻译中…" : "翻译"}
         </button>
@@ -320,7 +320,7 @@ export function SequenceMode({
               <>
                 <button
                   onClick={handleConfirm}
-                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300"
+                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900"
                 >
                   确认全部
                 </button>
@@ -328,14 +328,14 @@ export function SequenceMode({
                   onClick={handleArrange}
                   disabled={arrangeLoading}
                   title="把整句当一个整体排指法：少换把、少跨弦，而不是每个音各自最舒服"
-                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300 disabled:opacity-30"
+                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900 disabled:opacity-30"
                 >
                   {arrangeLoading ? "编排中…" : "智能编排"}
                 </button>
                 <button
                   onClick={handleAiSelect}
                   disabled={aiLoading}
-                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300 disabled:opacity-30"
+                  className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900 disabled:opacity-30"
                 >
                   {aiLoading ? "优选中…" : "AI 优选"}
                 </button>
@@ -347,7 +347,7 @@ export function SequenceMode({
             )}
             <button
               onClick={handleClear}
-              className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300"
+              className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900"
             >
               清空
             </button>
@@ -374,7 +374,7 @@ export function SequenceMode({
         </p>
       )}
       {error && (
-        <p className="text-[10px] tracking-wider text-red-400/80">{error}</p>
+        <p className="text-[10px] tracking-wider text-red-700/90">{error}</p>
       )}
       {notes.length > 0 && notesTuning === tuning && (
         <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-1">

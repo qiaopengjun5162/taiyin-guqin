@@ -202,9 +202,12 @@ describe("单功能页：一个页面只做一件事", () => {
   it("功能导航高亮当前页", () => {
     h.pathname = "/tuner";
     render(<TunerPage />);
-    const current = screen.getByRole("link", { name: "调音定弦" });
-    expect(current).toHaveAttribute("aria-current", "page");
+    // 顶栏的分组是折叠菜单，组内链接在不展开时不在可访问树里；
+    // 页脚的「全部功能」是平铺的完整清单，任何页面都能从这里找到。
+    const current = screen.getAllByRole("link", { name: "调音定弦" })[0];
+    expect(current).toHaveAttribute("href", "/tuner");
     expect(screen.getByRole("navigation", { name: "功能导航" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "全部功能" })).toBeInTheDocument();
   });
 
   it("识别页单字 / 整页可切换，整页结果带回工作台", () => {

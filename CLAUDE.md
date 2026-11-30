@@ -359,6 +359,24 @@ export https_proxy=http://127.0.0.1:7890
 
 面向团队与 AI 协作者的统一约定，确保代码质量可被持续把控。
 
+### 动手前先读 [`docs/error-ledger.md`](./docs/error-ledger.md)
+
+**这是硬要求，不是建议。** 台账记的是「会复发的坑」：同一个错误形状第二次出现时，
+里面已经有对症的防复发手段（脚本 / 测试 / 规则）。
+
+为什么单独提出来：项目已有 `VERIFICATION.md` 的反模式清单（7 条，全是过程性的：
+假确认、假闸门、没红过的测试），也已有 13 个自动闸门，但 2026-11-28 仍然踩了
+两个它们都覆盖不到的坑——「规格漏了一整片取值空间」和「从没人量过的东西」。
+那两类坑记在台账里，不在这里。
+
+| 时机 | 动作 |
+|---|---|
+| 改 `crates/`、`scripts/verify-*`、布局，或新增枚举/映射前 | 扫一遍台账的「同类坑」 |
+| 修完一个 bug 准备收工前 | 问「这个形状会复发吗」，会就加一条 |
+| 想加规则时 | 先找能自动化的；写不进闸门才写规则 |
+
+`just verify-agent-docs` 会检查台账链接是否失效（它同时守 `AGENTS.md` 转发）。
+
 ### pre-commit 机制（唯一）
 - 统一使用 **git native hook + `just`**，不使用 python 的 pre-commit 框架（原 `.pre-commit-config.yaml` 因 `core.hooksPath=.githooks` 永不生效，已删除）。
 - 启用：`just setup-hooks`。

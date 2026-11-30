@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>太音 · 项目介绍</title>
+<style>
+  :root{
+    --ink:#141312; --ink-2:#1c1b1a; --paper:#f5efe6; --paper-2:#e8dfd0;
+    --jade:#57e3d4; --gold:#c9a96e; --verm:#c23b22; --dim:#9a938a;
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#0d0c0b;font-family:var(--sans);color:var(--paper);
+    -webkit-font-smoothing:antialiased}
+  /* 舞台 */
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .slide{
+    position:absolute;inset:0;display:none;flex-direction:column;
+    padding:clamp(24px,5vh,64px) clamp(24px,6vw,96px);
+    background:
+      radial-gradient(70% 55% at 50% 0%,rgba(87,227,212,.07),transparent 65%),
+      radial-gradient(50% 40% at 85% 100%,rgba(201,169,110,.06),transparent 70%),
+      linear-gradient(180deg,#191817,#121110);
+    overflow:hidden;
+  }
+  .slide.on{display:flex;animation:fade .35s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.slide.on{animation:none}}
+
+  /* 版式元素 */
+  .kicker{font-size:clamp(11px,1.1vw,14px);letter-spacing:.22em;color:var(--jade);opacity:.85;
+    text-transform:uppercase;margin-bottom:18px}
+  h1{font-family:var(--serif);font-size:clamp(30px,4.4vw,62px);font-weight:700;
+    letter-spacing:.05em;line-height:1.24;margin-bottom:clamp(12px,2vh,26px)}
+  h2{font-family:var(--serif);font-size:clamp(22px,2.9vw,40px);font-weight:700;
+    letter-spacing:.04em;line-height:1.3;margin-bottom:clamp(14px,2.4vh,30px)}
+  .lead{font-size:clamp(14px,1.45vw,20px);line-height:1.75;color:#cfc7ba;max-width:62ch}
+  .sub{font-size:clamp(12px,1.2vw,16px);line-height:1.8;color:var(--dim)}
+  strong{color:var(--paper);font-weight:600}
+  em{color:var(--jade);font-style:normal}
+  .warm{color:var(--gold)}
+
+  .body{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+
+  /* 封面 */
+  .cover{align-items:flex-start}
+  .seal{display:flex;align-items:center;justify-content:center;width:clamp(52px,6vw,76px);
+    height:clamp(52px,6vw,76px);border-radius:50%;border:2.5px solid rgba(233,122,96,.8);
+    color:#e97a60;font-family:var(--serif);font-size:clamp(17px,2vw,26px);font-weight:900;
+    letter-spacing:.08em;margin-bottom:clamp(20px,4vh,44px);
+    box-shadow:0 0 24px -4px rgba(194,59,34,.5)}
+
+  /* 两栏 */
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,48px);align-items:start}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+
+  /* 卡片 */
+  .card{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);
+    border-radius:12px;padding:clamp(14px,1.8vw,24px)}
+  .card.bad{border-color:rgba(194,59,34,.32)}
+  .card.good{border-color:rgba(87,227,212,.32)}
+  .card h3{font-size:clamp(13px,1.25vw,17px);letter-spacing:.1em;margin-bottom:10px;
+    color:var(--gold);font-weight:600}
+  .card.good h3{color:var(--jade)}
+  .card p{font-size:clamp(12px,1.15vw,15px);line-height:1.75;color:#bdb5a8}
+
+  /* 列表 */
+  .stack{display:flex;flex-direction:column;gap:clamp(10px,1.6vh,20px)}
+  .row{display:flex;gap:clamp(12px,1.6vw,22px);align-items:baseline}
+  .num{flex:0 0 auto;font-family:var(--serif);font-size:clamp(18px,2vw,28px);
+    color:var(--verm);opacity:.75;font-weight:700;min-width:1.6em}
+  .row .txt{font-size:clamp(13px,1.3vw,17px);line-height:1.7;color:#cfc7ba}
+  .row .txt b{color:var(--paper)}
+
+  /* 大数字 */
+  .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:clamp(12px,2vw,28px)}
+  .fig{text-align:left}
+  .fig .n{font-family:var(--serif);font-size:clamp(28px,3.4vw,48px);color:var(--jade);
+    font-weight:700;line-height:1.05;letter-spacing:.02em}
+  .fig .k{font-size:clamp(11px,1.05vw,14px);color:var(--dim);margin-top:6px;line-height:1.5}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:clamp(12px,1.15vw,15px)}
+  th,td{text-align:left;padding:clamp(7px,1.1vh,12px) clamp(8px,1.2vw,16px);
+    border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top;line-height:1.6}
+  th{color:var(--gold);font-weight:600;letter-spacing:.08em;font-size:clamp(11px,1.05vw,13px)}
+  td{color:#c4bcae}
+  td:first-child{color:var(--paper);white-space:nowrap}
+  .no{color:#e0715c}
+  .yes{color:var(--jade)}
+
+  /* 步骤条 */
+  .flow{display:flex;flex-wrap:wrap;gap:clamp(8px,1.2vw,14px);align-items:center}
+  .step{background:rgba(87,227,212,.08);border:1px solid rgba(87,227,212,.3);
+    border-radius:999px;padding:clamp(6px,1vh,10px) clamp(12px,1.5vw,20px);
+    font-size:clamp(12px,1.15vw,15px);color:#d8f5f1;white-space:nowrap}
+  .arrow{color:var(--dim);font-size:clamp(12px,1.2vw,16px)}
+
+  /* 引句 */
+  .quote{border-left:3px solid var(--verm);padding-left:clamp(14px,2vw,26px);
+    font-family:var(--serif);font-size:clamp(15px,1.7vw,23px);line-height:1.7;color:var(--paper)}
+  .quote .src{display:block;margin-top:10px;font-family:var(--sans);
+    font-size:clamp(11px,1.05vw,13px);color:var(--dim);letter-spacing:.1em}
+
+  /* 页脚 / 导航 */
+  #hud{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;
+    justify-content:space-between;padding:14px clamp(20px,4vw,48px);
+    font-size:12px;color:var(--dim);letter-spacing:.14em;pointer-events:none;z-index:20}
+  #bar{position:fixed;left:0;top:0;height:2px;background:linear-gradient(90deg,var(--jade),var(--gold));
+    transition:width .3s ease;z-index:21}
+  #hint{opacity:.55}
+  @media print{
+    html,body{background:#fff}
+    #hud,#bar{display:none}
+    .slide{display:flex!important;position:relative;page-break-after:always;inset:auto;
+      min-height:100vh;background:#191817 !important;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stage">
+
+<!-- 1 封面 -->
+<section class="slide cover on">
+  <div class="body">
+    <div class="seal">太音</div>
+    <p class="kicker">古琴打谱工具 · 项目介绍</p>
+    <h1>把看不懂的老谱<br>变成能弹的曲子</h1>
+    <p class="lead">古琴谱记的不是音高，是<b>动作</b>——
+      一个方块字里塞四个信息：哪根弦、按哪个徽位、哪个手指、怎么弹。<br>
+      写谱因此一直是件苦活。<em>太音要拆掉的，就是这个门槛。</em></p>
+  </div>
+</section>
+
+<!-- 2 一个数字讲清问题 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">为什么这件事难</p>
+    <h2>敲一个简谱「1」，琴上有 <span style="color:var(--jade)">34 处落点</span></h2>
+    <div class="cols" style="margin-top:8px">
+      <div class="stack">
+        <div class="row"><span class="num">7</span><p class="txt">根弦，每根音高不同</p></div>
+        <div class="row"><span class="num">13</span><p class="txt">个徽位，右手按到哪里决定音高</p></div>
+        <div class="row"><span class="num">4</span><p class="txt">种左手指法（大食中名）+ 跪指</p></div>
+        <div class="row"><span class="num">3</span><p class="txt">种音色：散音、按音、泛音，音色不同算法完全不同</p></div>
+      </div>
+      <div class="card good">
+        <h3>所以减字谱是「动作编码」</h3>
+        <p>会弹的人读得懂。但想自己记谱、改谱、教别人，就得先会「写」这套编码——<br><br>
+          这就是为什么古琴圈有句话：<b class="warm">「小曲打三月，大曲打三年」</b>。<br><br>
+          难的不是音乐，是编码。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 过去怎么办 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">现状 · 三条路，都不轻松</p>
+    <h2>不管哪一代工具，入口都在「你已经会了」那一侧</h2>
+    <div class="cols">
+      <div class="card bad">
+        <h3>装软件</h3>
+        <p>Windows 输入法，得改系统字体。Word 里会自动跳字体变成乱码，作者自己在帮助文件里写着要怎么改回来。<br><br>Mac、手机都不支持。</p>
+      </div>
+      <div class="card bad">
+        <h3>用手机 App</h3>
+        <p>能写，但只能在手机里。导不出能排版的图，做课件、发文章还是得另想办法。</p>
+      </div>
+      <div class="card bad">
+        <h3>找人代打</h3>
+        <p>高校打谱团队，人工。公开的服务基准是<b>一首 3–5 个工作日</b>，改一处要再走一轮。</p>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:clamp(16px,3vh,32px)">
+      近年也有在线编辑器了，浏览器里就能敲，比上面几条都好用。<br>
+      <strong>但它们仍然要求你先会弹</strong>——你得知道这个音用哪根弦、哪个徽位，才敲得进去。</p>
+  </div>
+</section>
+
+<!-- 4 我们做什么 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">太音做了什么</p>
+    <h2>同一条链上，从「进」到「出」都在一个网页里</h2>
+    <div class="stack" style="margin-top:6px">
+      <div class="row"><span class="num">进</span><p class="txt"><b>三个入口都接</b>：敲减字键盘 / 输一段简谱自动翻译 / 拍老谱照片识别后逐格校正</p></div>
+      <div class="row"><span class="num">改</span><p class="txt"><b>自动排指法</b>：按「手好不好挪」算最优路径，不是随机挑；可查某个音的全部弹法</p></div>
+      <div class="row"><span class="num">听</span><p class="txt"><b>整首出声</b>：不用琴也能听对不对；带节拍器、分句慢练、麦克风听你弹得准不准</p></div>
+      <div class="row"><span class="num">出</span><p class="txt"><b>要什么导什么</b>：PNG / SVG / PDF / WAV / MIDI / 纯文本码，直接进课件、公众号、论文</p></div>
+    </div>
+    <p class="lead" style="margin-top:clamp(16px,3vh,30px)">
+      <em>打开浏览器就能用，不用装任何软件。</em>手机「添加到主屏」后断网也能开。</p>
+  </div>
+</section>
+
+<!-- 5 差异化：比入口不比功能 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">它和已有的工具差在哪</p>
+    <h2>我们比的不是功能多少，是<b>解决哪个问题</b></h2>
+    <table>
+      <tr><th>起点（用户手里有什么）</th><th>过去怎么办</th><th>太音怎么办</th></tr>
+      <tr><td>脑子里已有指法</td><td>装输入法、装字体</td><td class="yes">网页里敲（这部分我们也有）</td></tr>
+      <tr><td>只有一段简谱 / 旋律</td><td>一个个试指法，试到能弹</td><td class="yes">自动翻成减字 + 多套候选</td></tr>
+      <tr><td>只有一张老谱照片</td><td>对着图一个字一个字敲</td><td class="yes">识别 + 逐格校正后导入</td></tr>
+    </table>
+    <div class="quote" style="margin-top:clamp(20px,4vh,40px)">
+      编辑器解决「我已经会了，怎么记下来」。<br>
+      我们解决「我还不会，怎么开始」。
+      <span class="src">前者是效率问题，后者是门槛问题。门槛更靠前。</span>
+    </div>
+  </div>
+</section>
+
+<!-- 6 给谁用 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">针对谁</p>
+    <h2>四类人，一句话说清他要什么</h2>
+    <div class="cols">
+      <div class="card"><h3>琴馆老师</h3><p>手里有老谱和教材要电子化，但不会排版减字。<br><b class="warm">→ 可播放的谱 + PNG/SVG/PDF，直接进课件</b></p></div>
+      <div class="card"><h3>考级 / 自学的琴友</h3><p>拿到一段简谱，想变成能练的指法谱。<br><b class="warm">→ 简谱转减字 + 分句慢练，手机就能练</b></p></div>
+      <div class="card"><h3>高校 / 研究</h3><p>论文谱例、演出谱、古谱挽救性打谱，改一处要重打一轮。<br><b class="warm">→ 可编辑源文件，改一遍不用重打</b></p></div>
+      <div class="card"><h3>自媒体 / 内容</h3><p>要做古琴内容，缺能用的谱图。<br><b class="warm">→ 排版图 + 可听示范音频，一键导出</b></p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 怎么用 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">怎么用 · 第一次打开</p>
+    <h2>三步，不需要任何古琴知识</h2>
+    <div class="stack" style="margin-top:4px">
+      <div class="row"><span class="num">1</span><p class="txt">打开网页（<b>不用注册、不用装</b>）。想先听听是什么味道，点
+        <span class="step">先听一首</span>　——它载入一首示例并直接播放。</p></div>
+      <div class="row"><span class="num">2</span><p class="txt">想自己写：在下面键盘点几下就出一个字。
+        <b>选音色 → 点指法 → 点弦序 → 确认</b>，一个字四个动作。</p></div>
+      <div class="row"><span class="num">3</span><p class="txt">整段旋律录入去
+        <span class="step">简谱转减字</span>　页；录完自动带回，接着改、接着听、接着导出。</p></div>
+    </div>
+    <div class="card good" style="margin-top:clamp(16px,3vh,32px)">
+      <h3>写在键盘上的提示会告诉你下一步</h3>
+      <p>空着的时候它说「还需要：点下面的『右手指法』『弦序』」——
+        把字段名映射到屏幕上真实的那几个字，不用先学术语。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 8 技术：为什么这件事做得到 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">技术上靠什么</p>
+    <h2>核心逻辑用 Rust 写一份，三个端共用</h2>
+    <div class="cols">
+      <div class="stack">
+        <div class="row"><span class="num">·</span><p class="txt"><b>渲染</b>：字体连字引擎 + 矢量降级。
+          减字不是图片，是文字——放大不糊，导出 SVG 无损。</p></div>
+        <div class="row"><span class="num">·</span><p class="txt"><b>指法编排</b>：把整句当一条路径求最优
+          （不是每个音各自最舒服）。换把代价按时值缩放——八分连奏里挪手贵一半。</p></div>
+        <div class="row"><span class="num">·</span><p class="txt"><b>全端一致</b>：同一份音高/编排/时值逻辑编译成 WASM，
+          网页、小程序、将来的 App 算出来是同一个数。</p></div>
+      </div>
+      <div class="card">
+        <h3>为什么要在乎「全端一致」</h3>
+        <p>一个减字差半音就是另一个音，而且<b>不会报错</b>——听起来只是「有点怪」。<br><br>
+          所以核心算法只能有一份实现。<br><br>
+          <span style="color:var(--dim)">这也是工程上最花力气的部分：迁移过程中真抓到过一次——前端有 6 种定弦，引擎只认 3 种，选「清商调」会整首差半音而谱面看不出异常。</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 现状：诚实的进度 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">现在到哪一步了</p>
+    <h2>能用的部分，和还不能用的部分</h2>
+    <div class="cols">
+      <div class="card good">
+        <h3>已经可用</h3>
+        <p>减字键盘（点选 / 拼音 / 连打）· 简谱转减字 + 自动编排 · 播放与节拍器 ·
+          分句慢练与跟弹判定 · 查音位 / 调音器 / 录音回听 / 练琴日志 ·
+          导出 PNG / SVG / PDF / WAV / MIDI / 文本 · 社区发布与收藏</p>
+      </div>
+      <div class="card bad">
+        <h3>明确受限</h3>
+        <p><b>图片识别</b>：现有模板只覆盖字体预烘焙的复合符号，<b>没有完整减字</b>；
+          连工具自己排出来的减字也认不出。只适合干净电子谱面，结果必须逐格人工校正。<br><br>
+          <span style="color:var(--dim)">对外不说「拍照一键出谱」。</span></p>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:clamp(14px,2.5vh,26px)">
+      不做的事：不和别人比字库大小、不做桌面软件、不做原生 App（等小程序跑出留存再说）、
+      不发币不做 NFT。</p>
+  </div>
+</section>
+
+<!-- 10 工程数字 -->
+<section class="slide">
+  <div class="body">
+    <p class="kicker">一些数字</p>
+    <h2>规模与质量</h2>
+    <div class="figs">
+      <div class="fig"><div class="n">7 万</div><div class="k">行代码<br>（Rust + TypeScript）</div></div>
+      <div class="fig"><div class="n">1897</div><div class="k">条自动化测试<br>全部通过</div></div>
+      <div class="fig"><div class="n">94.5%</div><div class="k">前端行覆盖率<br>（门槛 94%）</div></div>
+      <div class="fig"><div class="n">84%</div><div class="k">核心库行覆盖率<br>（CI 口径 · 门槛 75%）</div></div>
+      <div class="fig"><div class="n">17</div><div class="k">道自动闸门<br>含变异自测</div></div>
+      <div class="fig"><div class="n">0</div><div class="k">已知依赖漏洞<br>（Rust + 前端生产依赖）</div></div>
+    </div>
+    <p class="sub" style="margin-top:clamp(18px,3.5vh,36px)">
+      测试全绿不等于产品对——所以每一条新测试都要<b>先看它红一次</b>（改坏实现，确认真的会报警），
+      再改回来。这条规矩抓到过好几个「断言写得很漂亮但根本没测到东西」的用例。</p>
+  </div>
+</section>
+
+<!-- 11 收尾 -->
+<section class="slide">
+  <div class="body">
+    <div class="quote" style="border-color:var(--jade)">
+      它不是把某一步做得更漂亮，<br>是把<em>「你还不会」</em>这个起点也接住了。
+    </div>
+    <p class="lead" style="margin-top:clamp(24px,5vh,56px)">
+      浏览器打开就能用 · 不用注册 · 不用装软件<br>
+      打出来的谱能听、能改、能导出。</p>
+    <div class="flow" style="margin-top:clamp(20px,4vh,40px)">
+      <span class="step">先听一首</span>
+      <span class="arrow">→</span>
+      <span class="step">敲几个字</span>
+      <span class="arrow">→</span>
+      <span class="step">导出一张图</span>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<div id="hud">
+  <span id="hint">← → 翻页 · F 全屏 · P 打印成 PDF</span>
+  <span id="pager">1 / 11</span>
+</div>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const bar = document.getElementById('bar');
+  const pager = document.getElementById('pager');
+  let i = Math.min(Math.max(parseInt(location.hash.slice(1), 10) || 1, 1), slides.length);
+
+  function render() {
+    slides.forEach((s, k) => s.classList.toggle('on', k === i - 1));
+    bar.style.width = (i / slides.length * 100) + '%';
+    pager.textContent = `${i} / ${slides.length}`;
+    history.replaceState(null, '', '#' + i);
+  }
+  const go = (n) => { i = Math.min(Math.max(n, 1), slides.length); render(); };
+
+  addEventListener('keydown', (e) => {
+    if (['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); go(i + 1); }
+    else if (['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); go(i - 1); }
+    else if (e.key === 'Home') go(1);
+    else if (e.key === 'End') go(slides.length);
+    else if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen?.();
+    } else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); print(); }
+  });
+
+  // 触摸：左右滑
+  let x0 = null;
+  addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1));
+    x0 = null;
+  }, { passive: true });
+
+  // 点击左右半屏翻页（避开文字选择）
+  addEventListener('click', (e) => {
+    if (getSelection()?.toString()) return;
+    go(i + (e.clientX > innerWidth / 2 ? 1 : -1));
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

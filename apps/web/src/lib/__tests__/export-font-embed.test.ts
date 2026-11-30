@@ -152,6 +152,7 @@ describe("buildSubsetFontEmbedCss", () => {
   afterEach(() => {
     document.head.innerHTML = "";
     vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, "styleSheets");
   });
 
   it("文档里没有 @font-face 时返回 null，让调用方走库默认行为", async () => {
@@ -159,6 +160,87 @@ describe("buildSubsetFontEmbedCss", () => {
     node.textContent = "花非花";
     const result = await buildSubsetFontEmbedCss(node);
     expect(result.css).toBeNull();
+    expect(result.stats.embedded).toBe(0);
+  });
+
+  /**
+   * jsdom 的 CSSOM 会丢掉 @font-face 的 src / unicode-range（见模块注释），
+   * 所以这里不靠 `document.head.innerHTML`，而是伪造 styleSheets：
+   * 用 `Object.create(CSSFontFaceRule.prototype)` 保证 `instanceof` 通过，
+   * 再挂一个最小 style 替身。这样测的是「读真实文档」这段逻辑本身。
+   */
+  it("从 document.styleSheets 读规则：跳过跨域表、只内联命中字符的分片", async () => {
+    const faceRule = (props: Record<string, string>) => {
+      const rule = Object.create(CSSFontFaceRule.prototype) as CSSFontFaceRule;
+      Object.defineProperty(rule, "style", {
+        value: { getPropertyValue: (k: string) => props[k] ?? "" },
+      });
+      return rule;
+    };
+    const crossOrigin = {
+      href: "https://cdn.example.com/x.css",
+      get cssRules(): CSSRuleList {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    };
+    const local = {
+      href: "https://example.com/app.css",
+      cssRules: [
+        faceRule({
+          "font-family": '"Noto Serif SC"',
+          "font-style": "normal",
+          "font-weight": "400",
+          "font-display": "swap",
+          src: 'url("/cjk.woff2") format("woff2")',
+          "unicode-range": "U+4E00-9FFF",
+        }),
+        faceRule({
+          "font-family": '"Latin"',
+          src: 'url("/latin.woff2")',
+          "unicode-range": "U+0020-007F",
+        }),
+        // 不是 @font-face 的规则要被跳过
+        { constructor: { name: "CSSStyleRule" } } as unknown as CSSRule,
+      ],
+    };
+    Object.defineProperty(document, "styleSheets", {
+      value: [crossOrigin, local],
+      configurable: true,
+    });
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(new Uint8Array([104, 105]), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const node = document.createElement("div");
+    node.textContent = "花非花";
+    const result = await buildSubsetFontEmbedCss(node);
+
+    // 只拉命中「花」的那一片，拉丁片被跳过；跨域表直接忽略
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/cjk\.woff2$/);
+    expect(result.stats).toEqual({ embedded: 1, skipped: 1, failed: 0 });
+    expect(result.css).toContain("unicode-range:U+4E00-9FFF");
+    expect(result.css).toContain("font-display:swap");
+  });
+
+  it("规则都下载失败时返回 null，调用方退回库默认行为", async () => {
+    const rule = Object.create(CSSFontFaceRule.prototype) as CSSFontFaceRule;
+    Object.defineProperty(rule, "style", {
+      value: { getPropertyValue: (k: string) => (k === "src" ? 'url("/gone.woff2")' : "") },
+    });
+    Object.defineProperty(document, "styleSheets", {
+      value: [{ href: null, cssRules: [rule] }],
+      configurable: true,
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+
+    const node = document.createElement("div");
+    node.textContent = "花";
+    const result = await buildSubsetFontEmbedCss(node);
+
+    expect(result.css).toBeNull();
+    expect(result.stats.failed).toBe(1);
     expect(result.stats.embedded).toBe(0);
   });
 });

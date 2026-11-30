@@ -1,11 +1,42 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, fireEvent } from "@testing-library/react";
 import { ScoreView } from "../score-view";
 import { createEmptyState } from "@/lib/jianzi";
 import type { NoteColumn, JianziState } from "@/lib/types";
+
+/*
+ * 小节切分在核心（`crates/taiyin-core/src/bars.rs`，2026-11-29 迁入），
+ * 所以这个组件测试要加载**真实 WASM**。
+ *
+ * ⚠️ 不加载时薄壳退回「整谱一节」（刻意的降级，不丢音），
+ * 所有「哪里该有小节线」的断言会看到 0 条小节线——
+ * 报错像组件坏了，其实是引擎没起来。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("@/lib/taiyin-wasm");
+  await initWasmSync();
+});
 
 /**
  * jsdom 没有 PointerEvent。
@@ -42,6 +73,24 @@ function makeNote(overrides: Partial<NoteColumn> = {}): NoteColumn {
   };
 }
 
+/**
+ * 取谱面上的音符列（按渲染顺序）。
+ *
+ * # 为什么不用 `container.firstElementChild.children`
+ *
+ * 2026-11-29：`ScoreView` 外层多了一层 `relative` 容器（为了挂横向滚动提示的
+ * 渐变遮罩），于是 `firstElementChild.children` 从「音符列」变成了「一整块」，
+ * 7 条用例同时假红。
+ *
+ * 拿 DOM 层级定位本来就不该用——任何包裹层调整都会误伤，而那些调整和
+ * 「音符列是什么」无关。改用组件自己声明的 `data-note-column`：
+ * 它是**渲染契约**的一部分（`score-view.tsx` 里每个列都带），不会因为
+ * 外面套了几层 div 而改变。
+ */
+function noteColumns(container: HTMLElement): Element[] {
+  return Array.from(container.querySelectorAll("[data-note-column]"));
+}
+
 describe("ScoreView", () => {
   describe("onEdit", () => {
     it("fires onEdit with correct index when clicking a note column", () => {
@@ -50,7 +99,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} onEdit={onEdit} />,
       );
-      const columns = container.firstElementChild!.children;
+      const columns = noteColumns(container);
       fireEvent.click(columns[1]);
       expect(onEdit).toHaveBeenCalledWith(1);
     });
@@ -62,7 +111,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} onEdit={onEdit} onRemove={onRemove} />,
       );
-      const column = container.firstElementChild!.children[0];
+      const column = noteColumns(container)[0];
       const deleteBtn = column.querySelector("button");
       expect(deleteBtn).not.toBeNull();
       fireEvent.click(deleteBtn!);
@@ -78,7 +127,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} onRemove={onRemove} />,
       );
-      const column = container.firstElementChild!.children[0];
+      const column = noteColumns(container)[0];
       const deleteBtn = column.querySelector("button");
       fireEvent.click(deleteBtn!);
       expect(onRemove).toHaveBeenCalledWith("test-id");
@@ -91,7 +140,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} editingIndex={1} />,
       );
-      const columns = container.firstElementChild!.children;
+      const columns = noteColumns(container);
       expect(columns[0].className).not.toContain("ring-amber");
       expect(columns[1].className).toContain("ring-amber");
     });
@@ -103,7 +152,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} playingIndex={0} />,
       );
-      const columns = container.firstElementChild!.children;
+      const columns = noteColumns(container);
       expect(columns[0].className).toContain("bg-emerald-50");
       expect(columns[1].className).not.toContain("bg-emerald-50");
     });
@@ -113,7 +162,7 @@ describe("ScoreView", () => {
       const { container } = render(
         <ScoreView notes={notes} editingIndex={0} playingIndex={0} />,
       );
-      const column = container.firstElementChild!.children[0];
+      const column = noteColumns(container)[0];
       expect(column.className).toContain("bg-emerald-50");
       expect(column.className).not.toContain("ring-amber");
     });
@@ -181,7 +230,7 @@ describe("ScoreView", () => {
     it("does not render lyric for a note without one", () => {
       const notes = [makeNote({ id: "a", lyric: "花" }), makeNote({ id: "b" })];
       const { container } = render(<ScoreView notes={notes} />);
-      const columns = container.firstElementChild!.children;
+      const columns = noteColumns(container);
       expect(columns[1].textContent).not.toContain("花");
     });
 

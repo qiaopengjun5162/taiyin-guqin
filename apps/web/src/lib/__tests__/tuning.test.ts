@@ -212,6 +212,45 @@ describe("减字音高跟着定弦走", () => {
     // 反推唱名不受影响（整床平移，音级不变）：散一弦 C2 → 5,
     expect(jianziToJianpu(s, { concertPitch: 415 })).toEqual({ number: "5", octave: "," });
   });
+
+  /*
+   * 外调（清商/太簇/凄凉）必须真的按自己的空弦算，不能悄悄回落到正调。
+   *
+   * 回归背景（2026-11-28）：薄壳 `wireTuning` 曾把非前三种的定弦一律改成
+   * `"zhengdiao"` 再送进 WASM。曲谱选清商调时，播放整首差半音，而谱面、
+   * 导出、界面标签全都是对的——用户只觉得「听着不对」，查不出是哪里的问题。
+   * 1432 条前端用例没有一条拦住它，因为没人写过「外调也要算对」这条断言。
+   */
+  it.each([
+    ["qingshang", 77.78],
+    ["qiliang", 77.78],
+    ["taicu", 73.42],
+  ] as const)("二弦散音在 %s 下调是 %s Hz", (tuning, expected) => {
+    /*
+     * 二弦：正 / 蕤宾 / 慢角 / 太簇都不动它（D2 = 73.42），
+     * 清商与凄凉紧二弦（D♯2 = 77.78）。太簇那条专门守「没紧的弦不能跟着变」——
+     * 一刀切把所有外调都当成同一个值，同样会漏掉半个八度内的错音。
+     */
+    const s = state({ toneType: "散", stringNumber: "二" });
+    expect(jianziToFrequency(s, { tuning })).toBeCloseTo(expected, 1);
+  });
+
+  it("太簇调三弦紧半音：F2 → F♯2，与正调差半音", () => {
+    const s = state({ toneType: "散", stringNumber: "三" });
+    const zheng = jianziToFrequency(s, { tuning: "zhengdiao" })!;
+    const taicu = jianziToFrequency(s, { tuning: "taicu" })!;
+    expect(taicu / zheng).toBeCloseTo(Math.pow(2, 1 / 12), 6);
+    expect(taicu).toBeCloseTo(92.5, 1);
+  });
+
+  it("六种定弦的空弦音高两两不同（防止再次静默回落成正调）", () => {
+    const s = state({ toneType: "散", stringNumber: "二" });
+    const freqs = (["zhengdiao", "ruibin", "manjiao", "qingshang", "taicu", "qiliang"] as const)
+      .map((t) => jianziToFrequency(s, { tuning: t }));
+    expect(freqs.every((f) => f != null)).toBe(true);
+    // 二弦上：正/蕤/慢角/太簇都是 D2，清商与凄凉是 D♯2 —— 至少要有两个不同的值
+    expect(new Set(freqs.map((f) => f!.toFixed(2))).size).toBeGreaterThan(1);
+  });
 });
 
 describe("定弦存储", () => {

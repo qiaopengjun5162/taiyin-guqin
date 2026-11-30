@@ -1,86 +1,20 @@
 "use client";
 
 /**
- * 单功能页的统一外壳：品牌顶栏 + 功能导航 + 一张内容卡 + 页脚。
+ * 单功能页的统一外壳：全站顶栏（SiteNav）+ 一列内容 + 页脚。
  *
- * 2026-11-28 改版：以前所有工具都挤在主页右栏的五个折叠面板里，
- * 用户看到的是「一个页面上有十二件事」。现在一件功能一个页面，
- * 这里给出共同的框架，让用户在页与页之间不会迷路。
+ * 2026-11-28 第二次改版：上一版仍是「品牌卡 + 三组十二个功能链接平铺」，
+ * 12 个链接在 390px 手机上撑成四行、吃掉近 190px，而且和工作台主页各画一套
+ * 顶栏，页面之间观感不连续。
  *
- * 注意：这是**页面导航**，不是主页那块页内锚点导航（SectionNav 仍在
- * page-chrome.tsx）。两者职责不同，别合并。
+ * 现在导航只有一份（`site-nav.tsx`，sticky 顶栏、分组收起），本文件只负责
+ * 「一列、限宽、留白」的版式。主导航不再随页面重复。
  */
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BackToTop } from "./page-chrome";
-
-const NAV_GROUPS = [
-  {
-    label: "打 谱",
-    items: [
-      { href: "/", label: "打谱工作台" },
-      { href: "/translate", label: "简谱转减字" },
-      { href: "/recognize", label: "图片识别" },
-    ],
-  },
-  {
-    label: "练 琴",
-    items: [
-      { href: "/qin-board", label: "琴面音位" },
-      { href: "/tuner", label: "调音定弦" },
-      { href: "/practice-audio", label: "跟录音练" },
-      { href: "/recorder", label: "录音回听" },
-      { href: "/practice-log", label: "练琴日志" },
-    ],
-  },
-  {
-    label: "查 与 学",
-    items: [
-      { href: "/zidian", label: "减字字典" },
-      { href: "/jianzipu", label: "减字谱科普" },
-      { href: "/yuelun", label: "乐论" },
-      { href: "/settings", label: "设置" },
-    ],
-  },
-] as const;
-
-export function FeatureNav() {
-  const pathname = usePathname();
-  return (
-    <nav aria-label="功能导航" className="no-print mt-3 w-full rounded-lg border border-amber-700/25 bg-[#211f1c] px-3 py-2.5 shadow-lg shadow-black/30">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label} className="flex items-center gap-2">
-            <span className="shrink-0 text-[10px] tracking-[0.15em] text-amber-200/45">
-              {group.label}
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              {group.items.map((item) => {
-                const active = pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`min-h-[28px] rounded px-2 py-1 text-[11px] tracking-wider transition-colors ${
-                      active
-                        ? "border border-amber-600/60 bg-amber-800/30 text-amber-100"
-                        : "border border-transparent text-amber-200/65 hover:border-amber-700/40 hover:text-amber-100"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </nav>
-  );
-}
+import { SiteNav } from "./site-nav";
+import { SiteMapFooter } from "./site-map-footer";
 
 export function FeatureShell({
   title,
@@ -92,48 +26,56 @@ export function FeatureShell({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-4xl flex-col items-center gap-4 px-4 py-4">
-      <header className="ty-hero mt-2 flex w-full max-w-4xl flex-wrap items-center justify-between gap-3 px-5 py-3">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <div className="ty-seal font-calligraphy">太音</div>
-          <div className="min-w-0 leading-tight">
-            <p className="ty-title">太音 · 古琴打谱</p>
-            <p className="ty-subtitle">把看不懂的老谱，变成能弹的曲子</p>
-          </div>
+    <div className="flex min-h-dvh flex-col">
+      <SiteNav />
+      {/*
+       * 2026-11-30：功能页内容少（简谱转减字、识别、调音各只有一张卡），
+       * 原先贴顶排布会在 1440×900 投屏时留下 500px 空白，看起来像没做完。
+       * 这里让标题+内容卡在 nav/footer 之间的剩余空间里垂直居中：短内容页
+       * 变成「一屏一件事」，长内容页（设置）仍自然撑开、正常滚动。
+       * `flex-1` 给的是分配到的剩余高度，不是固定高度，内容超高时不裁切。
+       */}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 pb-16 pt-8 sm:px-6"
+      >
+        <header className="mb-6">
+          <h1 className="font-serif text-2xl font-bold tracking-[0.08em] text-[#f3e9d6]">
+            {title}
+          </h1>
+          <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-stone-400">
+            {description}
+          </p>
+        </header>
+        {/*
+         * 内容卡与主页同一种材质：宣纸。
+         *
+         * 2026-11-29：此前这里是一张深色卡（#1b1a18/80），而主页的谱面与键盘
+         * 都是宣纸。功能页与工作台因此像两个不同的产品——用户在导航里跳来跳去，
+         * 每跳一次就要重新适应一次明暗。现在全站只有一种纸。
+         *
+         * ⚠️ 必须用 `bg-[var(--paper)]` 这个**类名**，不能用 style 内联同色。
+         * globals.css 有一段可读性覆盖层，靠属性选择器 `[class~="bg-[var(--paper)]"]`
+         * 判断"现在在浅色纸上"，把 `--ty-aux` 从浅金翻成深棕。换成内联样式后
+         * 选择器匹配不到，卡片里的次要文字就全是浅色叠浅色——实测对比度 1.54:1。
+         */}
+        <div className="rounded-xl border border-amber-700/25 bg-[var(--paper)] px-5 py-6 shadow-xl shadow-black/30 sm:px-8 sm:py-7">
+          {children}
         </div>
-        <div className="ty-ai-badge shrink-0 whitespace-nowrap" title="打开网页就能用，不用装任何软件">
-          <span className="ty-ai-dot" />
-          免安装
-        </div>
-      </header>
-      <FeatureNav />
-      <main id="main-content" tabIndex={-1} className="mt-4 w-full max-w-4xl pb-10">
-        <section className="ty-panel rounded-lg bg-[var(--paper)]">
-          <div className="ty-panel-accent" />
-          <div className="p-5 sm:p-6">
-            <p className="ty-section-sub">太音 · 单功能页</p>
-            <h1 className="mt-1 font-serif text-xl font-bold tracking-wider text-[var(--ink)]">
-              {title}
-            </h1>
-            <p className="mt-1 text-[12px] leading-relaxed text-[var(--ink-light)]">
-              {description}
-            </p>
-            <div className="mt-5">{children}</div>
-          </div>
-        </section>
       </main>
-      <footer className="no-print mb-8 flex w-full max-w-4xl flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[11px] tracking-wider text-amber-200/45">
-        <Link href="/" className="underline underline-offset-2 hover:text-amber-100">
-          回打谱工作台
-        </Link>
-        <a
-          href="https://www.wjjzp.com/jzpWeb/index.html"
-          target="_blank"
-          rel="noreferrer noopener"
-          className="underline underline-offset-2 hover:text-amber-100"
-        >
-          减字谱字形：忘机减字谱楷体（OFL 1.1）
-        </a>
+      <footer className="no-print border-t border-amber-700/15 px-4 py-6">
+        <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3">
+          <SiteMapFooter />
+          <a
+            href="https://www.wjjzp.com/jzpWeb/index.html"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-[13px] tracking-wider text-stone-500 underline underline-offset-2 hover:text-amber-100"
+          >
+            减字谱字形：忘机减字谱楷体（OFL 1.1）
+          </a>
+        </div>
       </footer>
       <BackToTop />
     </div>

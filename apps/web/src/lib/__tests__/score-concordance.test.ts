@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   jianziSignature,
   findConcordance,
@@ -6,6 +8,33 @@ import {
   type ConcordanceScore,
 } from "../score-concordance";
 import type { JianziState, NoteColumn } from "../types";
+
+/*
+ * 指法归一在核心（`crates/taiyin-core/src/explain.rs`）。引擎未就绪时
+ * `leftFingerInfo` / `rightActionInfo` 会**抛错**而不是静默退回原文——
+ * 静默退化会把同一个减字算成两个（实测 `distinctGlyphs` 27 → 28）。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("@/lib/taiyin-wasm");
+  await initWasmSync();
+});
+
 
 function state(partial: Partial<JianziState>): JianziState {
   return {

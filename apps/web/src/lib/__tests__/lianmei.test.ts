@@ -144,6 +144,38 @@ describe("lianmeiGroups", () => {
 });
 
 describe("normalizeLianmei", () => {
+  /**
+   * 核心返回错误时**不抛异常**，而是保持谱面原样。
+   *
+   * 这条守的是「运行期别把整个编辑器拖死」：`normalizeLianmei` 由
+   * `page.tsx` 的 `commitScore` 调用，每次删音/改指法都会跑。
+   * 它若是抛错，用户点一次删除就白屏。
+   *
+   * 用 spy 让 `normalize_lianmei` 返回错误载荷，模拟「某条数据异常」。
+   */
+  it("核心报错时保持原样且不抛，不让编辑器崩掉", async () => {
+    const { getWasmSync } = await import("../taiyin-wasm");
+    const wasm = getWasmSync();
+    const spy = vi
+      .spyOn(wasm, "normalize_lianmei")
+      .mockReturnValue(JSON.stringify({ error: "模拟：某条数据坏了" }));
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const notes = four();
+    let result: typeof notes;
+    expect(() => {
+      result = normalizeLianmei(notes);
+    }).not.toThrow();
+    // 必须是**同一引用**：渲染路径靠它判断「谱面没变」
+    expect(result!).toBe(notes);
+    expect(errSpy).toHaveBeenCalled();
+
+    // `mockRestore` 会把原函数放回去，不需要手工赋值
+    // （手工赋值会撞上「模块导出只有 getter」而报错）
+    spy.mockRestore();
+    errSpy.mockRestore();
+  });
+
   it("组首被删后，成员的孤儿标记被清掉", () => {
     const notes = linkLianmei(four(), 0, "同声");
     const afterDelete = [notes[1], notes[2], notes[3]];

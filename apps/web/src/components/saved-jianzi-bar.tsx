@@ -103,8 +103,20 @@ export function SavedJianziBar({
     });
   }
 
+  /*
+   * 底色用 `--paper-dark` 而不是 `bg-amber-50/50`。
+   *
+   * 半透明的 amber-50 叠在宣纸（#f5efe6）上会混成「中间调」——
+   * 既不像纸的延伸，也不像独立的区块，深色字与浅色字在这个中间调上
+   * 都掉对比度。项目里已有一条全局兜底规则专门救这个坑（见 globals.css），
+   * 但那是「事后纠正」；这里直接给一个不透明的、比纸略深一档的颜色，
+   * 就能读作「纸上的一个分区」，而不是另一张卡。
+   */
   return (
-    <div className="w-full rounded border border-amber-700/25 bg-amber-50/50 p-2.5">
+    <div
+      className="w-full rounded-lg border border-stone-300/70 p-2.5"
+      style={{ backgroundColor: "var(--paper-dark)" }}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[10px] tracking-wider text-stone-600">
           我的减字 {saved.length > 0 ? `· ${saved.length}` : ""}
@@ -146,9 +158,16 @@ export function SavedJianziBar({
       </div>
 
       {saved.length === 0 ? (
-        <p className="mt-1.5 text-[10px] leading-relaxed text-stone-600">
-          还没有存过。敲好或拼好一个字后点「存为常用」，卡片上的「图 / 矢」就能存成 PNG / SVG，
-          直接贴进笔记或课件；导出的 JSON 可以备份或给琴友。
+        /*
+         * 空态只说一句话：这里会有什么、怎么让它出现。
+         *
+         * 2026-11-29 实测：原文 42px 三行，讲「卡片上的『图 / 矢』能存成
+         * PNG/SVG」「导出的 JSON 可以备份」——而此刻**一个减字都没存过，
+         * 卡片根本不存在**。用户读了一段关于看不见的东西的说明书。
+         * 那些是「存了之后」才需要的知识，等有卡片时再讲不迟。
+         */
+        <p className="mt-1 text-[11px] leading-relaxed text-stone-500">
+          还没有存过。拼好一个字后点「存为常用」。
         </p>
       ) : (
         <div className="mt-2 flex flex-wrap gap-1.5">

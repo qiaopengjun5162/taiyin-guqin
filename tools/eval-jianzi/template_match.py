@@ -365,13 +365,36 @@ def cmd_export_rust(args) -> int:
             }
         )
     payload = {"size": SIZE, "entries": entries}
+    encoded = json.dumps(payload, ensure_ascii=False)
+
     out = Path(args.out)
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
     except FileExistsError:
         pass
-    out.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    out.write_text(encoded, encoding="utf-8")
     print(f"[export-rust] {len(entries)} 个模板 -> {out}（{out.stat().st_size // 1024} KB）")
+
+    # ── 前端副本：同一个写入动作，不是「事后再复制一遍」 ──
+    #
+    # 这个文件必须同时存在于两处：
+    #   - crates/taiyin-server/data/  —— 服务端 `include_str!` 编进二进制
+    #   - apps/web/public/data/       —— 浏览器 `fetch` 懒加载
+    #
+    # 以前是「跑完 export-rust，再手工 cp 到 public」。那正是
+    # 「配置双写」：忘了复制时，前端跑旧索引、后端跑新索引，
+    # 两边识别结果不同，而各自的测试都绿。
+    #
+    # 现在两处的写入由同一次求值完成，源头只有一个。
+    # 万一有人绕过这个脚本手改其中一份，`verify-derived-data.mjs` 会拦下。
+    web_out = Path(args.web_out)
+    try:
+        web_out.parent.mkdir(parents=True, exist_ok=True)
+    except FileExistsError:
+        pass
+    web_out.write_text(encoded, encoding="utf-8")
+    print(f"[export-rust] 同步前端副本 -> {web_out}")
+
     return 0
 
 
@@ -391,6 +414,11 @@ def main() -> int:
     p_exp.add_argument(
         "--out",
         default=str(HERE.parent.parent / "crates" / "taiyin-server" / "data" / "template_index.json"),
+    )
+    p_exp.add_argument(
+        "--web-out",
+        default=str(HERE.parent.parent / "apps" / "web" / "public" / "data" / "template_index.json"),
+        help="前端副本路径。与 --out 由同一次求值写入，别再手工复制。",
     )
     args = ap.parse_args()
 

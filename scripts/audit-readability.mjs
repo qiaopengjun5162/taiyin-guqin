@@ -9,9 +9,19 @@
  * 又会漂回去。
  *
  * 用法（先起 dev server：cd apps/web && pnpm dev）：
- *   node scripts/audit-readability.mjs
- *   node scripts/audit-readability.mjs --base http://localhost:3000/taiyin-guqin
+ *   node scripts/audit-readability.mjs                       # 本地 dev，挂在 /
+ *   node scripts/audit-readability.mjs --base http://localhost:3000/taiyin-guqin  # 模拟生产子路径
  *   node scripts/audit-readability.mjs --json
+ *
+ * ## ⚠️ base 指错会让「PASS」变成假象
+ *
+ * 2026-11-30 实际踩到：默认 base 曾是 `http://localhost:3000/taiyin-guqin`
+ * （生产子路径），而本地 dev server 挂在 `/`。于是每页只抓到 **2 个文字元素**、
+ * 全部 PASS——测的其实是 404 页。
+ *
+ * 现在默认改成本地 dev 的 `/`，并加一条**最小样本量**检查：
+ * 单页文字元素少于 10 个就报「页面可能没渲染」，强制 FAIL。
+ * 判据不是「有没有报错」，是「到底测到了东西没有」。
  *
  * 判据（任一命中即 exit 1）：
  *   1) 非禁用态文字对比度 < 3:1 —— 「几乎看不见」的回归红线
@@ -38,7 +48,15 @@ const argOf = (name, fallback) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
-const BASE = argOf("--base", "http://localhost:3000/taiyin-guqin").replace(/\/$/, "");
+const BASE = argOf("--base", "http://localhost:3000").replace(/\/$/, "");
+
+/**
+ * 单页文字元素下限。
+ *
+ * 低于这个数说明页面根本没渲染出来（base 指错、构建失败、404）——
+ * 那种情况下「0 处违规」是自欺，必须报错而不是 PASS。
+ */
+const MIN_TEXT_ELEMENTS = 10;
 const AS_JSON = args.includes("--json");
 
 const PAGES = [
@@ -181,9 +199,19 @@ try {
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(900);
         const d = await page.evaluate(analyze);
-        const bad = d.below30Active > 0 || d.formsBad > 0 || d.overflowX || d.tinyText > 0;
+        // 样本量太小 = 页面没渲染（base 指错 / 404 / 构建失败）。
+        // 那种情况下「0 处违规」是自欺，必须 FAIL，见文件头说明。
+        const tooFew = d.textNodes < MIN_TEXT_ELEMENTS;
+        const bad =
+          tooFew || d.below30Active > 0 || d.formsBad > 0 || d.overflowX || d.tinyText > 0;
         if (bad) failed = true;
-        results.push({ page: p.name, viewport: vp.tag, ...d, verdict: bad ? "FAIL" : "PASS" });
+        results.push({
+          page: p.name,
+          viewport: vp.tag,
+          ...d,
+          ...(tooFew ? { warning: `只抓到 ${d.textNodes} 个文字元素，页面可能没渲染（base 是否正确？）` } : {}),
+          verdict: bad ? "FAIL" : "PASS",
+        });
       } catch (err) {
         failed = true;
         results.push({ page: p.name, viewport: vp.tag, verdict: "ERROR", error: String(err.message || err).slice(0, 160) });

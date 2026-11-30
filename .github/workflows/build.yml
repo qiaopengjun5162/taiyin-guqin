@@ -170,6 +170,11 @@ jobs:
         # 校验的是「checkout 出来的提交产物与提交的源码是否同源」，与 CI 重建无关。
         # 见 scripts/verify-wasm-fresh.mjs 与 just verify-wasm-fresh。
         run: node scripts/verify-wasm-fresh.mjs
+      - name: Verify derived data
+        # 派生数据（如 template_index.json 的 server/web 两份）必须逐字节相同。
+        # 放在 Build WASM 之前：这一步只看提交进 git 的文件，与 CI 重建无关。
+        # 见 scripts/verify-derived-data.mjs 与 just verify-derived-data。
+        run: node scripts/verify-derived-data.mjs
       - name: Build WASM
         # 前端直接 import('@/wasm/taiyin_core')（经 tsconfig 的 '@/wasm/*': ['./wasm/*']
         # 解析到 apps/web/wasm），而 apps/web/wasm 被本地 .gitignore(*) 忽略、不进仓库，
@@ -210,6 +215,23 @@ jobs:
         run: |
           node scripts/verify-duration-code-contract.mjs --self-test && node scripts/verify-duration-code-contract.mjs
           node scripts/verify-domain-contracts.mjs --self-test && node scripts/verify-domain-contracts.mjs
+      - name: Verify agent docs stay in sync
+        # CLAUDE.md 是唯一真相，AGENTS.md 只许是一行转发。
+        #
+        # 多个 AI 工具各读各的文件名（Claude→CLAUDE.md，Codex→AGENTS.md）。
+        # 两边各放一份完整内容必然漂移：改 A 忘 B，两个工具拿到不同规矩且无信号。
+        # tyrchen 的模板用 `cmp` 强制字节相同，代价是每次改文档都要同步复制一份；
+        # 本项目改成「一份真相 + 转发」，这条闸门保证转发文件不会长成第二份文档。
+        # --self-test 跑 5 条变异（删链接 / 灌内容 / 抄标题 / 死链 / 清空真相）。
+        run: node scripts/verify-agent-docs.mjs --self-test && node scripts/verify-agent-docs.mjs
+      - name: Verify public numbers match the implementation
+        # 对外引用的「可实测数字」必须与实现一致。
+        #
+        # 2026-11-29 实测：营销稿与 PPT 写「134 个位置」，实现早已是 34
+        # （候选生成加了音高筛选）。这个错误活了很久——没有任何机制核对
+        # 文档里的数字。数字类宣传语最容易被引用，也最容易被当成把柄。
+        # --self-test 把数字改回旧值 / 改成错值，闸门必须红。
+        run: node scripts/verify-public-numbers.mjs --self-test && node scripts/verify-public-numbers.mjs
       - name: Verify production dependency audit
         # 前端依赖审计。2026-11-25 加：此前 CI 只审 Rust（cargo audit），
         # pnpm 侧从来没有门禁——实测生产依赖一度有 5 个 critical
@@ -232,3 +254,60 @@ jobs:
         run: pnpm --filter web exec vitest run --coverage
       - name: Build
         run: pnpm --filter web build
+      - name: Verify layout budget
+        # 版面密度闸门：首屏可交互元素 / 文字块 / 页面高度 / 手机导航高度。
+        #
+        # 2026-11-28 实测：1432 条前端用例全绿，但首屏 49 个可交互元素
+        # （参考站 udywang.com 是 17 个）、手机导航挤成 4 行吃掉 190px。
+        # **单元测试与类型检查都量不到"这一屏挤不挤"**，所以单独一道闸门。
+        # 对着刚构建出来的静态产物跑，不改任何构建参数。
+        #
+        # 超预算≠一定要改代码：先问"这屏是不是又多塞了东西"，
+        # 确有必要再 node scripts/verify-layout-budget.mjs --update。
+        run: |
+          npx --yes serve apps/web/dist -l 4173 > /tmp/serve.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:4173/ > /dev/null && break
+            sleep 1
+          done
+          node scripts/verify-layout-budget.mjs --self-test
+          node scripts/verify-layout-budget.mjs --url http://localhost:4173/
+          node scripts/verify-layout-geometry.mjs --self-test --url http://localhost:4173
+          node scripts/verify-layout-geometry.mjs --url http://localhost:4173
+          node scripts/verify-visual-gates-sync.mjs --self-test
+          node scripts/verify-visual-gates-sync.mjs
+      - name: Audit readability
+        # 可读性闸门：对比度 / 字号 / 控件尺寸。
+        #
+        # 2026-11-30 实测：`/zidian` 的「写法变体对照」整块对比度 **1.00:1**
+        # （文字与背景同色，完全看不见），首页四个减字说明的 `·` `→` 是 1.30:1。
+        # 而当时 1432 条前端用例全绿——**单元测试与类型检查都量不到"字看不看得清"**。
+        #
+        # 直接对 `pnpm --filter web build` 的产物跑，与上一道版面闸门同一个服务器。
+        # 这条闸门原先只是本地工具（需要 dev server），2026-11-30 接进 CI：
+        # 本地可选执行的检查不是门禁。
+        #
+        # ⚠️ `--base` 必须显式传，且要与 serve 的实际路径一致。
+        #
+        # 脚本的默认值经历了一次修正：原先指向 `/taiyin-guqin`，而本地 dev 挂在 `/`，
+        # 于是每页只抓到 2 个文字元素后报 PASS（docs/error-ledger.md L-032）。
+        # 现在默认是本地 dev 的 `/`，并有最小样本量检查兜底——但在这里仍然显式传，
+        # 因为「默认值恰好对」不是可以依赖的东西。
+        run: |
+          # 静态产物按 `basePath=/taiyin-guqin` 构建（见 apps/web/next.config.ts 默认值），
+          # 所有资源路径都带这个前缀。所以必须把它**放到同名子目录**再 serve，
+          # 否则 /_next/... 全部 404：CSS 变量为空、字体不加载、
+          # 减字连字散成单字——审查会在一个没样式的页面上给出假结论。
+          #
+          # 2026-11-30 实际踩过：直接 `serve apps/web/dist` 时，4 个页面返回
+          # 同一个 404 页（各 2 个文字元素）。脚本的最小样本量检查把它判成 FAIL，
+          # 否则那份输出会显示「每页 2 个元素、0 处违规」——看起来像全绿。
+          rm -rf /tmp/serve-readability
+          mkdir -p /tmp/serve-readability
+          ln -s "$PWD/apps/web/dist" /tmp/serve-readability/taiyin-guqin
+          (cd /tmp/serve-readability && npx --yes serve . -l 4174 > /tmp/serve-readability.log 2>&1 &)
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:4174/taiyin-guqin/ > /dev/null && break
+            sleep 1
+          done
+          node scripts/audit-readability.mjs --base http://localhost:4174/taiyin-guqin

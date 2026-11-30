@@ -2,8 +2,10 @@
  * 浏览器端整页减字谱识别（模板切分 + 逐格匹配）。
  *
  * 让纯静态站点（无后端、无 LLM）也能识别「电子谱面」整页：把一整页切成
- * 字格，逐格用 `jianzi-template` 的模板匹配认出减字。整套算法与
- * `crates/taiyin-server/src/sheet_segment.rs` 逐行等价：
+ * 字格，逐格做模板匹配认出减字。
+ *
+ * **算法在核心**（`crates/taiyin-core/src/sheet.rs`，2026-11-30 从本文件与
+ * `crates/taiyin-server/src/sheet_segment.rs` 两处合并）：
  *
  *   3×3 中值（边缘钳位）去斑 → 阈值 128 取墨 → 行投影找行带 →
  *   带内列投影找字格 → **间隙容忍**（白缝 < 0.10×S 不切，S = 最大墨段边长）
@@ -14,15 +16,13 @@
  */
 
 import {
-  median3,
-  normalizeGray,
-  matchPixels,
   fileToRgba,
   rgbaToLuma,
-  TEMPLATE_SIZE,
+  indexToWire,
   type TemplateIndex,
   type TemplateMatch,
 } from "./jianzi-template";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 const MIN_RUN = 3;
 const THRESH = 128;
@@ -47,119 +47,71 @@ export interface SheetCellRecognized {
   m: TemplateMatch | null;
 }
 
-/** 布尔序列的连续 True 段 [(start, endExclusive), ...]。 */
-function runs(
-  flags: boolean[],
-  minRun: number,
-  gapTol: number,
-): Array<[number, number]> {
-  const raw: Array<[number, number]> = [];
-  let start: number | null = null;
-  for (let i = 0; i < flags.length; i++) {
-    if (flags[i] && start === null) start = i;
-    else if (!flags[i] && start !== null) {
-      raw.push([start, i]);
-      start = null;
-    }
-  }
-  if (start !== null) raw.push([start, flags.length]);
+/*
+ * 切分与匹配**全部在核心**（`crates/taiyin-core/src/sheet.rs`）。
+ *
+ * 迁移前这里是 `crates/taiyin-server/src/sheet_segment.rs` 的手工移植副本，
+ * 头注释写着「与 Rust 逐行等价」——那是最危险的注释：它承诺两份永远一样，
+ * 却没有任何机制保证。对拍时（2026-11-30）就抓到本文件对应的移植里
+ * 有两个真实偏差（漏 median3、缩放输入用了灰度而非二值）。
+ *
+ * 现在算法只有一份，索引由调用方传入（1.4MB 不编进 WASM）。
+ */
 
-  const merged: Array<[number, number]> = [];
-  for (const [s, e] of raw) {
-    if (merged.length && s - merged[merged.length - 1][1] < gapTol) {
-      merged[merged.length - 1][1] = e;
-    } else merged.push([s, e]);
-  }
-  return merged.filter(([s, e]) => e - s >= minRun);
-}
-
-/** 整页灰度（白底黑字）→ 按行分组的字格外接框。行从上到下、格从左到右。 */
+/**
+ * 整页灰度 → 按行分组的字格外接框。
+ *
+ * 行从上到下、格从左到右。引擎未就绪时返回空数组：
+ * 没有算法就算不出格子，而「假装切出来了」会让调用方拿到一堆空框。
+ */
 export function segmentSheet(
   width: number,
   height: number,
   luma: Uint8Array,
 ): CellBox[][] {
-  if (luma.length !== width * height) throw new Error("luma buffer size mismatch");
-  const smooth = median3(width, height, luma);
-  const ink: boolean[] = new Array(width * height);
-  for (let i = 0; i < smooth.length; i++) ink[i] = smooth[i] < THRESH;
-
-  const rowFlags: boolean[] = [];
-  for (let y = 0; y < height; y++) {
-    let any = false;
-    for (let x = 0; x < width; x++) {
-      if (ink[y * width + x]) {
-        any = true;
-        break;
-      }
-    }
-    rowFlags.push(any);
-  }
-  const colFlagsIn = (y0: number, y1: number): boolean[] => {
-    const out: boolean[] = [];
-    for (let x = 0; x < width; x++) {
-      let any = false;
-      for (let y = y0; y < y1; y++) {
-        if (ink[y * width + x]) {
-          any = true;
-          break;
-        }
-      }
-      out.push(any);
-    }
-    return out;
-  };
-
-  // 页面墨迹尺度 S = 原始墨段里「最大带高 ∪ 最大带宽」，对过切/漏切都稳。
-  let sEst = 0;
-  for (const [y0, y1] of runs(rowFlags, 1, 0)) {
-    sEst = Math.max(sEst, y1 - y0);
-    for (const [x0, x1] of runs(colFlagsIn(y0, y1), 1, 0)) {
-      sEst = Math.max(sEst, x1 - x0);
-    }
-  }
-  // int(x + 0.5) half-up 取整，与 Rust `(x + 0.5) as usize` 一致；
-  // 勿用 Math.round 的银行家舍入（8.5→8 而 Rust 为 9，临界间隙会分叉）。
-  const kRow = Math.max(3, Math.floor(ROW_GAP_FRAC * sEst + 0.5));
-  const kCol = Math.max(3, Math.floor(COL_GAP_FRAC * sEst + 0.5));
-
-  const rows: CellBox[][] = [];
-  for (const [y0, y1] of runs(rowFlags, MIN_RUN, kRow)) {
-    const boxes = runs(colFlagsIn(y0, y1), MIN_RUN, kCol).map(
-      ([x0, x1]) => ({ y0, y1, x0, x1 }) as CellBox,
-    );
-    rows.push(boxes);
-  }
-  return rows;
+  if (!isWasmReady()) return [];
+  const raw = getWasmSync().segment_sheet(
+    JSON.stringify({ width, height, luma: Array.from(luma) }),
+  );
+  const parsed = JSON.parse(raw) as { rows?: CellBox[][]; error?: string };
+  // 不吞错：尺寸不符说明调用方算错了缓冲区，静默返回空数组会让它
+  // 以为「这页没字」，而不是「我传错了」。
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed.rows ?? [];
 }
 
-/** 切分 + 逐格最近邻匹配。 */
+/**
+ * 切分 + 逐格最近邻匹配。
+ *
+ * 引擎未就绪时返回空数组——识别是用户主动点的操作，宁可让他看到
+ * 「没识别出来」，也不要给出半套结果。
+ */
 export function recognizeSheetCells(
   index: TemplateIndex,
   width: number,
   height: number,
   luma: Uint8Array,
 ): SheetCellRecognized[] {
-  const rows = segmentSheet(width, height, luma);
-  const out: SheetCellRecognized[] = [];
-  for (let row = 0; row < rows.length; row++) {
-    for (let col = 0; col < rows[row].length; col++) {
-      const b = rows[row][col];
-      const cw = b.x1 - b.x0;
-      const ch = b.y1 - b.y0;
-      const crop = new Uint8Array(cw * ch);
-      for (let y = 0; y < ch; y++) {
-        for (let x = 0; x < cw; x++) {
-          crop[y * cw + x] = luma[(b.y0 + y) * width + (b.x0 + x)];
-        }
-      }
-      const query = normalizeGray(cw, ch, crop, index.size || TEMPLATE_SIZE);
-      out.push({ row, col, rect: b, m: matchPixels(index, query) });
-    }
-  }
-  return out;
+  if (!isWasmReady()) return [];
+  const raw = getWasmSync().recognize_sheet(
+    JSON.stringify({
+      // 索引的像素在前端是 Uint8Array，核心的 wire 格式是 base64——
+      // 直接 JSON.stringify 会变成对象字面量，核心解析失败且不报错。
+      index: indexToWire(index),
+      width,
+      height,
+      luma: Array.from(luma),
+    }),
+  );
+  const parsed = JSON.parse(raw) as {
+    cells?: SheetCellRecognized[];
+    error?: string;
+  };
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed.cells ?? [];
 }
 
+/** 判据说明见上：引擎未就绪时返回空，调用方据此显示「未识别」。 */
 /** 一步到位：整页图片文件 → 切分 + 逐格识别（浏览器环境）。 */
 export async function recognizeSheetFile(
   index: TemplateIndex,

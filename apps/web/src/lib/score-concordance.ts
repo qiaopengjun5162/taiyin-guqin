@@ -1,5 +1,5 @@
 import type { JianziState, NoteColumn } from "./types";
-import { leftFingerInfo, rightActionInfo } from "./jianzi-explain";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 /**
  * 谱例溯源 —— 「这个字在哪些曲子里出现过」。
@@ -47,101 +47,97 @@ export interface ConcordanceHit {
 }
 
 /**
- * 谱字的检索键。
+ * 谱字的检索键 —— **薄壳**，实现在核心 `concordance.rs::jianzi_signature`。
  *
- * 键里放什么是有取舍的：
- * - `toneType` 必须算——按音与泛音同形不同声，混起来会给出错的谱例；
- * - `rhythmMode` 不算——板/散/宕解释的是时值，不改这个字怎么写；
- * - `slide` 要算——「大九六绰勾四」与「大九六勾四」弹出的音高并不相同。
+ * ## 为什么迁
  *
- * 音色或右手指法还没选时返回 null：这时用户还在拼字，查出来的是半截键，
- * 只能匹配到别的半截键，不如不查。
+ * 迁移前这个键的拼法在本文件与 `scripts/glyph-inventory.ts` 的 `signature()`
+ * 里**各有一份**，连归一化写法都一样（`leftFingerInfo(x)?.name ?? x`）。
+ * 这种重复不会报错：两份漂开后，检索漏掉本该命中的谱例，
+ * 而 `glyph-inventory` 统计的「不同减字数」也会与检索口径不一致——没有一处会红。
+ *
+ * ## 键里放什么（取舍见核心文档）
+ *
+ * - `toneType` 必须算：按音与泛音同形不同声
+ * - `rhythmMode` 不算：板/散/宕解释的是时值，不改这个字怎么写
+ * - `slide` 要算：「大九六绰勾四」与「大九六勾四」音高不同
+ *
+ * 音色或右手指法还没选时返回 null：用户还在拼字，查出来的是半截键。
  */
 export function jianziSignature(
   state: JianziState,
   options: { ignoreString?: boolean } = {},
 ): string | null {
-  if (!state.toneType || !state.rightAction) return null;
-  // 左手与右手指法都存在两套写法：键盘给偏旁（勹 = 勾），粘贴传统谱本给全字。
-  // 不归一化就会「同一个字两个键」——拼出来的勹查不到导进来的勾。
-  // 释义表本来就两套都收，借它把两边对齐成同一个名字。
-  const finger = leftFingerInfo(state.leftFinger)?.name ?? state.leftFinger;
-  const action = rightActionInfo(state.rightAction)?.name ?? state.rightAction;
-  const slot = (value: string | null) => value ?? "-";
-  const parts = [
-    state.toneType,
-    slot(finger),
-    slot(state.hui),
-    slot(state.fen),
-    slot(state.slide),
-    slot(action),
-  ];
-  if (!options.ignoreString) parts.push(slot(state.stringNumber));
-  return parts.join("|");
-}
-
-/** 这个音落在第几句；曲谱没切句或下标越界时返回 null。 */
-function phraseIndexOf(
-  phrases: Array<{ start: number; end: number }>,
-  index: number,
-): number | null {
-  for (let i = 0; i < phrases.length; i++) {
-    const span = phrases[i];
-    if (span && index >= span.start && index <= span.end) return i;
-  }
-  return null;
+  if (!isWasmReady()) return null;
+  const raw = getWasmSync().jianzi_signature(
+    JSON.stringify({ state, ignoreString: options.ignoreString ?? false }),
+  );
+  const parsed = JSON.parse(raw) as { key?: string | null; error?: string };
+  if (parsed.error) return null;
+  return parsed.key ?? null;
 }
 
 const DEFAULT_LIMIT = 24;
 
 /**
- * 在曲库里找这个字。
+ * 在曲库里找这个字 —— **薄壳**，检索在核心 `concordance.rs::find_concordance`。
  *
  * 规则只有一条，但要说清：**先按严匹配找，一处都没有才退到宽匹配。**
  * 不把两种结果混在一起列，是因为「同一字」和「同指法换了弦」对学琴的人
  * 是两件事——前者是「这句里也有它」，后者是「这个动作还能落在别处」。
  * 混着排会让前者被后者稀释，而前者才是他想找的。
+ *
+ * ## 为什么整块迁，而不是前端循环调 `jianziSignature`
+ *
+ * 迁移的中间形态是「前端遍历音符，每个音调一次核心算键」。那会让一次检索
+ * 产生 2 × 音符数 次 JSON 往返（一首 40 个音的谱 = 80 次）。整块传过去
+ * 只往返 1 次，而且「严匹配优先」的规则也不会被前端抄走一份。
  */
 export function findConcordance(
   target: JianziState,
   scores: ConcordanceScore[],
   options: { limit?: number } = {},
 ): ConcordanceHit[] {
-  const strictKey = jianziSignature(target);
-  if (strictKey === null) return [];
-  const looseKey = jianziSignature(target, { ignoreString: true });
-  if (looseKey === null) return [];
+  if (!isWasmReady()) return [];
 
-  // 弦号没选时严匹配不可能命中（真实谱字的弦号不会是 "-"），直接走宽匹配
-  const strictUsable = target.stringNumber !== null;
-  const limit = options.limit ?? DEFAULT_LIMIT;
+  const raw = getWasmSync().find_concordance(
+    JSON.stringify({
+      target,
+      scores: scores.map((s) => ({
+        notes: s.notes.map((n) => n.jianzi),
+        phrases: s.phrases,
+      })),
+      limit: options.limit ?? DEFAULT_LIMIT,
+    }),
+  );
+  const parsed = JSON.parse(raw) as {
+    hits?: Array<{
+      score_index: number;
+      note_index: number;
+      phrase_index: number | null;
+      kind: "exact" | "loose";
+    }>;
+    error?: string;
+  };
+  if (parsed.error || !parsed.hits) return [];
 
-  const strict: ConcordanceHit[] = [];
-  const loose: ConcordanceHit[] = [];
-
-  for (const score of scores) {
-    for (let index = 0; index < score.notes.length; index++) {
-      const note = score.notes[index];
-      if (!note) continue;
-      const key = jianziSignature(note.jianzi, { ignoreString: true });
-      if (key !== looseKey) continue;
-
-      const isExact =
-        strictUsable && jianziSignature(note.jianzi) === strictKey;
-      (isExact ? strict : loose).push({
-        scoreId: score.id,
-        title: score.title,
-        source: score.source,
-        index,
-        phraseIndex: phraseIndexOf(score.phrases, index),
-        kind: isExact ? "exact" : "loose",
-        note,
-      });
-    }
+  // 核心只回下标（它不知道 NoteColumn 里还有简谱、歌词），这里补回去
+  const hits: ConcordanceHit[] = [];
+  for (const h of parsed.hits) {
+    const score = scores[h.score_index];
+    const note = score?.notes[h.note_index];
+    if (!score || !note) continue;
+    hits.push({
+      scoreId: score.id,
+      title: score.title,
+      source: score.source,
+      index: h.note_index,
+      phraseIndex: h.phrase_index,
+      kind: h.kind,
+      note,
+    });
   }
-
-  const hits = strict.length > 0 ? strict : loose;
-  return hits.slice(0, limit);
+  return hits;
 }
 
 /** 命中分布在几首曲谱里——界面上「共 N 处 · M 首」的后半句。 */

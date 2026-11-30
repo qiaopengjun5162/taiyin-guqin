@@ -12,7 +12,9 @@
  *   ① crates/taiyin-core/src/jianzi_code.rs  —— DURATION_TOKENS：数字 → 汉字
  *   ② apps/web/src/lib/score-export.ts      —— DURATION_CODE：汉字 → 数字（① 的逆映射）
  *   ③ apps/web/src/lib/types.ts             —— Duration 联合类型：合法的时值汉字
- *   ④ apps/web/src/lib/jianzi.ts            —— durationToBeats 的 case 分支：每个时值都要能算拍数
+ *   ④ crates/taiyin-core/src/jianpu_parse.rs —— units_of 的匹配臂：每个时值都要能算拍数
+ *      （2026-11-29 前是 `apps/web/src/lib/jianzi.ts` 的 switch 分支；
+ *       时值→拍数迁进 Rust 后，检查也必须指向新的唯一真相）
  *
  * 另守一条**顺序**约束：`DURATION_TOKENS` 里 "16" 必须排在 "1" 前面，
  * 否则 `find` 会把「十六分」先匹配成「全」。集合相同但顺序错了，别处全都查不出来。
@@ -36,6 +38,7 @@ const FILES = {
   scoreExportTs: "apps/web/src/lib/score-export.ts",
   typesTs: "apps/web/src/lib/types.ts",
   jianziTs: "apps/web/src/lib/jianzi.ts",
+  jianpuParseRs: "crates/taiyin-core/src/jianpu_parse.rs",
 };
 
 /** 截出从 startRe 到 endRe 之间的一段，锚点找不到就返回空串（由健康度检查兜底）。 */
@@ -73,9 +76,19 @@ function parse(files) {
   const unionSection = section(files.typesTs, /export type Duration\s*=/, /;/);
   const durationUnion = quoted(unionSection);
 
-  // ④ durationToBeats 的 case 分支（只取这个函数体，别把别处的 case 混进来）。
-  const beatsSection = section(files.jianziTs, /export function durationToBeats/, /\n\}/);
-  const beatsCases = [...beatsSection.matchAll(/case\s+"([^"]+)":/g)].map((m) => m[1]);
+  /*
+   * ④ 时值 → 拍数：实现在 **Rust**（`jianpu_parse::units_of`）。
+   *
+   * 2026-11-29 迁移后，前端 `durationToBeats` 只剩一行 re-export，
+   * 原来的 switch 分支搬进了 Rust 的 `units_of`。本检查随之改读 Rust：
+   *   - 迁移前读 `jianzi.ts` 的 `case "全":` 分支
+   *   - 迁移后读 `jianpu_parse.rs` 的 `"全" => 32,` 匹配臂
+   *
+   * ⚠️ 迁移时**必须同步改检查**，否则闸门会红——但它红得对：
+   * 它守的「每个时值都要能算拍数」这件事，换实现后仍然必须成立。
+   */
+  const beatsSection = section(files.jianpuParseRs, /pub fn units_of/, /\n\}/);
+  const beatsCases = [...beatsSection.matchAll(/"([^"]+)"\s*=>\s*\d+/g)].map((m) => m[1]);
 
   return { rustTable, tsCode, durationUnion, beatsCases };
 }
@@ -145,7 +158,7 @@ function check(p) {
   );
 
   add(
-    "durationToBeats 的 case 集合 == Duration 联合",
+    "时值→拍数实现的时值集合 == Duration 联合",
     sameSet(p.beatsCases, p.durationUnion),
     `case ${fmt(p.beatsCases)}；Union ${fmt(p.durationUnion)}`,
   );
@@ -236,11 +249,11 @@ function selfTest(base) {
       expect: "DURATION_CODE 键集合 == Duration 联合",
     },
     {
-      name: "durationToBeats 少了十六分分支",
-      key: "jianziTs",
-      from: '    case "十六分":\n      beats = 0.25;',
+      name: "units_of 少了十六分分支",
+      key: "jianpuParseRs",
+      from: '        "十六分" => 2,\n',
       to: "",
-      expect: "durationToBeats 的 case 集合 == Duration 联合",
+      expect: "时值→拍数实现的时值集合 == Duration 联合",
     },
   ];
 

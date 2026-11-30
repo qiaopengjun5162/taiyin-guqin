@@ -124,10 +124,29 @@ function applyLinks(notes: NoteColumn[], wire: WireNote[]): NoteColumn[] {
   });
 }
 
-/** 把 Rust 的 `{notes, changed}` 结果落成前端数组，无变化时原样返回。 */
+/**
+ * 把 Rust 的 `{notes, changed}` 结果落成前端数组，无变化时原样返回。
+ *
+ * ## 出错时降级，不抛异常
+ *
+ * 这里曾经是 `if (parsed.error) throw new Error(...)`。但调用方是
+ * `page.tsx` 的 `commitScore`——**每次编辑都会跑**（删一个音、改一个指法）。
+ * 核心一旦因为某条数据异常返回错误，用户点「删除」就会整页白屏。
+ *
+ * 这正是「运行期加载不该把线上实例拖死」那条规则的本地版本：
+ * 谱面数据坏了是**这一条**的问题，不该让整个编辑器不可用。
+ *
+ * 降级的代价是「联袂关系没被清理」——比白屏轻得多，而且原数组原样返回
+ * （同一引用），React 不会认为谱面变了、也不会触发重渲染循环。
+ *
+ * 错误仍然抛给控制台，便于排查。
+ */
 function applyResult(notes: NoteColumn[], raw: string): NoteColumn[] {
   const parsed = JSON.parse(raw) as WireResult;
-  if (parsed.error) throw new Error(parsed.error);
+  if (parsed.error) {
+    console.error("[lianmei] 核心清理联袂失败，保持谱面原样：", parsed.error);
+    return notes;
+  }
   // 无变化必须返回**同一引用**，否则渲染路径每帧都会认为谱面变了
   if (!parsed.changed || !parsed.notes) return notes;
   return applyLinks(notes, parsed.notes);
@@ -163,7 +182,11 @@ export function lianmeiGroups(notes: NoteColumn[]): LianmeiGroup[] {
   if (!isWasmReady()) return [];
   const raw = getWasmSync().lianmei_groups(JSON.stringify({ notes: toWire(notes) }));
   const parsed = JSON.parse(raw) as { error?: string; groups?: LianmeiGroup[] };
-  if (parsed.error) throw new Error(parsed.error);
+  if (parsed.error) {
+    // 崩溃代价 >> 少画几条联袂线。见 `applyResult` 的说明。
+    console.error("[lianmei] 核心解析联袂组失败，当作没有组：", parsed.error);
+    return [];
+  }
   return parsed.groups ?? [];
 }
 
@@ -230,7 +253,11 @@ export function lianmeiRelation(
   if (!isWasmReady()) return "不合";
   const raw = getWasmSync().lianmei_relation(JSON.stringify({ freqA, freqB }));
   const parsed = JSON.parse(raw) as { error?: string; relation?: LianmeiRelation };
-  if (parsed.error) throw new Error(parsed.error);
+  if (parsed.error) {
+    // 「不合」是最保守的答案：不会让用户以为可以连，也不会崩。
+    console.error("[lianmei] 核心判定音程关系失败，按不合处理：", parsed.error);
+    return "不合";
+  }
   return parsed.relation ?? "不合";
 }
 

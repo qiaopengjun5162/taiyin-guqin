@@ -345,20 +345,40 @@ describe("Home · 联袂指法接线", () => {
 });
 
 describe("Home · 录入与识别导入接线", () => {
-  it("减字码入谱 tab 的 onImport 把音符追加到谱尾", async () => {
+  /*
+   * 2026-11-28 拆页：减字码录入搬到 `/translate`，主页不再挂录入器。
+   * 这条用例原先验的是「tab 切换 → onImport → 谱尾追加」，那条路径现在
+   * 在独立页里；主页这一侧真正要守的是**带回通道**：功能页写进
+   * sessionStorage，工作台挂载时取走并追加。
+   */
+  it("功能页带回的谱字在工作台挂载后追加到谱尾", async () => {
     const { container } = await loadExample();
     expect(noteColumns(container).length).toBe(8);
 
-    fireEvent.click(screen.getByRole("button", { name: "减字码入谱" }));
-    fireEvent.click(screen.getByRole("button", { name: "模拟码导入" }));
+    // 模拟从 /translate 或 /recognize 带回一个谱字
+    window.sessionStorage.setItem(
+      "taiyin:bridge:notes:v1",
+      JSON.stringify({
+        at: Date.now(),
+        value: [
+          {
+            id: "from-bridge",
+            jianpuNumber: "5",
+            jianpuOctave: "",
+            jianpuDot: false,
+            duration: "四分",
+            jianzi: { toneType: "散", rhythmMode: null, leftFinger: null, hui: null,
+                      fen: null, slide: null, rightAction: "勹", stringNumber: "三" },
+          },
+        ],
+      }),
+    );
 
-    expect(noteColumns(container).length).toBe(9);
-
-    // 切回简谱 tab 仍能渲染
-    fireEvent.click(screen.getByRole("button", { name: "简谱转减字" }));
-    expect(container.textContent).toContain("提示");
+    cleanup();
+    const { container: fresh } = render(<Home />);
+    await waitFor(() => expect(noteColumns(fresh).length).toBe(1));
+    expect(screen.getByText(/已从功能页带回 1 个谱字/)).toBeTruthy();
   });
-
 });
 
 describe("Home · 社区排序与筛选接线", () => {

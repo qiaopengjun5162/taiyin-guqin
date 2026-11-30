@@ -1,5 +1,34 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { lookupPinyin, isPinyin, pinyinToJianpu } from "../pinyin-dict";
+
+/*
+ * 候选表在核心（`crates/taiyin-core/src/pinyin.rs`，2026-11-29 迁入）。
+ *
+ * ⚠️ 必须加载真实 WASM：薄壳在引擎未就绪时返回空数组，
+ * 「打 d 出大」「xian 列出七根弦」会全红——看起来像表丢了，其实是引擎没起来。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("../taiyin-wasm");
+  await initWasmSync();
+});
 
 describe("拼音减字字典", () => {
   it("空输入不返回候选", () => {

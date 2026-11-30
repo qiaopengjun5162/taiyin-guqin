@@ -1,9 +1,37 @@
 /**
  * @vitest-environment jsdom
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+
+/*
+ * 谱字检索键要把偏旁与全字归一（`勹` = `勾`），归一表在核心。
+ * 引擎未就绪时归一函数抛错——静默退回原文会让「勗」与「勾」算成两个键，
+ * 曲库里明明有这个字却查不到（正是这些用例要挡的事）。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("@/lib/taiyin-wasm");
+  await initWasmSync();
+});
 import { JianziConcordance } from "@/components/jianzi-concordance";
 import { __resetLocalScoresForTests, localCreateScore } from "@/lib/local-score-store";
 import type { JianziState, NoteColumn } from "@/lib/types";

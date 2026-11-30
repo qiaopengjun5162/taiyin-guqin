@@ -157,3 +157,37 @@ describe("我的减字 · 导入导出", () => {
     expect(listSaved()[0].key).toBe(jianziKey(anYin));
   });
 });
+
+/*
+ * 坏数据与空存储。
+ *
+ * localStorage 是用户可手改、也会被别的版本写坏的地方。解析失败时**必须
+ * 返回空表而不是抛错**——抛错会让整个打谱页白屏；返回空表最多是「常用字
+ * 不见了」，用户还能重新存。
+ */
+describe("我的减字 · 坏数据与空存储", () => {
+  it("从没存过时返回空表", () => {
+    expect(getSavedSnapshot()).toEqual([]);
+  });
+
+  it("JSON 坏了不抛错，返回空表", () => {
+    __resetCustomJianziForTests();
+    window.localStorage.setItem("taiyin.custom-jianzi.v1", "{not json");
+    expect(getSavedSnapshot()).toEqual([]);
+  });
+
+  it("顶层不是数组时返回空表，不把对象当条目", () => {
+    __resetCustomJianziForTests();
+    window.localStorage.setItem("taiyin.custom-jianzi.v1", '{"a":1}');
+    expect(getSavedSnapshot()).toEqual([]);
+  });
+
+  it("数组里混着不合法条目时只丢那几条", () => {
+    __resetCustomJianziForTests();
+    window.localStorage.setItem(
+      "taiyin.custom-jianzi.v1",
+      JSON.stringify([{ id: "x" }, null, 42]),
+    );
+    expect(getSavedSnapshot()).toEqual([]);
+  });
+});

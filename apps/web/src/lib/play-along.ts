@@ -23,6 +23,7 @@
  */
 
 import type { ScheduledNote } from "./player";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 /** 麦克风采样的一帧。`t` 是相对起手的秒数。 */
 export interface PitchSample {
@@ -142,241 +143,102 @@ export function expectedFromSchedule(
   return out;
 }
 
-function median(values: number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
+/*
+ * 切分算法已迁进核心（`crates/taiyin-core/src/play_along.rs`，2026-11-30）。
+ *
+ * 它只用音量台阶与静音断续两种信号，**不看音高跳变**——同弦上相邻两徽
+ * 只差一百音分，按音高切会把一个音判成两个；而每次拨弦的音量台阶一定存在。
+ */
 
 /**
- * 把采样流切成一个个音。
+ * 把采样流切成一个个音 —— **薄壳**，实现在核心 `play_along::segment_notes`。
  *
- * 只用音量台阶与静音断续两种信号，不看音高跳变——同弦上相邻两徽只差一百音分，
- * 按音高切会把它们误判成两个音；而每次拨弦的音量台阶一定存在。
+ * 引擎未就绪时返回空数组：切不出音就没法判分，给半套结果只会让人困惑。
  */
 export function segmentNotes(
   samples: readonly PitchSample[],
   options: Partial<typeof SEGMENT_DEFAULTS> = {},
 ): DetectedNote[] {
-  const opt = { ...SEGMENT_DEFAULTS, ...options };
-  const out: DetectedNote[] = [];
-
-  let current: { start: number; freqs: number[]; lastT: number } | null = null;
-
-  const flush = () => {
-    if (!current) return;
-    if (current.lastT - current.start >= opt.minDurationSeconds && current.freqs.length > 0) {
-      out.push({
-        start: current.start,
-        freq: median(current.freqs),
-        duration: current.lastT - current.start,
-      });
-    }
-    current = null;
-  };
-
-  let lastRms = 0;
-
-  for (const sample of samples) {
-    const freq = sample.freq;
-
-    if (freq === null || sample.clarity < opt.minClarity || sample.rms < opt.minRms) {
-      // 断续够久就收尾；不够久只是掉了一两帧，继续攒着
-      if (current && sample.t - current.lastT > opt.gapSeconds) flush();
-      continue;
-    }
-
-    if (current) {
-      const gap = sample.t - current.lastT;
-      const stepped = sample.rms >= lastRms * opt.onsetRatio && sample.rms - lastRms >= opt.onsetDelta;
-      const separated = sample.t - current.start >= opt.minNoteSeconds;
-      if (gap > opt.gapSeconds || (stepped && separated)) flush();
-    }
-
-    if (!current) current = { start: sample.t, freqs: [], lastT: sample.t };
-    current.freqs.push(freq);
-    current.lastT = sample.t;
-    lastRms = sample.rms;
-  }
-  flush();
-
-  return out;
+  if (!isWasmReady()) return [];
+  const raw = getWasmSync().segment_notes(
+    JSON.stringify({ samples, segment: options }),
+  );
+  const parsed = JSON.parse(raw) as { notes?: DetectedNote[]; error?: string };
+  if (parsed.error || !parsed.notes) return [];
+  return parsed.notes;
 }
 
-/** 两个频率之间的音分差。 */
+/**
+ * 两个频率之间的音分差。
+ *
+ * **这一条有意留在前端**：它是纯算术（`1200 * log2(f/r)`），
+ * 没有任何领域规则可迁。为它跨一次 WASM 只为省一行公式，
+ * 是拿「两份实现」的风险换一行代码。
+ *
+ * 核心 `play_along::cents_between` 是同一个公式，由判分逻辑内部使用；
+ * 两边一致性由 `judge_take` 的对拍覆盖（cents 是判定结果的一部分）。
+ */
 export function centsBetween(freq: number, reference: number): number {
   if (!(freq > 0) || !(reference > 0)) return 0;
   return 1200 * Math.log2(freq / reference);
 }
 
-/** 一次配对尝试的结果。 */
-interface Pairing {
-  pairs: { expected: ExpectedNote; detected: DetectedNote | null }[];
-  offset: number;
-}
-
 /**
- * 把期望音与实际听到的音一一配对。
+ * 判定一次跟弹 —— **薄壳**，实现在核心 `play_along::judge_take`。
  *
- * `shift` 会把整段期望音轴的起点往后挪，用于校正「整体晚了一点」。
- * 配对时要求单调：后一个期望音不能被配到前一个已用掉的实际音上，
- * 否则一次手滑会让后面整段错位。
- */
-function pair(expected: readonly ExpectedNote[], detected: readonly DetectedNote[], shift: number): Pairing {
-  const used = new Array<boolean>(detected.length).fill(false);
-  const pairs: Pairing["pairs"] = [];
-
-  for (const note of expected) {
-    const target = note.start + shift;
-    // 窗口跟着时值走：长音允许偏得多一点，短音严一些；但有上下限，
-    // 否则连续十六分音符的窗口会互相重叠，配出的对是随机的。
-    const window = Math.min(0.6, Math.max(0.15, note.duration * 0.5));
-    let best = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < detected.length; i++) {
-      if (used[i]) continue;
-      const dist = Math.abs(detected[i].start - target);
-      if (dist <= window && dist < bestDist) {
-        best = i;
-        bestDist = dist;
-      }
-    }
-    if (best >= 0) used[best] = true;
-    pairs.push({ expected: note, detected: best >= 0 ? detected[best] : null });
-  }
-
-  return { pairs, offset: shift };
-}
-
-/** 用第一次配对的中位偏差估计「整体晚/早了多少」。 */
-function estimateOffset(pairs: Pairing["pairs"]): number {
-  const deltas = pairs
-    .filter((p) => p.detected !== null)
-    .map((p) => p.detected!.start - p.expected.start);
-  return deltas.length === 0 ? 0 : median(deltas);
-}
-
-function describe(
-  notes: readonly JudgedNote[],
-  matched: number,
-  missed: number,
-  extra: number,
-  offset: number,
-  passed: boolean,
-  opts: { toleranceCents: number },
-): string {
-  if (matched === 0) {
-    return missed > 0
-      ? "这段没听到声音。检查麦克风是否被静音，或者离琴太远——面板上的电平条要跟着你弹跳起来。"
-      : "谱上没有可判定的音。";
-  }
-
-  const off = notes.filter((n) => n.verdict === "sharp" || n.verdict === "flat");
-  const wrong = notes.filter((n) => n.verdict === "wrong");
-
-  const parts: string[] = [];
-  parts.push(`${notes.length} 个音，${notes.length - missed - off.length - wrong.length} 个准`);
-
-  if (wrong.length > 0) {
-    // 按错徽位是硬错，要单独说，不然会被当成「没调准」糊过去
-    parts.push(`${wrong.length} 个按错位置（第 ${wrong.map((n) => n.expected.index + 1).join("、")} 音）`);
-  }
-  if (off.length > 0) {
-    const avg = Math.round(
-      off.reduce((sum, n) => sum + Math.abs(n.cents ?? 0), 0) / off.length,
-    );
-    const dir = off.filter((n) => n.cents! > 0).length >= off.length / 2 ? "偏高" : "偏低";
-    parts.push(`${off.length} 个${dir}约 ${avg} 音分`);
-  }
-  if (missed > 0) parts.push(`漏 ${missed} 个`);
-
-  let tail = "";
-  if (passed) {
-    tail = " · 这一句过了";
-  } else if (offset > 0.18) {
-    tail = ` · 整体比拍子晚 ${offset.toFixed(2)} 秒，先跟着预备拍数一遍再弹`;
-  } else if (off.length > 0 && Math.abs(median(off.map((n) => n.cents ?? 0))) > opts.toleranceCents) {
-    tail = " · 整句同向偏，先校一下基准音或定弦";
-  } else if (extra > missed) {
-    tail = " · 多弹了几个音，是不是重复拨弦了";
-  } else {
-    tail = " · 慢一档再来一遍";
-  }
-
-  return parts.join("，") + tail;
-}
-
-/**
- * 判定一次跟弹。
+ * ## 为什么整块迁，而不是逐条规则留在前端
  *
- * 两遍配对：第一遍用宽窗口找出大致对齐关系，取中位偏移，第二遍按校正后的
- * 时间轴重新配。只校正一次，不做迭代——迭代会把「真的抢拍」也吃成「对齐了」。
+ * 这个模块里的每个常数都是**评分标准**，不是实现细节：
+ * - 50 音分容差：古琴按音常带微分，再紧就是「调音器级」
+ * - 250 音分（滑音）：带绰/注的音本来就在滑，卡死等于判它错
+ * - 900 音分：超过当「按错徽位/错弦」，而不是「没调准」
+ * - 0.8 通过线 / 漏 2 个：整句十来个音，漏一两个是手滑
+ *
+ * 这些数散在前端时，改一个数不会有人知道它同时是「产品对用户的标准」。
+ *
+ * ## 引擎未就绪
+ *
+ * 返回「全部漏弹」而不是空结果：空结果会让界面显示「0/0 个音准」，
+ * 而「没听到」至少说的是实话。
  */
 export function judgeTake(
   expected: readonly ExpectedNote[],
   detected: readonly DetectedNote[],
   options: Partial<typeof JUDGE_DEFAULTS> = {},
 ): JudgeResult {
-  const opt = { ...JUDGE_DEFAULTS, ...options };
-
-  if (expected.length === 0) {
+  if (!isWasmReady()) {
     return {
-      notes: [],
+      notes: expected.map((e) => ({
+        expected: e,
+        detected: null,
+        cents: null,
+        onsetOffset: null,
+        verdict: "missed" as const,
+      })),
       matched: 0,
-      missed: 0,
+      missed: expected.length,
       extra: detected.length,
       pitchOkRatio: 0,
       offset: 0,
       passed: false,
-      summary: describe([], 0, 0, detected.length, 0, false, opt),
+      summary: "音频引擎未就绪，无法判定。",
     };
   }
-
-  const first = pair(expected, detected, 0);
-  const rawOffset = estimateOffset(first.pairs);
-  const shift =
-    Math.abs(rawOffset) > 0.05 && Math.abs(rawOffset) <= opt.maxOffsetSeconds ? rawOffset : 0;
-  const final = shift === 0 ? first : pair(expected, detected, shift);
-
-  let matched = 0;
-  let missed = 0;
-  let ok = 0;
-
-  const notes: JudgedNote[] = final.pairs.map(({ expected: e, detected: d }) => {
-    if (!d) {
-      missed++;
-      return { expected: e, detected: null, cents: null, onsetOffset: null, verdict: "missed" };
-    }
-    matched++;
-    const cents = centsBetween(d.freq, e.freq);
-    const tolerance = e.slide ? opt.slideToleranceCents : opt.toleranceCents;
-    let verdict: Verdict;
-    if (Math.abs(cents) >= opt.wrongCents) verdict = "wrong";
-    else if (Math.abs(cents) <= tolerance) verdict = "ok";
-    else verdict = cents > 0 ? "sharp" : "flat";
-    if (verdict === "ok") ok++;
+  const raw = getWasmSync().judge_take(
+    JSON.stringify({ expected, detected, options }),
+  );
+  const parsed = JSON.parse(raw) as JudgeResult & { error?: string };
+  if (parsed.error) {
     return {
-      expected: e,
-      detected: d,
-      cents,
-      onsetOffset: d.start - (e.start + shift),
-      verdict,
+      notes: [],
+      matched: 0,
+      missed: expected.length,
+      extra: detected.length,
+      pitchOkRatio: 0,
+      offset: 0,
+      passed: false,
+      summary: `判定失败：${parsed.error}`,
     };
-  });
-
-  const extra = Math.max(0, detected.length - matched);
-  const pitchOkRatio = ok / expected.length;
-  const passed = pitchOkRatio >= opt.passRatio && missed <= opt.maxMissed;
-
-  return {
-    notes,
-    matched,
-    missed,
-    extra,
-    pitchOkRatio,
-    offset: shift,
-    passed,
-    summary: describe(notes, matched, missed, extra, shift, passed, opt),
-  };
+  }
+  return parsed;
 }

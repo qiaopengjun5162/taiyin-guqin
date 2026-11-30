@@ -57,6 +57,18 @@ build-wasm:
 verify-wasm-fresh:
     node scripts/verify-wasm-fresh.mjs
 
+# 前端可读性审查：对比度、字号、控件尺寸。
+# 需要 dev server（`just dev`）。刻意不接 CI：要跑真浏览器，成本高。
+# ⚠️ 默认 base 是本地 dev 的 `/`；模拟生产子路径要显式传 --base。
+audit-readability:
+    node scripts/audit-readability.mjs
+
+# 派生数据一致性：一份真相、多处副本必须逐字节相同。
+# 典型场景是 template_index.json（server include_str! + web fetch 各一份）：
+# 手工改其中一份、或改了生成路径漏掉一处，都会让两端跑不同的数据而各自测试全绿。
+verify-derived-data:
+    node scripts/verify-derived-data.mjs
+
 # 重建 web + 小程序探针的 WASM（一条命令闭环）。
 # 只跑 build-wasm 会让探针停在旧二进制 —— 2026-11-08 就是这么漂移了四天。
 rebuild-probe-wasm: build-wasm
@@ -136,13 +148,59 @@ smoke-browser:
 smoke-domain:
     node scripts/smoke-domain-http.mjs --base ${SMOKE_BASE:-http://127.0.0.1:3001}
 
-# 定弦名单四份同源校验（纯 Node，不需要构建产物）；--self-test 跑 7 条变异
+# 视觉回归预算：首屏可交互元素 / 文字块 / 页面高度不能在无人察觉时涨回去。
+#
+# 2026-11-28 实测：1432 条前端用例全绿，但首屏有 49 个可交互元素（参考站 17 个），
+# 手机上导航挤成 4 行、吃掉 190px——**没有一条测试在量"屏幕挤不挤"**。
+# 这条闸门量它。需要 dev server：先 `just dev`，或在 CI 里先把静态产物起来。
+# 超预算时的两种处理写在脚本输出里。
+verify-layout:
+    node scripts/verify-layout-budget.mjs --self-test && node scripts/verify-layout-budget.mjs
+
+# 版面几何闸门：元素跑到屏幕外 / 被父容器裁掉 / 互相压住 / 文字被截断。
+#
+# 与上面那条**互补**：`verify-layout` 量「一屏塞了多少东西」（密度），
+# 这条量「东西放对位置没有」（几何）。2026-11-29 实测：密度与对比度两个
+# 闸门全绿时，字典页的释义在手机上被 `truncate` 硬切掉 34px 且**没有省略号**
+# ——用户看到半句话，两个闸门都没红。
+#
+# 不做像素 diff：字体渲染跨平台有差异、入场动画有时序，噪声大过收益。
+# --self-test 注入 4 类缺陷证明检测器有效。
+verify-geometry:
+    node scripts/verify-layout-geometry.mjs --self-test && node scripts/verify-layout-geometry.mjs
+
+# 视觉闸门同步：两个闸门内联的「可见性判断」必须逐字相同。
+# `page.evaluate` 只能序列化函数体，所以这段逻辑文本上必须有两份；
+# 但不能允许它们漂移（2026-11-29 正因漂移导致密度指标虚高一倍）。
+verify-visual-sync:
+    node scripts/verify-visual-gates-sync.mjs --self-test && node scripts/verify-visual-gates-sync.mjs
+
+# 对外数字闸门：文档/文案里引用的「可实测数字」必须与实现一致。
+#
+# 2026-11-29 实测：营销稿与 PPT 都写「敲一个简谱 1，琴上有 134 个位置」，
+# 而实现早已改成 34（候选生成加了音高筛选，134 里 100 个位置弹不出这个音）。
+# 这个错误活了很久，因为**没有任何机制核对文档里的数字**。
+# 数字类宣传语最容易被引用、也最容易被当成把柄，所以单独一道闸门。
+# --self-test 把数字改回旧值 / 改成错值，闸门必须红。
+verify-public-numbers:
+    node scripts/verify-public-numbers.mjs --self-test && node scripts/verify-public-numbers.mjs
+
+# Agent 文档一致性：CLAUDE.md 是唯一真相，AGENTS.md 只许是一行转发。
+#
+# 多个 AI 工具各读各的文件名。两边各放一份完整内容必然漂移；本项目改成
+# 「一份真相 + 转发」，这条闸门保证 AGENTS.md 不会偷偷长成第二份文档
+# （≤60 行 + 不重复章节标题 + 无死链）。--self-test 跑 5 条变异。
+verify-agent-docs:
+    node scripts/verify-agent-docs.mjs --self-test && node scripts/verify-agent-docs.mjs
+
+# 定弦名单四份同源校验（纯 Node，不需要构建产物）；--self-test 跑 9 条变异
 verify-tuning:
     node scripts/verify-tuning-contract.mjs --self-test && node scripts/verify-tuning-contract.mjs
 
 # 时值码四处同源校验（纯 Node，只读）；--self-test 跑 8 条变异
 verify-duration:
     node scripts/verify-duration-code-contract.mjs --self-test && node scripts/verify-duration-code-contract.mjs
+    node scripts/verify-pinyin-contract.mjs --self-test && node scripts/verify-pinyin-contract.mjs
 
 # 领域常量契约（徽位音高 + 减字记号，20 项）；--self-test 跑 20 条变异
 verify-domain:
@@ -154,7 +212,10 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-audit-exemptions
+verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers
+
+# 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
+verify-visual: verify-visual-sync verify-layout verify-geometry
 
 # 依赖审计豁免表同源：.cargo/audit.toml ↔ build.yml 的 ignore: 必须完全相等
 verify-audit-exemptions:

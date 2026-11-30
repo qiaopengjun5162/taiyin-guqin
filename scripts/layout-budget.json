@@ -1,0 +1,17 @@
+{
+  "_comment": "由 scripts/verify-layout-budget.mjs --update 生成。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。",
+  "desktop": {
+    "aboveFoldInteractive": 18,
+    "aboveFoldBlocks": 21,
+    "chars": 708,
+    "docHeight": 2403,
+    "navHeight": 61
+  },
+  "mobile": {
+    "aboveFoldInteractive": 8,
+    "aboveFoldBlocks": 18,
+    "chars": 704,
+    "docHeight": 2949,
+    "navHeight": 61
+  }
+}

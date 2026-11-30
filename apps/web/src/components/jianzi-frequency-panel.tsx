@@ -137,7 +137,7 @@ function ScoreButton({
       className={`min-h-[34px] rounded border px-2 text-[10px] tracking-wider transition-colors ${
         active
           ? "border-amber-600/50 bg-amber-800/30 text-amber-100"
-          : "border-amber-700/25 text-stone-500 hover:border-amber-600/40 hover:text-stone-300"
+          : "border-amber-700/25 text-stone-500 hover:border-amber-600/40 hover:text-stone-900"
       }`}
     >
       {option.title}
@@ -290,7 +290,7 @@ export function JianziFrequencyPanel() {
       <div className="mt-3">
         {loading ? (
           wasmState === "error" ? (
-            <p className="text-center text-[11px] tracking-wider text-red-400/80">
+            <p className="text-center text-[11px] tracking-wider text-red-700/90">
               引擎加载失败：{wasmError?.message ?? "未知错误"}，请刷新页面重试
             </p>
           ) : (
@@ -299,7 +299,7 @@ export function JianziFrequencyPanel() {
             </p>
           )
         ) : error ? (
-          <p className="text-center text-[11px] tracking-wider text-red-400/80">
+          <p className="text-center text-[11px] tracking-wider text-red-700/90">
             统计失败：{error}
           </p>
         ) : result.rows.length === 0 ? (
@@ -318,22 +318,46 @@ export function JianziFrequencyPanel() {
       {/* ── 写法变体对照 ── */}
       {variants.length > 0 && (
         <div
-          className="mt-4 rounded-lg border border-amber-700/20 bg-[var(--paper)]/40 p-4"
+          /*
+           * `bg-[var(--paper)]` 不能省。
+           *
+           * 2026-11-30 可读性审查抓到：这块原本只有 border、没有底色，
+           * 于是浅色主题的正文（`text-[var(--ink)]` = #1c1b1a、`text-stone-600`）
+           * 直接落在页面底色上——而页面底色正是 `--ink` 本身。
+           *
+           * 实测对比度 **1.00:1**：文字与背景同色，整块看不见。
+           * 同页其它卡片都有 `bg-[var(--paper)]`，这里是唯一漏的。
+           */
+          className="mt-4 rounded-lg border border-stone-300/70 bg-[var(--paper)] p-4"
           data-testid="variant-groups"
         >
-          <p className="mb-2 text-[10px] tracking-[0.2em] text-amber-700/60">
+          <p className="mb-2 text-[13px] tracking-[0.15em] text-stone-500">
             写法变体对照（同一指法的不同写法）
           </p>
-          <ul className="space-y-1.5">
+          <ul className="space-y-2.5">
             {variants.map((g) => (
-              <li key={g.canonical} className="flex items-baseline gap-2 text-[10px]">
-                <span className="w-10 shrink-0 text-stone-700">{g.canonical}</span>
-                <span className="shrink-0 font-calligraphy text-[13px] tracking-[0.15em] text-[var(--ink)]">
-                  {g.variants.join(" / ")}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[9px] text-amber-700/45">
-                  {g.note}
-                </span>
+              /*
+               * 释义单独成行，不再与写法挤在同一行右侧。
+               *
+               * 2026-11-29 实测：原先写 `flex items-baseline` + 右侧
+               * `min-w-0 flex-1 truncate text-[9px]`。390px 手机上释义区只有
+               * 220px 宽，而文字要 254px —— `truncate` 把它硬切成两截，
+               * **且没有省略号**（`text-overflow` 与 `nowrap` 都依赖
+               * 父级宽度可计算，这里被 flex 挤压后失效）。
+               * 用户看到的是「『名』取左半作『夕』，传统减字谱两写并」——
+               * 后半句静默消失，比截断更糟的是**看不出被截断**。
+               *
+               * 现在改成上下两行：写法在上、释义在下并允许换行。
+               * 代价是每张卡高 12px，换来的是释义读得完整。
+               */
+              <li key={g.canonical} className="text-[13px]">
+                <div className="flex items-baseline gap-2">
+                  <span className="w-10 shrink-0 text-stone-600">{g.canonical}</span>
+                  <span className="font-calligraphy text-[15px] tracking-[0.15em] text-[var(--ink)]">
+                    {g.variants.join(" / ")}
+                  </span>
+                </div>
+                <p className="mt-1 leading-relaxed text-stone-500">{g.note}</p>
               </li>
             ))}
           </ul>

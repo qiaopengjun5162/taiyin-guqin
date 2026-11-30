@@ -1,11 +1,40 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { renderHook, act } from "@testing-library/react";
 import { PRACTICE_COUNT_IN_BEATS, useScorePlayer } from "../use-score-player";
 import { createEmptyState } from "@/lib/jianzi";
 import type { NoteColumn } from "../types";
+
+/*
+ * 排程在核心（`crates/taiyin-core/src/playback.rs`，2026-11-30 迁入）：
+ * 音符 → 「什么时候、响多久、什么频率」全部由 Rust 算。
+ *
+ * ⚠️ 必须加载真实 WASM：引擎未就绪时 `buildSchedule` 返回空数组，
+ * 播放器就一个音都不调度——测试报「回调 0 次」，看着像 hook 坏了。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("@/lib/taiyin-wasm");
+  await initWasmSync();
+});
+
 
 function makeNote(overrides: Partial<NoteColumn> = {}): NoteColumn {
   return {

@@ -109,25 +109,35 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.queryByLabelText("停止播放")).toBeNull();
   });
 
-  it("空谱给出「一句话 + 两个按钮」的入口，载入示例后收起", async () => {
+  it("空谱的引导就长在纸面上，只有一处，载入后收起", async () => {
     /*
-     * 2026-11-18 按「一句话原则」重写首屏后，这里断言的东西变了：
-     * 旧版铺了「太音是什么」+ 三类入口 + 407 个字，新手找不到该点哪。
-     * 现在只有一句定位 + 两个动作，其余折进 details。
+     * 2026-11-29：引导从「谱面上方一张独立卡 + 谱面里又一组示例按钮」
+     * 合并进**纸面本身**——同一功能两份入口，正是首屏很吵的来源。
+     *
+     * 现在空谱状态下这一张纸同时承担三件事：说清是空的、给两个动作、
+     * 列可点的示例。载入之后整块引导消失，纸面直接变成谱。
      */
     const { container } = render(<Home />);
 
-    expect(container.querySelector('section[aria-label="开始使用"]')).not.toBeNull();
-    expect(screen.getByText("把看不懂的古琴老谱，变成能弹、能听的曲子。")).toBeTruthy();
+    // 页面主标题与一句话定位（只在 H1 里出现一次）
+    expect(screen.getByRole("heading", { level: 1, name: "太音 · 古琴打谱" })).toBeTruthy();
+    expect(screen.getByText("把看不懂的老谱，变成能弹的曲子")).toBeTruthy();
+
+    // 引导在纸面内（#score-area 里），不再另挂一张卡
+    const paper = container.querySelector("#score-area");
+    expect(paper).not.toBeNull();
+    expect(paper!.textContent).toContain("这张谱还是空的");
+    expect(screen.queryByRole("region", { name: "开始使用" })).toBeNull();
+
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
     // 深入说明折起来，不占首屏
     expect(screen.getByText("第一次用？看这三行")).toBeTruthy();
 
-    // 「先听一首」载入示例并自动出声；载入后入口区收起，不挡打谱
+    // 「先听一首」载入示例并自动出声；载入后引导收起，纸面变成谱
     fireEvent.click(screen.getByRole("button", { name: "先听一首" }));
     await waitFor(() => {
-      expect(container.querySelector('section[aria-label="开始使用"]')).toBeNull();
+      expect(container.querySelector("#score-area")!.textContent).not.toContain("这张谱还是空的");
       expect(container.querySelectorAll("[data-note-column]").length).toBeGreaterThan(0);
     });
   });

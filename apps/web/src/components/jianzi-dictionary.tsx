@@ -148,7 +148,7 @@ function ButtonGroup({
             className={`min-h-[34px] rounded border px-2 text-[10px] tracking-wider transition-colors ${
               active
                 ? "border-amber-600/50 bg-amber-800/30 text-amber-100"
-                : "border-amber-700/25 text-stone-500 hover:border-amber-600/40 hover:text-stone-300"
+                : "border-amber-700/25 text-stone-500 hover:border-amber-600/40 hover:text-stone-900"
             }`}
           >
             {opt.label}
@@ -337,7 +337,7 @@ export function JianziDictionary() {
               <button
                 type="button"
                 onClick={reset}
-                className="min-h-[34px] rounded border border-amber-700/25 px-2 text-[10px] tracking-wider text-stone-500 hover:border-amber-600/40 hover:text-stone-300"
+                className="min-h-[34px] rounded border border-amber-700/25 px-2 text-[10px] tracking-wider text-stone-500 hover:border-amber-600/40 hover:text-stone-900"
               >
                 重置
               </button>
@@ -361,7 +361,7 @@ export function JianziDictionary() {
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" data-testid="dict-grid">
         {loading ? (
           wasmState === "error" ? (
-            <p className="col-span-full text-center text-[11px] tracking-wider text-red-400/80">
+            <p className="col-span-full text-center text-[11px] tracking-wider text-red-700/90">
               引擎加载失败：{wasmError?.message ?? "未知错误"}，请刷新页面重试
             </p>
           ) : (
@@ -370,7 +370,7 @@ export function JianziDictionary() {
             </p>
           )
         ) : error ? (
-          <p className="col-span-full text-center text-[11px] tracking-wider text-red-400/80">
+          <p className="col-span-full text-center text-[11px] tracking-wider text-red-700/90">
             查询失败：{error}
           </p>
         ) : results.length === 0 ? (

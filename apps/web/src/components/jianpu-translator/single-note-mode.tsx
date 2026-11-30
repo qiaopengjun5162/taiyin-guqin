@@ -111,12 +111,12 @@ export function SingleNoteMode({
         <button
           onClick={handleTranslate}
           disabled={!number || loading || disabled}
-          className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-300 disabled:opacity-30"
+          className="px-3 py-1 text-[10px] tracking-wider rounded border border-amber-700/30 text-stone-500 hover:text-stone-900 disabled:opacity-30"
         >
           {loading ? "翻译中…" : "查音位"}
         </button>
       </div>
-      {error && <p className="text-[10px] tracking-wider text-red-400/80">{error}</p>}
+      {error && <p className="text-[10px] tracking-wider text-red-700/90">{error}</p>}
       {candidates.length > 0 && candTuning === tuning && (
         <>
           <div className="flex flex-wrap items-center gap-1">

@@ -182,7 +182,7 @@ export function JianzipuKeyboard({
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 w-full">
+    <div className="flex flex-col items-center gap-4 w-full">
       {/* ── 输入模式切换 ── */}
       <div className="flex w-full border border-stone-700/20 rounded overflow-hidden">
         {(
@@ -198,7 +198,7 @@ export function JianzipuKeyboard({
             className={`flex-1 py-2 text-xs tracking-wider transition-all duration-200 ${
               inputMode === mode
                 ? "bg-stone-800 text-amber-50"
-                : "bg-transparent text-stone-500 hover:text-stone-300"
+                : "bg-transparent text-stone-500 hover:text-stone-900"
             }`}
           >
             {label}
@@ -295,7 +295,7 @@ export function JianzipuKeyboard({
               className={`flex-1 py-2.5 text-xs tracking-[0.2em] transition-all duration-200 ${
                 activeTab === "finger"
                   ? "bg-stone-800 text-amber-50"
-                  : "bg-transparent text-stone-500 hover:text-stone-300"
+                  : "bg-transparent text-stone-500 hover:text-stone-900"
               }`}
             >
               琴艺 · 指法
@@ -305,7 +305,7 @@ export function JianzipuKeyboard({
               className={`flex-1 py-2.5 text-xs tracking-[0.2em] transition-all duration-200 ${
                 activeTab === "rhythm"
                   ? "bg-stone-800 text-amber-50"
-                  : "bg-transparent text-stone-500 hover:text-stone-300"
+                  : "bg-transparent text-stone-500 hover:text-stone-900"
               }`}
             >
               乐理 · 时值
@@ -314,7 +314,7 @@ export function JianzipuKeyboard({
 
           {/* ── Tab 内容 ── */}
           {activeTab === "rhythm" && (
-            <div className="w-full space-y-5 animate-stamp">
+            <div className="w-full space-y-3.5 animate-stamp">
               <SectionGroup
                 label="简谱"
                 items={DEFAULT_JIANPU_NUMBERS}
@@ -368,7 +368,7 @@ export function JianzipuKeyboard({
           )}
 
           {activeTab === "finger" && (
-            <div className="w-full space-y-5 animate-stamp">
+            <div className="w-full space-y-3.5 animate-stamp">
               <SectionGroup
                 label="音色"
                 items={DEFAULT_KEYBOARD.toneTypes}
@@ -455,6 +455,19 @@ export function JianzipuKeyboard({
             </div>
           )}
 
+          {/*
+           * 缺失字段提示**放在操作按钮之前**。
+           *
+           * 2026-11-29 实测：它原先在「重置 / 确认」之后，于是点「开始打谱」
+           * 滚到键盘时，这条提示落在 890px —— 视口 900px 的最后一格，
+           * 等于看不见。而它正是告诉新手「下一步点哪一块」的唯一线索，
+           * 排在按钮后面等于没有。
+           *
+           * 现在紧贴按键组末尾：用户扫完「音色 / 节奏 / 右手 / 弦序」，
+           * 视线往下第一眼就是「还需要点哪个」，然后才是操作按钮。
+           */}
+          {!isComplete(state) && <MissingFields state={state} />}
+
           {/* ── 操作按钮（点选模式） ── */}
           <div className="flex gap-3 w-full">
             <button
@@ -472,8 +485,6 @@ export function JianzipuKeyboard({
               {defaultNote ? "更新" : "确认"}
             </button>
           </div>
-          {/* 缺失字段提示 */}
-          {!isComplete(state) && <MissingFields state={state} />}
         </>
       )}
 
@@ -909,7 +920,7 @@ function MissingFields({ state }: { state: JianziState }) {
    */
   if (missing.length === 0) return null;
   return (
-    <p className="mt-2 text-center text-[12px] tracking-wider text-amber-700/70 select-none">
+    <p className="mt-1 text-center text-[13px] tracking-wider text-amber-800/80 select-none">
       还需要：点下面的
       {missing.map((m, i) => (
         <span key={m}>

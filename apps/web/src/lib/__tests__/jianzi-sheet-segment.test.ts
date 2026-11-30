@@ -1,6 +1,32 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { segmentSheet, recognizeSheetCells, type CellBox } from "../jianzi-sheet-segment";
 import type { TemplateIndex } from "../jianzi-template";
+
+/*
+ * 切分与匹配在核心（`crates/taiyin-core/src/sheet.rs`，2026-11-30 从本文件与
+ * 服务端 `sheet_segment.rs` 两处合并）。必须加载真实 WASM——
+ * 薄壳在引擎未就绪时返回空数组，所有几何断言会看到「0 行」。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("../taiyin-wasm");
+  await initWasmSync();
+});
 
 /** 白底（luma=255）灰度页。 */
 function blank(w: number, h: number): Uint8Array {

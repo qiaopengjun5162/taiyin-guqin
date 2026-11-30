@@ -1,21 +1,32 @@
 /**
- * 琴面音位全览的数据层。
+ * 琴面音位全览的数据层 —— **薄壳**。
  *
  * 王悠荻写《虚拟古琴》时说，古琴数字化不等于「把七根弦做成七个按钮」，
- * 要先让「音位成为可以计算的坐标」。这个文件就是那张坐标表：
- * 七弦 × 十三徽，每个交点算出频率、绝对音高与音名。
+ * 要先让「音位成为可以计算的坐标」。这张坐标表现在在核心里：
+ * `crates/taiyin-core/src/board.rs`（2026-11-29 迁入）。
  *
- * 三条铁律：
- *  1. 频率必须与 `jianzi-pitch` 出自同一套 p（徽分换算），否则图上一点、
- *     耳朵听见另一点——这正是减字谱最容易骗人的地方。
- *  2. 泛音取「谐波次数 × 空弦」，不是 open/p（九徽 p=2/3 时 open/p 只有 1.5 次）。
- *  3. 泛音是纯律，落到十二平均律的音名上是近似值，偏差用 `cents` 一起给出，
- *     不假装它正好是那个音。
+ * ## 为什么迁（迁移前这里有一份独立实现）
+ *
+ * 迁移前「音位 → 频率」在本文件里重写了一遍，而「减字 → 频率」在
+ * `pitch.rs` 里。两者写的是同一个物理公式（散 = 空弦、泛 = n × 空弦、
+ * 按 = 空弦 / (1−p)），但各自演化。**一个点算错不会报错，只会让
+ * 图上一点、耳朵听见另一点**——而这张图的全部价值就是「点哪听哪」。
+ *
+ * 现在共用核心的同一套空弦频率与泛音表。迁移时逐点对拍过 189 个点
+ * （散 7 + 按 91 + 泛 91），key / 频率 / 音名 / 音分全部一致。
+ *
+ * ## 这里剩下什么
+ *
+ * - `BoardDot` 类型（前端消费的形状）
+ * - 纯展示用的换算：`ratioToHuiLabel`（把比例说成「七徽六」）、
+ *   `huiRatio`、`huiNumeral`、`sameNoteDots`
+ * 这些不涉及物理模型，留在前端反而少一次跨端往返。
  */
 
-import { huiFraction, huiHarmonic } from "./jianzi-pitch";
-import { getTuningById, type TuningId } from "./tuning";
+import { huiFraction } from "./jianzi-pitch";
 import { CONCERT_PITCH_DEFAULT } from "./concert-pitch";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
+import type { TuningId } from "./tuning";
 import type { NoteType } from "./types";
 
 /** 七弦。一弦最粗最低。 */
@@ -27,7 +38,6 @@ const STRING_NUMERALS = ["一", "二", "三", "四", "五", "六", "七"] as con
 const HUI_NUMERALS = [
   "", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三",
 ] as const;
-const NOTE_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"] as const;
 
 /** 琴面上的一个位置。 */
 export interface BoardDot {
@@ -51,102 +61,66 @@ export interface BoardDot {
   noteName: string;
 }
 
-/** 频率 → MIDI（含小数）。 */
-export function freqToMidi(freq: number, concertPitch = CONCERT_PITCH_DEFAULT): number {
-  return 69 + 12 * Math.log2(freq / concertPitch);
-}
-
-/** MIDI → 音名 + 偏差音分。 */
-export function midiToNote(midi: number): { noteName: string; cents: number } {
-  const rounded = Math.round(midi);
-  const cents = Math.round((midi - rounded) * 100);
-  const pitchClass = ((rounded % 12) + 12) % 12;
-  const octave = Math.floor(rounded / 12) - 1;
-  return { noteName: `${NOTE_NAMES[pitchClass]}${octave}`, cents };
-}
-
-/** 空弦频率（Hz）。 */
-function openFrequency(stringIndex: number, tuning: TuningId, concertPitch: number): number {
-  const midi = getTuningById(tuning).openMidi[stringIndex];
-  return concertPitch * Math.pow(2, (midi - 69) / 12);
-}
-
-/**
- * 按弦点比例 → 该位置发声频率。
+/*
+ * 计算全部在核心里（`crates/taiyin-core/src/board.rs`）。
+ * 这里只做两件事：把参数打包成 JSON、把结果套回前端类型。
  *
- * 按音：有效弦长 (1−p)，频率 = 空弦 / (1−p)；
- * 泛音：谐波次数 n × 空弦，n 由徽位决定（见 `huiHarmonic`）。
+ * 为什么整块一次算完（`board_dots`）而不是逐点调用：
+ * 一块琴面是 189 个点，逐点跨 WASM 要 189 次 JSON 往返，一次传完只需 1 次。
  */
-export function boardFrequency(
-  stringIndex: number,
-  ratio: number,
-  hui: number | null,
-  kind: NoteType,
-  tuning: TuningId,
-  concertPitch = CONCERT_PITCH_DEFAULT,
-): number | null {
-  const open = openFrequency(stringIndex, tuning, concertPitch);
-  if (kind === "散") return open;
-  if (kind === "泛") {
-    // 泛音必须知道是哪一徽（谐波次数由徽位定），拖动中的连续位置没有徽位。
-    if (hui == null) return null;
-    const harmonic = huiHarmonic(hui);
-    return harmonic == null ? null : open * harmonic;
-  }
-  const active = 1 - ratio;
-  return active > 0 ? open / active : null;
+
+/** 核心返回的落点形状（字段与 `BoardDot` 一致，只是 `kind` 是中文枚举）。 */
+interface WireDot {
+  key: string;
+  kind: NoteType;
+  stringIndex: number;
+  stringNumber: string;
+  hui: number | null;
+  ratio: number;
+  midi: number;
+  cents: number;
+  freq: number;
+  noteName: string;
 }
 
-function makeDot(
-  stringIndex: number,
-  hui: number | null,
-  kind: NoteType,
-  tuning: TuningId,
-  concertPitch: number,
-): BoardDot | null {
-  const ratio = hui == null ? 0 : huiFraction(hui, null);
-  if (ratio == null) return null;
-  const freq = boardFrequency(stringIndex, ratio, hui, kind, tuning, concertPitch);
-  if (freq == null) return null;
-  const midi = freqToMidi(freq, concertPitch);
-  const { noteName, cents } = midiToNote(midi);
+function toBoardDot(w: WireDot): BoardDot {
   return {
-    key: `${kind}-${stringIndex}-${hui ?? "散"}`,
-    kind,
-    stringIndex,
-    stringNumber: STRING_NUMERALS[stringIndex],
-    hui,
-    ratio,
-    midi,
-    cents,
-    freq,
-    noteName,
+    key: w.key,
+    kind: w.kind,
+    stringIndex: w.stringIndex,
+    stringNumber: w.stringNumber,
+    hui: w.hui,
+    ratio: w.ratio,
+    midi: w.midi,
+    cents: w.cents,
+    freq: w.freq,
+    noteName: w.noteName,
   };
 }
 
-/** 整张琴上某一类音的落点（散音 7 个，按/泛音各 91 个）。 */
+/**
+ * 整张琴上某一类音的落点（散音 7 个，按/泛音各 91 个）。
+ *
+ * 引擎未就绪时返回空数组——**不猜**。一个错的音位比没有音位更糟：
+ * 用户会照着图按下去，听到的是别的音。
+ */
 export function boardDots(
   kind: NoteType,
   tuning: TuningId = "zhengdiao",
   concertPitch = CONCERT_PITCH_DEFAULT,
 ): BoardDot[] {
-  const dots: BoardDot[] = [];
-  for (let s = 0; s < BOARD_STRINGS; s++) {
-    if (kind === "散") {
-      const dot = makeDot(s, null, "散", tuning, concertPitch);
-      if (dot) dots.push(dot);
-      continue;
-    }
-    for (let hui = 1; hui <= BOARD_HUI; hui++) {
-      const dot = makeDot(s, hui, kind, tuning, concertPitch);
-      if (dot) dots.push(dot);
-    }
-  }
-  return dots;
+  if (!isWasmReady()) return [];
+  const raw = getWasmSync().board_dots(
+    JSON.stringify({ kind, tuning, concertPitch }),
+  );
+  const parsed = JSON.parse(raw) as { dots?: WireDot[]; error?: string };
+  if (parsed.error || !parsed.dots) return [];
+  return parsed.dots.map(toBoardDot);
 }
 
 /**
- * 拖动时按连续位置取音：p 由横坐标给出，不吸附到整徽。
+ * 拖动时按连续位置取音：`ratio` 由横坐标给出，不吸附到整徽。
+ *
  * 这样「走手音」才是连续变化，而不是在十三个点上跳。
  */
 export function boardDotAt(
@@ -156,23 +130,13 @@ export function boardDotAt(
   tuning: TuningId = "zhengdiao",
   concertPitch = CONCERT_PITCH_DEFAULT,
 ): BoardDot | null {
-  const clamped = Math.min(0.95, Math.max(0.01, ratio));
-  const freq = boardFrequency(stringIndex, clamped, null, kind, tuning, concertPitch);
-  if (freq == null) return null;
-  const midi = freqToMidi(freq, concertPitch);
-  const { noteName, cents } = midiToNote(midi);
-  return {
-    key: `${kind}-${stringIndex}-drag`,
-    kind,
-    stringIndex,
-    stringNumber: STRING_NUMERALS[stringIndex],
-    hui: null,
-    ratio: clamped,
-    midi,
-    cents,
-    freq,
-    noteName,
-  };
+  if (!isWasmReady()) return null;
+  const raw = getWasmSync().board_dot_at(
+    JSON.stringify({ stringIndex, ratio, kind, tuning, concertPitch }),
+  );
+  const parsed = JSON.parse(raw) as { dot?: WireDot | null; error?: string };
+  if (parsed.error || !parsed.dot) return null;
+  return toBoardDot(parsed.dot);
 }
 
 const CN_FEN = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"] as const;

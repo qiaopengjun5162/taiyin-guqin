@@ -33,6 +33,8 @@ const FILES = {
   routesRs: "crates/taiyin-server/src/routes.rs",
   jianpuRs: "crates/taiyin-core/src/jianpu.rs",
   translatorTypes: "apps/web/src/components/jianpu-translator/types.ts",
+  pitchRs: "crates/taiyin-core/src/pitch.rs",
+  jianziPitchTs: "apps/web/src/lib/jianzi-pitch.ts",
 };
 
 function section(text, startRe, endRe) {
@@ -86,6 +88,23 @@ function parse(files) {
     toIdValues: [...toIdSection.matchAll(/:\s*"([^"]+)"/g)].map((m) => m[1]),
     translatorUnion: quoted(translatorUnion),
     arrangementIds: quoted(arrangementSection),
+    // ⑤ 音高链路：PitchTuning 必须收全六种，且 open_midi 与前端 openMidi 同源
+    pitchTuningWire: [
+      ...section(files.pitchRs, /pub enum PitchTuning/, /\n\}/).matchAll(
+        /#\[serde\(rename\s*=\s*"([^"]+)"\)\]/g,
+      ),
+    ].map((m) => m[1]),
+    pitchOpenMidi: [
+      ...section(files.pitchRs, /pub fn open_midi/, /\n    \}/).matchAll(
+        /PitchTuning::\w+ => \[([^\]]+)\]/g,
+      ),
+    ].map((m) =>
+      m[1].split(",").map((x) => x.trim()).filter(Boolean).map((x) => String(Math.round(Number(x)))),
+    ),
+    // 前端薄壳不得再把外调改写成别的定弦（2026-11-28 修掉的静默回落）
+    wireTuningPassesThrough: /function wireTuning\([^)]*\)[^{]*\{\s*return tuning;\s*\}/.test(
+      files.jianziPitchTs,
+    ),
     hasGuardFunction: /export function isArrangementTuning/.test(typesTs),
     hasVisibleHint: /isArrangementTuning\(scoreTuning\)/.test(
       readFileSync(resolve(ROOT, "apps/web/src/components/jianpu-translator.tsx"), "utf8"),
@@ -163,6 +182,24 @@ function check(p) {
   add("isArrangementTuning 守卫存在", p.hasGuardFunction);
   add("翻译器界面对不支持的定弦有可见提示", p.hasVisibleHint);
   add(
+    "PitchTuning 收全六种定弦（音高不能只认三种）",
+    sameSet(p.pitchTuningWire, p.tuningIdUnion),
+    `音高 ${fmt(p.pitchTuningWire)} | 全部 ${fmt(p.tuningIdUnion)}`,
+  );
+  add(
+    "PitchTuning 的 open_midi 与前端 openMidi 逐项一致",
+    p.pitchOpenMidi.length === p.openMidiRows.length &&
+      p.pitchOpenMidi.every((row, i) =>
+        row.length === 7 && row.every((v, j) => v === p.openMidiRows[i][j]),
+      ),
+    `Rust ${p.pitchOpenMidi.length} 行 / 前端 ${p.openMidiRows.length} 行`,
+  );
+  add(
+    "薄壳不再把外调静默改写成别的定弦",
+    p.wireTuningPassesThrough,
+    "jianzi-pitch.ts 的 wireTuning 必须原样透传",
+  );
+  add(
     "每条定弦的 openMidi 都是 7 个数",
     p.openMidiRows.length === p.tuningsTable.length &&
       p.openMidiRows.length > 0 &&
@@ -228,6 +265,18 @@ function selfTest(base) {
       key: "translatorTypes",
       from: '  "manjiao",\n];',
       to: '  "manjiao",\n  "qiliang",\n];',
+    },
+    {
+      name: "PitchTuning 少收一种外调（回到「音高只认三种」）",
+      key: "pitchRs",
+      from: '    #[serde(rename = "qiliang")]\n    QiLiang,\n',
+      to: "",
+    },
+    {
+      name: "薄壳又把外调回落成正调",
+      key: "jianziPitchTs",
+      from: "function wireTuning(tuning: TuningId): string {\n  return tuning;\n}",
+      to: 'function wireTuning(tuning: TuningId): string {\n  return tuning === "ruibin" ? tuning : "zhengdiao";\n}',
     },
     {
       name: "白名单声明长度没跟着改",

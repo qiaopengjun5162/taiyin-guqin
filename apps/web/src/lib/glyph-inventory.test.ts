@@ -11,7 +11,38 @@
  * 被 import 的 scripts/glyph-inventory.ts 不在 coverage include 口径内，不影响阈值。
  * 块注释里不能出现「星号紧跟斜杠」的字符组合，否则会提前闭合注释导致 PARSE_ERROR。
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/*
+ * 统计里的「不同减字数」要靠指法归一（`夕` → `名指`、`勹` → `勾`），
+ * 而归一表已在核心（2026-11-29 删掉前端重复的那两张表）。
+ *
+ * ⚠️ 必须先在模块求值前加载 WASM：`collectGlyphInventory()` 在顶层执行，
+ * 没有引擎会直接抛错（这是刻意的——静默降级会让 27 变成 28，
+ * 而对外文档写的是 27）。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("./taiyin-wasm");
+  await initWasmSync();
+});
 
 import {
   EXPECTED_GLYPH_INVENTORY,
@@ -22,7 +53,15 @@ import {
 type Inventory = Parameters<typeof checkGlyphInventory>[0];
 type CountKey = Exclude<keyof typeof EXPECTED_GLYPH_INVENTORY, "svgGroups">;
 
-const inventory = collectGlyphInventory();
+/*
+ * 惰性求值：统计要读指法归一（走核心），必须等 beforeAll 把引擎拉起来。
+ * 顶层直接 `collectGlyphInventory()` 会在 WASM 就绪前执行，直接抛错。
+ */
+let inventoryCache: ReturnType<typeof collectGlyphInventory> | null = null;
+function inventory() {
+  inventoryCache ??= collectGlyphInventory();
+  return inventoryCache;
+}
 
 describe("字形家底闸门", () => {
   it("统计来自真实字体与源码，且各项非空（排除环境缺失造成的假绿）", () => {
@@ -31,35 +70,35 @@ describe("字形家底闸门", () => {
     console.log(
       [
         "── 字形家底（现场统计）──",
-        `字体字形  ${inventory.fontGlyphs}`,
-        `SVG 部件  ${inventory.svgParts}  ${Object.entries(inventory.svgGroups)
+        `字体字形  ${inventory().fontGlyphs}`,
+        `SVG 部件  ${inventory().svgParts}  ${Object.entries(inventory().svgGroups)
           .map(([k, v]) => `${k}:${v}`)
           .join("  ")}`,
-        `示例谱    ${inventory.scoreCount} 首 / ${inventory.noteCount} 个音`,
-        `不同减字  ${inventory.distinctGlyphs} 个`,
+        `示例谱    ${inventory().scoreCount} 首 / ${inventory().noteCount} 个音`,
+        `不同减字  ${inventory().distinctGlyphs} 个`,
       ].join("\n"),
     );
 
-    expect(inventory.fontGlyphs).toBeGreaterThan(0);
-    expect(inventory.svgParts).toBeGreaterThan(0);
-    expect(inventory.scoreCount).toBeGreaterThan(0);
-    expect(inventory.noteCount).toBeGreaterThan(0);
-    expect(inventory.distinctGlyphs).toBeGreaterThan(0);
-    expect(Object.keys(inventory.svgGroups).length).toBeGreaterThan(0);
+    expect(inventory().fontGlyphs).toBeGreaterThan(0);
+    expect(inventory().svgParts).toBeGreaterThan(0);
+    expect(inventory().scoreCount).toBeGreaterThan(0);
+    expect(inventory().noteCount).toBeGreaterThan(0);
+    expect(inventory().distinctGlyphs).toBeGreaterThan(0);
+    expect(Object.keys(inventory().svgGroups).length).toBeGreaterThan(0);
   });
 
   it("对外数字（含分组明细）与真实存量一致", () => {
-    expect(inventory.fontGlyphs).toBe(EXPECTED_GLYPH_INVENTORY.fontGlyphs);
-    expect(inventory.svgParts).toBe(EXPECTED_GLYPH_INVENTORY.svgParts);
-    expect(inventory.distinctGlyphs).toBe(EXPECTED_GLYPH_INVENTORY.distinctGlyphs);
-    expect(inventory.scoreCount).toBe(EXPECTED_GLYPH_INVENTORY.scoreCount);
-    expect(inventory.svgGroups).toEqual(EXPECTED_GLYPH_INVENTORY.svgGroups);
-    expect(checkGlyphInventory(inventory)).toEqual([]);
+    expect(inventory().fontGlyphs).toBe(EXPECTED_GLYPH_INVENTORY.fontGlyphs);
+    expect(inventory().svgParts).toBe(EXPECTED_GLYPH_INVENTORY.svgParts);
+    expect(inventory().distinctGlyphs).toBe(EXPECTED_GLYPH_INVENTORY.distinctGlyphs);
+    expect(inventory().scoreCount).toBe(EXPECTED_GLYPH_INVENTORY.scoreCount);
+    expect(inventory().svgGroups).toEqual(EXPECTED_GLYPH_INVENTORY.svgGroups);
+    expect(checkGlyphInventory(inventory())).toEqual([]);
   });
 
   it("分组数之和等于部件总数（分组逻辑不许漂移）", () => {
-    const sum = Object.values(inventory.svgGroups).reduce((a, b) => a + b, 0);
-    expect(sum).toBe(inventory.svgParts);
+    const sum = Object.values(inventory().svgGroups).reduce((a, b) => a + b, 0);
+    expect(sum).toBe(inventory().svgParts);
   });
 
   // 变异验证：逐项把数字改错 1，证明闸门真能抓到漂移，而不是恒返回 []。
@@ -72,7 +111,8 @@ describe("字形家底闸门", () => {
       ["scoreCount", /示例谱曲数漂移/],
     ];
     for (const [key, pattern] of cases) {
-      const drifted = { ...inventory, [key]: inventory[key] + 1 } as Inventory;
+      const current = inventory();
+      const drifted = { ...current, [key]: current[key] + 1 } as Inventory;
       const errors = checkGlyphInventory(drifted);
       expect(errors, `字段 ${key} 漂移未被抓到`).toHaveLength(1);
       expect(errors[0]).toMatch(pattern);
@@ -82,12 +122,13 @@ describe("字形家底闸门", () => {
   // 这条是补分组明细闸门的理由：把 fen 的一个部件挪到 hui，
   // svgParts 仍是 77、分组和仍是 77，两道旧检查都绿，只有明细比对会红。
   it("变异：分组间挪一个部件（总数不变）也能被抓到", () => {
+    const current = inventory();
     const drifted = {
-      ...inventory,
+      ...current,
       svgGroups: {
-        ...inventory.svgGroups,
-        fen: inventory.svgGroups.fen - 1,
-        hui: inventory.svgGroups.hui + 1,
+        ...current.svgGroups,
+        fen: current.svgGroups.fen - 1,
+        hui: current.svgGroups.hui + 1,
       },
     } as Inventory;
     const errors = checkGlyphInventory(drifted);

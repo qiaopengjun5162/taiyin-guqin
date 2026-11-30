@@ -5,7 +5,9 @@
  * 一处"搬错就会静默错位"的边界。小节线错位不会报错，只会让整张谱看起来
  * 每小节少一拍/多一拍——只能靠这些用例挡住。
  */
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   groupIntoBars,
   equalBarWidth,
@@ -35,6 +37,34 @@ function makeNote(duration: Duration = "四分", dotted = false): NoteColumn {
 function bars(...shapes: number[]): NoteColumn[][] {
   return shapes.map((n) => Array.from({ length: n }, () => makeNote()));
 }
+
+/*
+ * 小节切分现在在核心（`crates/taiyin-core/src/bars.rs`，2026-11-29 迁入）。
+ *
+ * ⚠️ 必须加载**真实 WASM**：薄壳在引擎未就绪时会退回「整谱一节」，
+ * 那是刻意的降级（不丢音），但会让所有切分用例看到「只有一节」——
+ * 报错信息看起来像规则算错了，其实是引擎没起来。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("../taiyin-wasm");
+  await initWasmSync();
+});
 
 describe("groupIntoBars", () => {
   it("4/4 下八个四分音符切成两节", () => {

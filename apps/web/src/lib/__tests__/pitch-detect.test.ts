@@ -1,8 +1,40 @@
 /**
  * @vitest-environment node
  */
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { detectPitch, toneBuffer } from "../pitch-detect";
+
+/*
+ * 基频检测在核心（`crates/taiyin-core/src/pitch_detect.rs`，2026-11-30 迁入）。
+ *
+ * ⚠️ 必须加载真实 WASM：薄壳在引擎未就绪时返回「无读数」，
+ * 所有「应检出 C2」「应报基频」的断言会全红——看起来像算法退化了，
+ * 其实是引擎没起来。
+ *
+ * `toneBuffer` 仍留在前端：它只是造测试输入的合成器，不是领域逻辑。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  // 这个测试跑在 node 环境（不是 jsdom），`initWasmSync` 里有
+  // `typeof window === "undefined"` 的守卫会直接返回，所以走 `initWasm()`。
+  const { initWasm } = await import("../taiyin-wasm");
+  await initWasm();
+});
 
 const SR = 44100;
 const N = 2048;

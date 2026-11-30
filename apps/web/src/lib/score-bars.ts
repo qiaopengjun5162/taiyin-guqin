@@ -1,18 +1,28 @@
 /**
- * 小节切分 —— 把一串音符按拍号切成「小节」。
+ * 小节切分 —— **薄壳**。
  *
- * 为什么单独抽出来：
- * 原来这件事是在 `ScoreView` 的渲染循环里边算边插小节线的，算完就没了。
- * 但「小节」本身是排版的一等公民——小节换行、等宽小节都要以它为单位成组
- * （一个小节不能被拆到两行）。渲染时再顺手算，就只能得到「一个扁平的
- * 音符+小节线数组」，成组的边界信息已经丢了。
+ * 真正的实现在核心：`crates/taiyin-core/src/bars.rs`（2026-11-29 迁入）。
  *
- * 所以这里只做一件事：输入音符与每小节拍数，输出小节数组。
- * 纯函数、不碰 DOM，可以单独钉住行为。
+ * ## 为什么迁
+ *
+ * 「一个小节占多少拍」用的是时值单位，而时值换算刚在同一轮落进核心
+ * （`jianpu_parse::duration_to_beats`）。两端各算一遍，一旦换算系漂了
+ * （比如把 1 拍当 4 单位而不是 8），小节线会整体错位——**不报错，
+ * 只是每小节多一拍或少一拍，只能靠人眼看出**。
+ *
+ * 现在 `duration_to_beats` 与本节切分共用同一个 `UNITS_PER_BEAT`。
+ *
+ * ## 这里剩下什么
+ *
+ * - `Bar` 类型（前端消费的形状：小节里是 `NoteColumn[]`）
+ * - 把 `NoteColumn[]` 的时值抽成单位序列，再把核心返回的**边界**切回数组
+ * - 纯排版常量与等宽计算（`NOTE_COLUMN_WIDTH` / `equalBarWidth`）——
+ *   这些是 px，属于前端版面，迁到核心没有意义
  */
 
 import type { NoteColumn } from "./types";
 import { durationToBeats } from "./jianzi";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 /** 一个小节：组内音符 + 首音在全谱中的下标（保持原序号，不重新编号）。 */
 export interface Bar {
@@ -21,51 +31,51 @@ export interface Bar {
 }
 
 /**
+ * 一拍 = 8 个 1/32 单位。
+ *
+ * 与核心 `jianpu_parse::UNITS_PER_BEAT` 同一个数——这里保留一份是因为
+ * 把 `NoteColumn` 的时值抽成整数单位发生在前端，必须知道这个刻度。
+ * 若哪天核心改了这个值，`duration-beats` 的往返测试会先红。
+ */
+const UNITS_PER_BEAT = 8;
+
+/**
  * 按拍号切分小节。
  *
- * 规则与迁移前的渲染循环逐条对齐（改这里要同步 `score-view.test.tsx` 的断言）：
- * 1. 当前小节已有音，再加这一音会**超过**拍数 → 先收口，本音另起小节。
- * 2. 加完这一音正好**够**拍数 → 收口（小节线落在它后面）。
- * 3. 单音本身比一小节还长（如 3/4 里的全音符）→ 自己独占一节，不会被继续塞。
+ * 实现与边界规则见 `crates/taiyin-core/src/bars.rs`：
+ * ① 再加会超过一小节 → 先收口；② 正好够拍数 → 收口于本音之后；
+ * ③ 单音比一节还长 → 独占一节。
  *
- * 注意第 1 条用的是「超过」而不是「达到」：正好填满时应当收口于本音之后，
- * 而不是把它推到下一节。两个判断差一拍，整张谱的小节线就全错位。
+ * 引擎未就绪时**整谱成一节**（而不是返回空数组）：那只是「还没分好」，
+ * 音一个都不能丢——丢音比不分节严重得多。
  */
 export function groupIntoBars(notes: NoteColumn[], beatsPerBar: number): Bar[] {
-  // 拍数非法时不当作 0 处理：那会让每个音各自成节、小节线满天飞。
-  // 退回 4/4 是乐谱里最不坏的一档默认。
-  const per = Number.isFinite(beatsPerBar) && beatsPerBar > 0 ? beatsPerBar : 4;
+  if (notes.length === 0) return [];
 
-  const bars: Bar[] = [];
-  let current: NoteColumn[] = [];
-  let currentStart = 0;
-  let acc = 0;
+  const units = notes.map((n) =>
+    Math.round(durationToBeats(n.duration, n.jianpuDot) * UNITS_PER_BEAT),
+  );
 
-  notes.forEach((note, index) => {
-    const beats = durationToBeats(note.duration, note.jianpuDot);
-
-    if (current.length > 0 && acc + beats > per) {
-      bars.push({ notes: current, startIndex: currentStart });
-      current = [];
-      acc = 0;
-    }
-
-    if (current.length === 0) currentStart = index;
-    current.push(note);
-    acc += beats;
-
-    if (acc >= per) {
-      bars.push({ notes: current, startIndex: currentStart });
-      current = [];
-      acc = 0;
-    }
-  });
-
-  if (current.length > 0) {
-    bars.push({ notes: current, startIndex: currentStart });
+  if (!isWasmReady()) {
+    return [{ notes, startIndex: 0 }];
   }
 
-  return bars;
+  const raw = getWasmSync().group_into_bars(
+    JSON.stringify({ units, beatsPerBar }),
+  );
+  const parsed = JSON.parse(raw) as {
+    bars?: { startIndex: number; count: number }[];
+    error?: string;
+  };
+  if (parsed.error || !parsed.bars) {
+    // 核心拒绝时同样退回「整谱一节」，不丢音
+    return [{ notes, startIndex: 0 }];
+  }
+
+  return parsed.bars.map((b) => ({
+    notes: notes.slice(b.startIndex, b.startIndex + b.count),
+    startIndex: b.startIndex,
+  }));
 }
 
 /**
@@ -97,13 +107,18 @@ export function equalBarWidth(bars: Bar[], gap: number = NOTE_COLUMN_GAP): numbe
 }
 
 /**
- * 拍号 → 每小节拍数。
+ * 拍号 → 每小节拍数。**实现在核心**（`bars::beats_per_bar_from_label`），
+ * 两端用同一套「6/8 记六拍」的语义。
  *
- * 现在只有 3/4、4/4、6/8 三档，但 6/8 记的是「六拍」而不是「三拍」——
- * 与 `beatsPerBar` 的既有语义（节拍器按它走、慢练按它数拍）保持一致，
- * 不要在这里偷偷换算成复拍子。
+ * 引擎未就绪时本地退化为解析首段——这是纯字符串处理，退化不会产生
+ * 与核心不同的结果（核心逻辑就是「取斜杠前那一段」）。
  */
 export function beatsPerBarFromLabel(label: string): number {
+  if (isWasmReady()) {
+    const n = getWasmSync().beats_per_bar_from_label(label);
+    if (Number.isFinite(n) && n > 0) return n;
+    return 4;
+  }
   const [top] = label.split("/");
   const n = Number.parseInt(top, 10);
   return Number.isFinite(n) && n > 0 ? n : 4;

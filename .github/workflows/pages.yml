@@ -1,9 +1,29 @@
 name: Deploy to GitHub Pages
 
+# ── 何时部署 ──────────────────────────────────────────────────────────────
+#
+# ## 为什么改成监听 `build` 而不是监听 push（2026-11-29）
+#
+# 原先是 `on: push: branches: [main]`，与 `build.yml` **完全并行**。
+# 后果：`build.yml` 里十来道闸门（clippy / 测试 / 覆盖率 / 类型 / 视觉 /
+# 契约 / 数字）**一道都拦不住部署**——测试红了照样上线，出问题只能再 push 一次。
+#
+# 这不是理论风险。本项目 `CLAUDE.md` 里记着 2026-11-07~08 那次：
+# 「`build` 全红但 Pages 每次都 success，被『部署成功』盖了四轮」。
+# 当时只在文档里补了一条「推完必须逐个核 workflow」——靠人记，没有机器守。
+#
+# 现在用 `workflow_run` 让部署**在 build 之后**跑，并显式检查
+# `conclusion == 'success'`。build 红 → 直接跳过，线上保持上一个好版本。
+#
+# ## 为什么保留 workflow_dispatch
+#
+# 出事时需要能重新发布当前 main 的产物，而不必为了触发部署去改代码。
+# 手动触发**不检查** build 结论——这是有意的逃生口，但必须人明确按下去。
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: ["build"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +36,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ── 闸门：build 没全绿就不往下走 ──
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - name: 检查 build 结论
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::手动触发：跳过 build 结论检查。确认你确实要把当前 main 发上去。"
+            exit 0
+          fi
+
+          conclusion='${{ github.event.workflow_run.conclusion }}'
+          echo "build 结论：$conclusion"
+          if [ "$conclusion" != "success" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::error::build 结论是 $conclusion，不予部署。先把 build 修绿。"
+            exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # ⚠️ `workflow_run` 默认检出**默认分支最新提交**，不是触发 build 的那个 sha。
+          # 不显式指定就会「验的是 A、发的是 B」——两个提交之间插进的改动完全不设防。
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -97,7 +147,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    # 必须同时等 gate 与 build：只写 `needs: build` 时，
+    # build 被 gate 跳过（skip）的情况下 deploy 仍可能被判为「可以跑」。
+    needs: [gate, build]
+    if: needs.gate.outputs.ok == 'true'
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

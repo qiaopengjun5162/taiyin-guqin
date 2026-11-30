@@ -45,17 +45,6 @@ export interface JianziExplanation {
   missing: string[];
 }
 
-/** 左手指法：减字偏旁 → 名称与补充说明 */
-const LEFT_FINGERS: Record<string, { name: string; note?: string }> = {
-  大: { name: "大指", note: "拇指" },
-  食: { name: "食指" },
-  亻: { name: "食指" },
-  中: { name: "中指" },
-  名: { name: "名指", note: "即无名指" },
-  夕: { name: "名指", note: "即无名指" },
-  跪: { name: "跪指", note: "名指屈起第一关节，以指背按弦" },
-};
-
 export interface RightAction {
   name: string;
   finger: string;
@@ -65,69 +54,61 @@ export interface RightAction {
   note?: string;
 }
 
-/**
- * 右手指法简表。**只服务同步渲染路径的查表**（名称 / 手指 / 方向）。
- *
- * 完整读法（方向口语化、复合指法说明、兜底）在核心的
- * `describe_right_action` 与 `explain` 里。改这里的名称时别忘了核心那边。
- */
-const RIGHT_ACTIONS: Record<string, RightAction> = {
-  乇: { name: "托", finger: "大指", direction: "外" },
-  托: { name: "托", finger: "大指", direction: "外" },
-  尸: { name: "擘", finger: "大指", direction: "内" },
-  擘: { name: "擘", finger: "大指", direction: "内" },
-  劈: { name: "擘", finger: "大指", direction: "内" },
-  木: { name: "抹", finger: "食指", direction: "内" },
-  抹: { name: "抹", finger: "食指", direction: "内" },
-  乚: { name: "挑", finger: "食指", direction: "外" },
-  挑: { name: "挑", finger: "食指", direction: "外" },
-  勹: { name: "勾", finger: "中指", direction: "内" },
-  勾: { name: "勾", finger: "中指", direction: "内" },
-  剔: { name: "剔", finger: "中指", direction: "外" },
-  丁: { name: "打", finger: "无名指", direction: "内" },
-  打: { name: "打", finger: "无名指", direction: "内" },
-  倽: { name: "摘", finger: "无名指", direction: "外" },
-  摘: { name: "摘", finger: "无名指", direction: "外" },
-  抹挑: { name: "抹挑", finger: "食指", direction: null, note: "先抹后挑，一弦连得两声" },
-  勾剔: { name: "勾剔", finger: "中指", direction: null, note: "先勾后剔，一弦连得两声" },
-  抹勾: { name: "抹勾", finger: "食指、中指", direction: null, note: "食指抹、中指勾，两指相接" },
-  打摘: { name: "打摘", finger: "无名指", direction: null, note: "先打后摘，一弦连得两声" },
-  仰托: { name: "仰托", finger: "大指", direction: "外", note: "字体无此连字，仅作文本兼容" },
-  轮: { name: "轮", finger: "无名指、中指、食指", direction: null, note: "轮指：三指依次快速摘托挑，一弦连得三声" },
-  锁: { name: "锁", finger: "食指、中指", direction: null, note: "锁铃/长锁：抹勾剔连作，三声相系" },
-  涓: { name: "涓", finger: "食指", direction: "外", note: "连剔两弦，轻作二声" },
-  历: { name: "历", finger: "食指", direction: "外", note: "食指连挑数弦，历历而下" },
-  拂: { name: "拂", finger: "食指、中指、无名指", direction: "外", note: "三指依次向外拂过数弦" },
-  半扶: { name: "半扶", finger: "食指、中指", direction: "内", note: "半扶：食指抹扶相连，一弦得两声" },
-  长锁: { name: "长锁", finger: "食指、中指", direction: null, note: "长锁：抹勾剔连作，三声相系，节奏较长" },
-  短锁: { name: "短锁", finger: "食指、中指", direction: null, note: "短锁：抹勾剔短促相连" },
-  背锁: { name: "背锁", finger: "食指、中指", direction: null, note: "背锁：反向锁铃，指法相背" },
-  圆锁: { name: "圆锁", finger: "食指、中指", direction: null, note: "圆锁：锁铃圆转连贯" },
-  半涓: { name: "半涓", finger: "食指", direction: "内", note: "半涓：抹勾相连，一弦得两声" },
-  反涓: { name: "反涓", finger: "食指", direction: "内", note: "反涓：反向涓，指法倒用" },
-  叠涓: { name: "叠涓", finger: "食指", direction: "内", note: "叠涓：涓法叠加，声繁" },
-  连涓: { name: "连涓", finger: "食指", direction: "内", note: "连涓：涓法连作，声相续" },
-};
 
 /**
- * 左手指法查表。琴面图与文字释义共用这一份，
- * 免得两处各写一套「夕 = 名指」，改一处漏一处。
+ * 左手指法查表 —— **薄壳**，表在核心 `explain.rs::left_finger`。
+ *
+ * 迁移前这里和核心各有一张 `LEFT_FINGERS`，注释写着
+ * 「改这里的名称时别忘了核心那边」。靠人记住的约定必然漂：
+ * 同一个「跪」在两处解释不同，而没有任何测试会红。
+ *
+ * ## 引擎未就绪时抛错，不返回 null
+ *
+ * 这里曾经写成 `if (!isWasmReady()) return null`。那是错的，而且错得很隐蔽：
+ * 调用方普遍写成 `leftFingerInfo(x)?.name ?? x`（查不到就退回原文），
+ * 于是「引擎没起来」会被当成「这个偏旁不认识」——
+ * 归一化悄悄失效，同一个减字被算成两个。
+ *
+ * 实测后果：`glyph-inventory` 统计「示例谱用到多少个不同减字」，
+ * 有引擎时 27、没引擎时 28（`夕` 与 `名指` 被当成两个减字）。
+ * 对外文档写的是 27。**假绿就是靠这种静默降级活下来的。**
+ *
+ * 所以现在：没引擎 = 硬错误。谁要查表，谁先保证引擎起来。
  */
 export function leftFingerInfo(finger: string | null): { name: string; note?: string } | null {
   if (!finger) return null;
-  return LEFT_FINGERS[finger] ?? null;
+  if (!isWasmReady()) {
+    throw new Error(
+      "leftFingerInfo: WASM 未就绪。指法归一必须走核心，静默退回原文会让同一个减字被算成两个。",
+    );
+  }
+  const raw = getWasmSync().left_finger_info(finger);
+  const parsed = JSON.parse(raw) as { name: string | null; note?: string | null };
+  if (!parsed.name) return null;
+  return parsed.note ? { name: parsed.name, note: parsed.note } : { name: parsed.name };
 }
 
-/** 右手指法查表（含复合指法）。 */
+/**
+ * 右手指法查表（含复合指法）—— **薄壳**，表在核心 `explain.rs::right_action`。
+ *
+ * 引擎未就绪时抛错的理由见 `leftFingerInfo`。
+ */
 export function rightActionInfo(action: string | null): RightAction | null {
   if (!action) return null;
-  return RIGHT_ACTIONS[action] ?? null;
+  if (!isWasmReady()) {
+    throw new Error(
+      "rightActionInfo: WASM 未就绪。指法归一必须走核心，静默退回原文会让「勹」与「勾」被算成两个减字。",
+    );
+  }
+  const raw = getWasmSync().right_action_info(action);
+  const parsed = JSON.parse(raw) as RightAction | null;
+  return parsed;
 }
 
 /** 右手描述，如「中指勾（朝自己一侧拨弦）」。 */
 export function describeRightAction(rightAction: string | null): string | null {
   if (!rightAction) return null;
-  const action = RIGHT_ACTIONS[rightAction];
+  const action = rightActionInfo(rightAction);
   if (!action) return rightAction;
   const dir =
     action.direction === "内"

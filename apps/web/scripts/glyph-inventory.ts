@@ -15,7 +15,7 @@ import { dirname, resolve } from "node:path";
 
 import { SVG_PATHS } from "../src/lib/svg-paths";
 import { EXAMPLE_SCORES } from "../src/lib/example-scores";
-import { rightActionInfo, leftFingerInfo } from "../src/lib/jianzi-explain";
+import { jianziSignature } from "../src/lib/score-concordance";
 import type { JianziState } from "../src/lib/types";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -79,20 +79,15 @@ function groupByPrefix(keys: string[]): Record<string, number> {
 }
 
 /**
- * 一个减字的「身份」= 音色 + 左手 + 徽 + 分 + 走手音 + 右手 + 弦。
- * 左右手先归一（键盘存偏旁「勹」，谱本存全字「勾」），否则同一个字会被算成两个。
+ * 一个减字的「身份」—— 直接取核心的检索键。
+ *
+ * 这里曾经自己拼一份「音色 | 左手 | 徽 | 分 | 走手音 | 右手 | 弦」，
+ * 与 `score-concordance.ts` 的 `jianziSignature` 是两份独立实现（2026-11-29 合并）。
+ * 两份漂开不会有任何信号：这里统计出的「不同减字数」会与检索口径不一致，
+ * 而对外文档引用的正是这里的数。
  */
 function signature(state: JianziState): string {
-  const slot = (v: string | null | undefined) => v ?? "-";
-  return [
-    slot(state.toneType),
-    slot(leftFingerInfo(state.leftFinger)?.name ?? state.leftFinger),
-    slot(state.hui),
-    slot(state.fen),
-    slot(state.slide),
-    slot(rightActionInfo(state.rightAction)?.name ?? state.rightAction),
-    slot(state.stringNumber),
-  ].join("|");
+  return jianziSignature(state) ?? "-";
 }
 
 /** 现场统计：读真实字体 + 真实源码表，不接受调用方传入的数字。 */

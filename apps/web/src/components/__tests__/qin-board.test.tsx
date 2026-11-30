@@ -1,9 +1,40 @@
 /**
  * @vitest-environment jsdom
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/*
+ * 琴面音位的计算在核心（`crates/taiyin-core/src/board.rs`，2026-11-29 迁入），
+ * 所以这个组件测试必须跑**真实 WASM 产物**。
+ *
+ * 迁移前它是「纯 TS 计算」，任何环境下都能跑；现在如果 WASM 没起来，
+ * `boardDots` 返回空数组，图上会一个点都没有——测试会红，但报的是
+ * 「期望 98 个点，实际 0」，看起来像组件坏了。所以要显式加载。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(
+    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("@/lib/taiyin-wasm");
+  await initWasmSync();
+});
 
 /** 拨弦合成用假的记录器，只关心「按没按、按的是哪个频率」。 */
 const pluck = vi.fn();

@@ -276,7 +276,10 @@ describe("Home · 空谱与示例", () => {
     expect(screen.queryByLabelText("导出音频")).toBeNull();
     expect(screen.queryByLabelText("导出图片（PNG）")).toBeNull();
     expect(screen.queryByLabelText("导出文本")).toBeNull();
-    expect(container.textContent).toContain("暂无音符");
+    // 空谱就是引导页：三个动作在同一张纸上
+    expect(container.textContent).toContain("这张谱还是空的");
+    expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
     // 空态给出两个示例快捷入口（标题去掉「（片段）」）
     expect(screen.getByRole("button", { name: EXAMPLE })).toBeTruthy();
     expect(screen.getByRole("button", { name: "仙翁操" })).toBeTruthy();
@@ -719,53 +722,37 @@ describe("Home · 歌词跳转", () => {
   });
 });
 
-describe("Home · 简谱转减字", () => {
-  const CANDIDATES = JSON.stringify({
-    candidates: [
-      {
-        score: 90,
-        note: {
-          note_type: "散",
-          left_finger: null,
-          hui: null,
-          right_action: "Gou",
-          string_number: 3,
-        },
-      },
-    ],
-  });
-
-  it("翻译出候选并选中后，往谱尾追加一列音符", async () => {
-    h.translateJianpuToJianziSync.mockReturnValue(CANDIDATES);
+describe("Home · 简谱录入入口", () => {
+  /*
+   * 2026-11-28 拆页：主页不再挂 `<JianpuTranslator>` / `<JianziCodeImport>`。
+   * 它们是完整的录入器，与 `/translate` 页同一套组件——同一功能两份入口、
+   * 两份状态，正是「一页塞满十二件事」的来源。
+   *
+   * 现在主页只留一句指路。真正要守的不变量变成两条：
+   *   ① 入口指向独立页，而不是点了没反应；
+   *   ② 独立页产出的谱字仍能经 workbench-bridge 带回主页（后者由
+   *      page-panels.test 的「简谱录入页确认后同样带回工作台」与
+   *      「工作台会接住功能页带回的谱字」两条用例覆盖）。
+   */
+  it("主页只给指路，不重复挂录入器", () => {
     const { container } = render(<Home />);
-    expect(noteColumns(container).length).toBe(0);
 
-    fireEvent.change(screen.getByLabelText("简谱数字"), { target: { value: "5" } });
-    fireEvent.click(screen.getByRole("button", { name: "查音位" }));
+    expect(screen.queryByLabelText("简谱数字")).toBeNull();
+    expect(screen.queryByRole("button", { name: "查音位" })).toBeNull();
 
-    await waitFor(() => expect(h.translateJianpuToJianziSync).toHaveBeenCalledTimes(1));
-    // 传给 WASM 的载荷带上了数字/八度/调式
-    expect(JSON.parse(h.translateJianpuToJianziSync.mock.calls[0][0])).toEqual({
-      number: 5,
-      octave: 0,
-      tuning: "zheng",
-    });
-
-    // 候选是带字形的卡片，读屏名统一以「录入此音位」结尾
-    const [candidate] = await screen.findAllByRole("button", { name: /录入此音位$/ });
-    fireEvent.click(candidate);
-
-    await waitFor(() => expect(noteColumns(container).length).toBe(1));
+    // 页脚站点地图里也有同名链接，这里只认键盘区里的那一个
+    const keyboard = container.querySelector("#keyboard-area")!;
+    const link = Array.from(keyboard.querySelectorAll("a")).find(
+      (a) => a.textContent?.trim() === "简谱转减字",
+    );
+    expect(link?.getAttribute("href")).toBe("/translate");
+    expect(keyboard.textContent).toContain("录完带回");
   });
 
-  it("翻译失败时展示错误文案", async () => {
-    h.translateJianpuToJianziSync.mockImplementation(() => { throw new Error("WASM 未初始化"); });
-    render(<Home />);
-
-    fireEvent.change(screen.getByLabelText("简谱数字"), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "查音位" }));
-
-    await waitFor(() => expect(screen.getByText("WASM 未初始化")).toBeTruthy());
+  it("编辑某个音时连指路也收起，避免误往谱尾追加", async () => {
+    const { container } = await loadExample();
+    fireEvent.click(noteColumns(container)[0]);
+    expect(container.textContent).not.toContain("要用简谱批量录入");
   });
 });
 

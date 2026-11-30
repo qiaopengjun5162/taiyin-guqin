@@ -24,6 +24,31 @@ const SERIF_FONT = "var(--font-serif), 'Noto Serif SC', 'Songti SC', serif";
 export function JianzipuPreview({ state }: { state: JianziState }) {
   const complete = isComplete(state);
 
+  /*
+   * 进度从 **`isComplete` 的判定项**推导，不另立一套。
+   *
+   * ⚠️ 第一版我按「音色 + 右手指法 + 弦序 = 散音 3 步」写，而
+   * `isComplete` 对散音只查后两项（音色选了「散」本身不算一步）。
+   * 结果会显示 3/3 却仍然「未完成」——用户会以为界面坏了。
+   *
+   * 现在直接复用同一套判据：`isComplete` 查哪几项，进度就算哪几项。
+   * 音色单独算一步前置（没选音色时 `isComplete` 恒 false，进度显示 0/N）。
+   */
+  const gates: boolean[] =
+    state.toneType === "散"
+      ? [state.rightAction !== null, state.stringNumber !== null]
+      : state.toneType === "按" || state.toneType === "泛"
+        ? [
+            state.leftFinger !== null,
+            state.hui !== null,
+            state.rightAction !== null,
+            state.stringNumber !== null,
+          ]
+        : [];
+  const total = gates.length;
+  // 音色还没选时整条链都没开始：显示 0/N 而不是 undefined/N
+  const filled = total === 0 ? 0 : gates.filter(Boolean).length;
+
   return (
     <div className="flex items-center justify-center">
       <div className="relative p-2 rounded-sm bg-gradient-to-br from-amber-100 to-amber-50 shadow-inner shadow-amber-900/10">
@@ -49,9 +74,23 @@ export function JianzipuPreview({ state }: { state: JianziState }) {
              * 那才是可执行的指引。早先两处都写「还缺 X、Y」，
              * 同一句话在一屏里出现两次，既啰嗦又让人以为哪里出错了（实拍确认）。
              */
-            <div className="px-2 text-center">
-              <span className="text-[11px] leading-relaxed tracking-wider text-amber-600/50">
-                未完成
+            <div className="flex flex-col items-center gap-1 px-2 text-center">
+              {/*
+               * 显示「已选几步 / 共几步」，而不是干巴巴一个「未完成」。
+               *
+               * 2026-11-29 实测：新手滚到键盘，看到空框里三个字「未完成」——
+               * 他既不知道还差什么，也不知道离结束还有多远。
+               * 而进度数字能回答第二个问题：2/4 说明「还有两步」，
+               * 比「未完成」更容易让人愿意继续点。
+               *
+               * 仍然**不复述缺哪个字段**：全屏只留键盘底部那一句可执行指引，
+               * 同一句话出现两次会让人以为哪里出错了（见组件头注释）。
+               */}
+              <span className="text-[11px] leading-none tracking-wider text-amber-700/60">
+                {filled}/{total}
+              </span>
+              <span className="text-[10px] leading-none tracking-wider text-amber-600/40">
+                步
               </span>
             </div>
           )}

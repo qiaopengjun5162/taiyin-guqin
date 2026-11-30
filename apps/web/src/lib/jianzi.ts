@@ -249,25 +249,11 @@ export function getRhythmLineCount(duration: Duration): number {
   }
 }
 
-/** 将时值转换为以四分音符为 1 拍的拍数；dotted 为附点（×1.5）。 */
-export function durationToBeats(duration: Duration, dotted = false): number {
-  let beats: number;
-  switch (duration) {
-    case "全":
-      beats = 4;
-      break;
-    case "二分":
-      beats = 2;
-      break;
-    case "四分":
-      beats = 1;
-      break;
-    case "八分":
-      beats = 0.5;
-      break;
-    case "十六分":
-      beats = 0.25;
-      break;
-  }
-  return dotted ? beats * 1.5 : beats;
-}
+/**
+ * 时值 → 拍数。**实现在 Rust**（`jianpu_parse::duration_to_beats`），
+ * 这里只做 re-export 保持既有 import 路径不变。
+ *
+ * 迁移记录见 `lib/duration-beats.ts` 的模块注释：9 行 switch 不值得搬，
+ * 但被三端各抄一遍、附点算错就会让时值差 50% 的风险值得。
+ */
+export { durationToBeats } from "./duration-beats";

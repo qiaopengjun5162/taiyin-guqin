@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { BackToTop, SectionNav } from "@/components/page-chrome";
+import { BackToTop } from "@/components/page-chrome";
 
 afterEach(() => {
   cleanup();
@@ -36,23 +36,5 @@ describe("回到顶部", () => {
 
     if (originalScrollY) Object.defineProperty(window, "scrollY", originalScrollY);
     if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight);
-  });
-});
-
-describe("页内导航", () => {
-  it("八个区块锚点齐全且指向真实 id", () => {
-    render(<SectionNav />);
-    const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(8);
-    expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "#score-area",
-      "#keyboard-area",
-      "#sec-console",
-      "#sec-recognizer",
-      "#sec-board",
-      "#sec-tuner",
-      "#sec-practice",
-      "#sec-log",
-    ]);
   });
 });

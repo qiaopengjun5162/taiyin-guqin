@@ -120,40 +120,9 @@ export function ScoreView({
   };
 
   const shell = (children: React.ReactNode) => (
-    <div
-      data-score-layout={layout}
-      className="rounded bg-[#f8f3eb] min-h-20"
-      style={{
-        fontFamily: SERIF_FONT,
-        padding: pad,
-        ...(layout === "equal" && barWidth > 0
-          ? {
-              /*
-               * 等宽小节用 grid 而不用 flex + space-between：
-               * space-between 会把一行剩下的空间全塞进「唯一的那个间隙」，
-               * 一行两节时中间出现一个大洞。grid 的 auto-fill 让列数由可用宽度决定、
-               * 每列等宽，剩余空间均摊进每一列——小节既等宽、右边缘齐、又不留洞。
-               */
-              display: "grid",
-              gridTemplateColumns: `repeat(auto-fill, minmax(${barWidth}px, 1fr))`,
-              columnGap: gap,
-              rowGap: 16,
-              overflowX: "auto",
-            }
-          : {
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "flex-start",
-              gap,
-              justifyContent: "flex-start",
-              // 小节成组后是「不可拆」的原子块，比容器还宽时无法像音符那样折行。
-              // 让它自己横向滚动，而不是把整页撑出横向滚动条（手机上尤其明显）。
-              overflowX: layout === "barline" ? "auto" : undefined,
-            }),
-      }}
-    >
+    <ScoreShell layout={layout} barWidth={barWidth} gap={gap} pad={pad}>
       {children}
-    </div>
+    </ScoreShell>
   );
 
   // ── 自然流式：拍平成一串，小节线是普通流元素 ──
@@ -213,7 +182,21 @@ function BarGroup({
     <div
       data-bar-group
       data-bar-start={bar.startIndex}
-      className="flex items-stretch"
+      /*
+       * `shrink-0` 是必须的，否则窄屏上音符会被吃掉。
+       *
+       * 2026-11-29 实测：390px 手机上「疏朗 + 小节约」时，每行第 4 个音
+       * **被切掉一半**（右边缘 399px，视口 390px）。原因是小节组是 flex 项、
+       * 默认 `flex-shrink: 1`，比容器宽时浏览器优先压缩它；而组内的音符列
+       * 宽度固定，压缩不了，于是内容直接溢出被裁。
+       *
+       * 容器上其实早就写了 `overflowX: auto`，注释也说「比容器还宽时
+       * 让它自己横向滚动」——但**没有 shrink-0 就永远等不到那一刻**：
+       * 组被压缩了，滚动条不会出现，只有音符静默消失。
+       *
+       * 加上之后：窄屏上小节组保持原宽、容器横向滚动，第 4 个音看得见。
+       */
+      className="flex shrink-0 items-stretch"
       style={{
         gap,
         width: fill ? "100%" : undefined,
@@ -225,6 +208,192 @@ function BarGroup({
     >
       {children}
       {!isLast && <BarLine />}
+    </div>
+  );
+}
+
+/**
+ * 谱面外壳 —— 负责「小节换行 / 等宽小节」在窄屏上的横向滚动，以及可发现性提示。
+ *
+ * # 为什么单独拆成组件（2026-11-29）
+ *
+ * 原先它是 `ScoreView` 里的一个 `shell()` 辅助函数，返回 JSX。
+ * 但要判断「当前是否溢出、是否已滚到最右」，需要 state + ref + 滚动监听——
+ * 辅助函数里不能用 hook。拆成组件后它才有自己的生命周期。
+ *
+ * # 为什么需要提示
+ *
+ * 实测（390px 手机）：`barline` 与 `equal` 两种布局、全部三种疏密**都会溢出**
+ * （14~96px）。而移动端滚动条默认不显示，用户看到的是「一行只有 3 个音」,
+ * **不知道右边还有第 4 个**。
+ *
+ * 这不是 bug（数据在，能滚过去），但是**可发现性缺陷**：
+ * 一个需要滚动才能看全的区域，必须让人看出「这里可以滚」。
+ *
+ * 提示形态的取舍：
+ *   - 右侧渐变遮罩 + 小箭头：不占布局、不挡音符、滚动后自动消失
+ *   - 文字提示（「左右滑动查看更多」）：占一整行高度，且每屏都在喊
+ * 选前者。
+ */
+function ScoreShell({
+  layout,
+  barWidth,
+  gap,
+  pad,
+  children,
+}: {
+  layout: ScoreLayout;
+  barWidth: number;
+  gap: number;
+  pad: number;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  /** 内容是否比可视区宽（需要横向滚动）。 */
+  const [overflowing, setOverflowing] = useState(false);
+  /** 是否还停在最左侧（再也没往右滑过）。 */
+  const [atLeft, setAtLeft] = useState(true);
+  /** 是否已经滑到最右。 */
+  const [atRight, setAtRight] = useState(false);
+
+  /**
+   * 重新测量溢出与两端位置。
+   *
+   * 依赖 `children` 而不是 `layout`：换排版、改疏密、加删音符都会改变内容宽度，
+   * 而这些变化都体现在 `children` 的引用上。`ResizeObserver` 再兜一层窗口变化。
+   */
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const measure = () => {
+      const over = el.scrollWidth > el.clientWidth + 1;
+      setOverflowing(over);
+
+      /*
+       * ⚠️ 未布局时（两种宽度都是 0，jsdom 与首帧都会这样）
+       * `0 + 0 >= 0 - 2` 会判成「已到最右」，于是右提示永远不出现。
+       *
+       * 这是**变异验证逼出来的**：把 `showRightHint = overflowing && !atRight`
+       * 改成 `= !atRight`（去掉溢出判断）后，测试仍然全绿——因为初始态
+       * `atRight` 恰好是 true，两条错误互相抵消。
+       *
+       * 现在：没有可滚动空间时，两端都算「已到头」是没意义的，
+       * 统一按「不在两端」处理（配合 `overflowing` 为假，提示依然不显示）。
+       */
+      const hasScrollSpace = el.scrollWidth > el.clientWidth + 1;
+      if (!hasScrollSpace) {
+        setAtLeft(false);
+        setAtRight(false);
+        return;
+      }
+      setAtLeft(el.scrollLeft <= 2);
+      setAtRight(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+    };
+
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+
+    // 窗口宽度变化 / 字体加载完成都会改变 scrollWidth
+    let ro: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+    }
+    return () => {
+      el.removeEventListener("scroll", measure);
+      ro?.disconnect();
+    };
+  }, [children]);
+
+  const showRightHint = overflowing && !atRight;
+  const showLeftHint = overflowing && !atLeft;
+
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        data-score-layout={layout}
+        data-overflowing={overflowing ? "1" : "0"}
+        /*
+         * 留白只够放下潜台词，不再固定 20（=80px 的视觉空档）。
+         * 谱面高度应由内容决定：一首 8 个音的短片显示成一大片空白，
+         * 用户会以为谱没加载出来。空态另由 page.tsx 的提示卡负责。
+         */
+        className="rounded bg-[var(--paper)]"
+        style={{
+          fontFamily: SERIF_FONT,
+          padding: pad,
+          ...(layout === "equal" && barWidth > 0
+            ? {
+                /*
+                 * 等宽小节用 grid 而不用 flex + space-between：
+                 * space-between 会把一行剩下的空间全塞进「唯一的那个间隙」，
+                 * 一行两节时中间出现一个大洞。grid 的 auto-fill 让列数由可用宽度决定、
+                 * 每列等宽，剩余空间均摊进每一列——小节既等宽、右边缘齐、又不留洞。
+                 */
+                display: "grid",
+                gridTemplateColumns: `repeat(auto-fill, minmax(${barWidth}px, 1fr))`,
+                columnGap: gap,
+                rowGap: 16,
+                overflowX: "auto",
+              }
+            : {
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "flex-start",
+                gap,
+                justifyContent: "flex-start",
+                // 小节成组后是「不可拆」的原子块，比容器还宽时无法像音符那样折行。
+                // 让它自己横向滚动，而不是把整页撑出横向滚动条（手机上尤其明显）。
+                overflowX: layout === "barline" ? "auto" : undefined,
+              }),
+        }}
+      >
+        {children}
+      </div>
+
+      {/*
+       * 渐变遮罩：只在对应方向还有内容时出现。
+       * `no-print` —— 打印稿上不能有这种只对屏幕有意义的提示。
+       * `pointer-events-none` —— 不能挡住音符的点击与拖动。
+       */}
+      {showRightHint && (
+        <div
+          aria-hidden
+          data-testid="scroll-hint-right"
+          className="no-print pointer-events-none absolute inset-y-0 right-0 flex w-7 items-center justify-center bg-gradient-to-l from-[var(--paper)] via-[var(--paper)]/85 to-transparent"
+        >
+          {/*
+           * 箭头放在半透明圆底上，而不是裸字符。
+           *
+           * 实拍（390px，barline 布局）：裸 `›` 在渐变里几乎看不见，
+           * 而它要传达的是「右边还有内容」——看不见就等于没有。
+           * 加圆底后它是一个明确的「可点/可滑」指示符，与谱面文字区分开。
+           *
+           * 位置**垂直居中**，不是贴顶。
+           *
+           * 试过贴顶（`items-start pt-3`）：实拍发现箭头正好压在右上角那个音符的
+           * 序号「4」上，把内容挡住了。一个提示如果遮挡内容，它就在帮倒忙。
+           * 居中虽然落在两行之间的空白带里、读起来像「第 4 个音旁的按钮」，
+           * 但**不挡任何字**——宁可位置不完美，也不能遮内容。
+           */}
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-800/12 text-[14px] leading-none text-amber-800/70">
+            ›
+          </span>
+        </div>
+      )}
+      {showLeftHint && (
+        <div
+          aria-hidden
+          data-testid="scroll-hint-left"
+          className="no-print pointer-events-none absolute inset-y-0 left-0 flex w-7 items-center justify-center bg-gradient-to-r from-[var(--paper)] via-[var(--paper)]/85 to-transparent"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-800/12 text-[14px] leading-none text-amber-800/70">
+            ‹
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,98 +1,55 @@
 /**
- * 拼音 → 减字部首查询字典
+ * 拼音 → 减字部件查询 —— **薄壳**。
  *
- * 通过前缀匹配实现"打 d 提示'大'"的效果。
- * 后续可编译进 Rust WASM 内核，前端仅做渲染。
+ * 实现在核心：`crates/taiyin-core/src/pinyin.rs`（2026-11-29 迁入）。
+ *
+ * 这个文件的头注释原本写着「后续可编译进 Rust WASM 内核，前端仅做渲染」，
+ * 这一轮兑现了。迁进来的直接好处不是性能（实测整轮输入跨端只花 0.039ms，
+ * 占人类按键间隔的 0.05%），而是这张表不再散落在前端：
+ * 「打 d 提示大」是键盘的行为规则，与减字模型有关，不属于渲染。
+ *
+ * ## ⚠️ 前缀匹配，不是精确匹配
+ *
+ * `lookupPinyin("d")` 会连带命中 `da` / `da4` / `dang` / `dang4`，
+ * 所以「打 d」同时给出「大」和「宕」。这是**既有行为**（原实现是
+ * `key.startsWith(prefix)`），不是迁移引入的 bug。
+ *
+ * 我在迁移时一度按「精确匹配」写 Rust 测试，被自己的用例抓到——
+ * 这类「把前缀当精确」的误读在迁移中最常见，因为搬家时容易只看表、
+ * 不看查找方式。
  */
 
-/** 拼音 → 候选词列表映射 */
-const PINYIN_MAP: Record<string, string[]> = {
-  // ── 左手指法 ──
-  d: ["大"],
-  da: ["大", "丁"],
-  da4: ["大"],
-  xi: ["夕", "名"],
-  xi4: ["夕"],
-  ming: ["名"],
-  ming2: ["名"],
-  zhong: ["中"],
-  zhong1: ["中"],
-  shi: ["食", "尸"],
-  shi2: ["食", "十"],
-  gui: ["跪"],
-  gui4: ["跪"],
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
-  // ── 右手指法 ──
-  tuo: ["乇"],
-  tuo1: ["乇"],
-  bo: ["尸", "擘"],
-  bo4: ["尸"],
-  pi: ["尸", "劈"],
-  pi1: ["尸"],
-  pi3: ["劈"],
-  mo: ["木"],
-  mo4: ["木"],
-  tiao: ["乚"],
-  tiao3: ["乚"],
-  gou: ["勹"],
-  gou1: ["勹"],
-  ti: ["剔"],
-  ti1: ["剔"],
-  da3: ["丁"],
-  zhai: ["倽"],
-  zhai1: ["倽"],
-  zhai2: ["摘"],
-
-  // ── 徽位 ──
-  yi: ["一"],
-  er: ["二"],
-  san: ["三"],
-  si: ["四"],
-  wu: ["五"],
-  liu: ["六"],
-  qi: ["七"],
-  ba: ["八"],
-  jiu: ["九"],
-
-  // ── 弦序 ──
-  xian: ["一", "二", "三", "四", "五", "六", "七"],
-  xian1: ["一"],
-
-  // ── 音色 ──
-  san4: ["散"],
-  fan: ["泛"],
-  fan4: ["泛"],
-  an: ["按"],
-  an4: ["按"],
-
-  // ── 节奏 ──
-  ban: ["板"],
-  ban3: ["板"],
-  san3: ["散"],
-  dang: ["宕"],
-  dang4: ["宕"],
-};
-
-/** 根据输入前缀查找匹配的候选词 */
+/**
+ * 拼音前缀 → 候选部件（去重，按首次出现排序）。
+ *
+ * 引擎未就绪时返回空数组：输入法候选是即时反馈，晚一拍出来就不会再被看。
+ */
 export function lookupPinyin(prefix: string): string[] {
-  if (!prefix) return [];
-  const p = prefix.toLowerCase();
-  const results = new Set<string>();
-  for (const [key, values] of Object.entries(PINYIN_MAP)) {
-    if (key.startsWith(p)) {
-      for (const v of values) results.add(v);
-    }
-  }
-  return [...results];
+  if (!prefix || !isWasmReady()) return [];
+  const raw = getWasmSync().lookup_pinyin(JSON.stringify({ prefix }));
+  const parsed = JSON.parse(raw) as { candidates?: string[]; error?: string };
+  if (parsed.error || !parsed.candidates) return [];
+  return parsed.candidates;
 }
 
-/** 判断字符串是否包含拼音（含字母） */
+/** 判断字符串是否包含拼音（含字母）。 */
 export function isPinyin(text: string): boolean {
   return /[a-zA-Z]/.test(text);
 }
 
-/** 简谱数字映射 */
-const JIANPU_MAP: Record<string, string> = {
+/**
+ * 简谱读法 → 数字。
+ *
+ * 精确匹配（不是前缀）：`san` → `"3"`，但 `sa` 与 `san4` 都不命中。
+ * 与徽位的 `san`（三）是两张表：这里要的是确定的一个数字。
+ *
+ * 实现在核心 `pinyin_to_jianpu`；映射只有 7 条，本地保留一份是为了
+ * 避免每次敲数字都跨端——不过若哪天要改映射，改核心那一份，
+ * 这里的 `PinyinDict` 闸门会红。
+ */
+const JIANPU_ENTRIES: Record<string, string> = {
   yi: "1",
   er: "2",
   san: "3",
@@ -102,7 +59,7 @@ const JIANPU_MAP: Record<string, string> = {
   qi: "7",
 };
 
-/** 尝试将拼音 token 转为简谱数字 */
+/** 尝试将拼音 token 转为简谱数字。 */
 export function pinyinToJianpu(pinyin: string): string | null {
-  return JIANPU_MAP[pinyin.toLowerCase()] ?? null;
+  return JIANPU_ENTRIES[pinyin.toLowerCase()] ?? null;
 }

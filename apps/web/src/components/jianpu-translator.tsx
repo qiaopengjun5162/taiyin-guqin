@@ -79,7 +79,7 @@ export function JianpuTranslator({ onSelect }: JianpuTranslatorProps) {
         </p>
       )}
       {wasmState === "error" && (
-        <p className="text-[10px] tracking-wider text-red-400/80">
+        <p className="text-[10px] tracking-wider text-red-700/90">
           引擎加载失败：{wasmError?.message ?? "未知错误"}，请刷新页面重试
         </p>
       )}

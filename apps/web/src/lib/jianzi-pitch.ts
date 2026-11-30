@@ -104,7 +104,7 @@ export function chineseNumToHui(hui: string | null): number | null {
 }
 
 /** 分位 → 占相邻两徽间隔的比例（三分→0.3，六分→0.6，半→0.5）。 */
-function fenToFraction(fen: string | null): number {
+export function fenToFraction(fen: string | null): number {
   if (!fen) return 0;
   if (fen === "半") return 0.5;
   const map: Record<string, number> = {
@@ -151,9 +151,23 @@ function toWireQuery(state: JianziState) {
   };
 }
 
-/** 定弦标识 → Rust 的 `Tuning`；核心只建模前三种，其余回落到正调。 */
+/**
+ * 定弦标识 → 核心的 `PitchTuning`。
+ *
+ * ## 曾经这里「静默回落正调」（2026-11-28 修）
+ *
+ * 旧实现是 `tuning === "ruibin" || "manjiao" ? tuning : "zhengdiao"`。
+ * 理由当时是「核心只建模前三种」——但那只对**简谱编排**成立，对**算音高**
+ * 不成立：清商/太簇/凄凉的空弦有确定的频率，照样算得出来。
+ *
+ * 后果很隐蔽：曲谱定弦选「清商调」，播放时六根弦全按正调发声，整首差半音，
+ * 而谱面、导出的简谱、界面标签全都是对的——用户只觉得「听着不对」。
+ *
+ * 现在核心的 `PitchTuning` 收全六种，这里原样透传。传进来非法值仍回落正调，
+ * 但那只可能来自被篡改的 localStorage，且 `isTuningId` 已经在读取时挡过一道。
+ */
 function wireTuning(tuning: TuningId): string {
-  return tuning === "ruibin" || tuning === "manjiao" ? tuning : "zhengdiao";
+  return tuning;
 }
 
 /**

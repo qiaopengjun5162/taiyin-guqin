@@ -10,6 +10,9 @@ import {
   type PitchSample,
 } from "../play-along";
 import type { ScheduledNote } from "../player";
+import { beforeAll, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 /** 每 80ms 一帧，跟调音器/判定面板的真实采样率一致。 */
 const STEP = 0.08;
@@ -64,6 +67,32 @@ function detected(list: { start: number; freq: number; duration?: number }[]): D
 const A4 = 440;
 const C5 = 523.2511;
 const D5 = 587.3295;
+
+
+/*
+ * 切音与判分算法在核心（`crates/taiyin-core/src/play_along.rs`，2026-11-30 迁入）。
+ *
+ * ⚠️ 必须加载真实 WASM：薄壳在引擎未就绪时 `segmentNotes` 返回空数组、
+ * `judgeTake` 把全部音判成漏弹——所有几何与判定断言会全红。
+ */
+beforeAll(async () => {
+  const bytes = readFileSync(resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("taiyin_core_bg.wasm")) {
+        return new Response(bytes, {
+          status: 200,
+          headers: { "Content-Type": "application/wasm" },
+        });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    }),
+  );
+  const { initWasmSync } = await import("../taiyin-wasm");
+  await initWasmSync();
+});
 
 describe("centsBetween", () => {
   it("同频为零", () => {

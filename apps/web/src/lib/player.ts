@@ -1,5 +1,19 @@
 /**
- * 旋律播放的纯逻辑层：音符 → 频率，音符序列 → 播放调度。
+ * 旋律播放的纯逻辑层 —— **薄壳**。
+ *
+ * 实现在核心：`crates/taiyin-core/src/playback.rs`（2026-11-30 迁入）。
+ *
+ * 迁进核心的两条规则，都是「错了听得出、但测试各自绿」的类型：
+ *
+ * 1. **减字优先、简谱兜底**——否则「散挑三」弹 C4 而琴上三弦是 F2。
+ * 2. **`PITCH_BASE_MIDI = 41`（1=F）**——这个数原来在 Rust `jianpu.rs` 与
+ *    本文件各一份，注释互相指着说「与对面一致」。两份漂开，查音位（Rust）
+ *    与播放（TS）差一个八度，没有任何测试会红。
+ *
+ * 现在两边共用同一个常量，`playback::pitch_base_matches_candidate_engine`
+ * 守着不许再分家。本文件只留 Web Audio 接线与 wire 转换。
+ *
+ * ## 原有设计说明（仍然有效）
  *
  * 音高来源有两条，**减字优先**：
  * 1. 谱字本身（音色 + 弦序 + 徽位）→ `jianziToFrequency` 的物理模型，
@@ -19,40 +33,38 @@
 
 import type { JianziState, NoteColumn, NoteType, PitchSlide } from "./types";
 import { durationToBeats, pitchSlide } from "./jianzi";
-import { JIANPU_DEGREES, jianziToFrequency } from "./jianzi-pitch";
+import { chineseNumToHui, fenToFraction, jianziToFrequency } from "./jianzi-pitch";
 import { DEFAULT_TUNING, type TuningId } from "./tuning";
 import { CONCERT_PITCH_DEFAULT } from "./concert-pitch";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
-/** 简谱数字 → 相对宫音（1=F）的半音数（1=F 2=G 3=A 4=B♭ 5=C 6=D 7=E）。
- *
- * 数据由 `jianzi-pitch.ts::JIANPU_DEGREES` 派生（全项目唯一来源），
- * 别在这里再抄一份；跨语言一致性由 `scripts/verify-domain-contracts.mjs` 守。
+/*
+ * 简谱半音表已随 `jianpuToMidi` 一起进核心（`playback::SEMITONES`）。
+ * 迁移前这里有一份 `Object.fromEntries(JIANPU_DEGREES)`，
+ * 而核心 `jianpu.rs` 有另一份 `DEGREE_SEMITONES`——又一处「注释说同源、
+ * 机制上不同源」的重复。现在只有一份。
  */
-const SEMITONES: Record<string, number> = Object.fromEntries(JIANPU_DEGREES);
 
-/** 1=F 记谱下、八度 0 的「1」对应的 MIDI 号，与 Rust `midi_note` 的 `PITCH_BASE_MIDI` 一致。 */
-const PITCH_BASE_MIDI: number = 41;
-
-/** 八度记号 → 半音偏移（`·` +1 八度，`,` -1 八度，最多两重）。 */
-export function octaveToSemitones(octave: string): number {
-  return octave === "·" ? 12 : octave === "··" ? 24 : octave === "," ? -12 : octave === ",," ? -24 : 0;
+/**
+ * 简谱数字 + 八度偏移 → MIDI 音高号 —— **薄壳**，实现在核心
+ * `playback::jianpu_to_midi`（与候选引擎共用同一个 `PITCH_BASE_MIDI`）。
+ *
+ * 与调式无关：三种调式共用这套 1=F 记谱，调式只决定每根空弦落在第几级。
+ * MIDI 号与基准音无关（MIDI 世界固定 A4=440 的等分律编号）。
+ */
+export function jianpuToMidi(
+  number: string | null,
+  octave: string,
+): number | null {
+  if (!isWasmReady()) return null;
+  const raw = getWasmSync().jianpu_to_midi(JSON.stringify({ number, octave }));
+  const parsed = JSON.parse(raw) as { midi?: number | null; error?: string };
+  if (parsed.error) return null;
+  return parsed.midi ?? null;
 }
 
-/** 简谱数字 + 八度偏移 → MIDI 音高号（1=F，未标记八度的「1」= F2 = MIDI 41）；不可播放返回 null。
- *
- * 与 Rust 候选引擎用同一套 1=F 坐标：1 为 F，八度 0 落在 F2（正调三弦）。
- * 三种调式共用这套记谱，调式只决定每根空弦落在第几级，不改变简谱数字本身的音级——
- * 所以这里与调式无关。
- * MIDI 号与基准音无关（MIDI 世界固定 A4=440 的等分律编号），不受 `concertPitch` 影响。
- */
-export function jianpuToMidi(number: string | null, octave: string): number | null {
-  if (!number || number === "0") return null;
-  const semitone = SEMITONES[number];
-  if (semitone === undefined) return null;
-  return PITCH_BASE_MIDI + semitone + octaveToSemitones(octave);
-}
-
-/** 简谱数字 + 八度偏移 → 播放频率（Hz）；不可播放返回 null。
+/**
+ * 简谱数字 + 八度偏移 → 播放频率（Hz）—— **薄壳**。
  *
  * `concertPitch` 为 A4 的频率（默认 440）。古琴常整床偏低，改这一个数即可
  * 让整谱跟着自己的琴走——相对音程不变，只是整体平移。
@@ -125,46 +137,77 @@ export interface ScheduledNote {
   slide: PitchSlide | null;
 }
 
+/** 核心返回的 wire 形状（字段名与 `ScheduledNote` 只差 `toneType` 的宽松类型）。 */
+interface WireScheduleItem {
+  start: number;
+  duration: number;
+  freq: number | null;
+  toneType: string | null;
+  slide: string | null;
+}
+
 /**
- * 将乐谱流排为调度表。`beatMs` 为一拍（四分音符）的毫秒数。
- * `concertPitch` 为 A4 频率，`tuning` 决定空弦音——两者一起喂给 `columnFrequency`。
+ * 把音符的减字转成核心要的 wire（**已解析的数值**，不是中文）。
+ *
+ * 中文 → 数值用前端已有的 `chineseNumToHui` / `fenToFraction`，
+ * 理由与 `jianziToFrequency` 相同：那套转换前端已有一份，核心再抄一遍
+ * 只会多一处会漂的地方。
  */
+function jianziToWire(jianzi: JianziState): {
+  toneType?: string | null;
+  stringNumber?: number | null;
+  hui?: number | null;
+  fenFraction?: number | null;
+  slide?: string | null;
+} {
+  const stringIndex = jianzi.stringNumber
+    ? "一二三四五六七".indexOf(jianzi.stringNumber) + 1
+    : 0;
+  return {
+    toneType: jianzi.toneType ?? null,
+    stringNumber: stringIndex > 0 ? stringIndex : null,
+    hui: jianzi.hui ? chineseNumToHui(jianzi.hui) : null,
+    fenFraction: jianzi.fen ? fenToFraction(jianzi.fen) : null,
+    slide: jianzi.slide ?? null,
+  };
+}
+
 export function buildSchedule(
   notes: NoteColumn[],
   beatMs: number,
   concertPitch: number = CONCERT_PITCH_DEFAULT,
   tuning: TuningId = DEFAULT_TUNING,
 ): ScheduledNote[] {
-  const out: ScheduledNote[] = [];
-  let cursor = 0;
-  // 同声（带合）两声是**同时**响的：成员音不能把时间轴往后推，
-  // 否则听感变成"弹一下、再弹一下"，而实际指法是带起与空弦同时发声。
-  let prevStart = 0;
-  let prevDuration = 0;
-
-  for (const note of notes) {
-    const beats = durationToBeats(note.duration, note.jianpuDot);
-    const ownDuration = (beats * beatMs) / 1000;
-    const simultaneous =
-      note.lianmei?.kind === "同声" && note.lianmei.headId !== note.id;
-    const start = simultaneous ? prevStart : cursor;
-    const duration = simultaneous ? prevDuration : ownDuration;
-
-    out.push({
-      start,
-      duration,
-      freq: columnFrequency(note, concertPitch, tuning),
-      toneType: note.jianzi.toneType,
-      // 旧存档里可能没有 slide 字段，缺省当没有走手音；
-      // 「急」被 pitchSlide 筛掉，音频按直音弹
-      slide: pitchSlide(note.jianzi.slide ?? null),
-    });
-
-    if (!simultaneous) {
-      prevStart = start;
-      prevDuration = duration;
-      cursor += duration;
-    }
+  if (!isWasmReady()) {
+    // 没有引擎就没法算音高与时间轴。返回空表而不是猜：
+    // 猜出来的排程会让播放器按下「播放」后一片安静，用户以为坏了。
+    return [];
   }
-  return out;
+  const raw = getWasmSync().build_schedule(
+    JSON.stringify({
+      notes: notes.map((n) => ({
+        id: n.id,
+        jianpuNumber: n.jianpuNumber,
+        jianpuOctave: n.jianpuOctave,
+        duration: n.duration,
+        jianpuDot: n.jianpuDot,
+        jianzi: jianziToWire(n.jianzi),
+        lianmei: n.lianmei
+          ? { kind: n.lianmei.kind, headId: n.lianmei.headId }
+          : null,
+      })),
+      beatMs,
+      concertPitch,
+      tuning,
+    }),
+  );
+  const parsed = JSON.parse(raw) as { schedule?: WireScheduleItem[]; error?: string };
+  if (parsed.error || !parsed.schedule) return [];
+  return parsed.schedule.map((s) => ({
+    start: s.start,
+    duration: s.duration,
+    freq: s.freq,
+    toneType: (s.toneType as NoteType | null) ?? null,
+    slide: (s.slide as PitchSlide | null) ?? null,
+  }));
 }
