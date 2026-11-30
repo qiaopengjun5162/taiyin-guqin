@@ -31,6 +31,15 @@ interface SaveLoadToolbarProps {
   onRedo?: () => void;
   /** server=存后端；browser=静态站点无后端，存本机浏览器 */
   storageMode?: "server" | "browser";
+  /**
+   * 核心引擎（WASM）还在加载。
+   *
+   * 导出里的 MIDI 由核心算字节，引擎没就绪时点下去只会失败。慢网络下这个
+   * 窗口能有几秒（实测冷启动 + 代理时 4 秒才到），所以按钮先禁用、并说明
+   * 原因——比「点了弹一句导出失败」清楚。其它几种导出（PNG/SVG/文本）不依赖
+   * 引擎，但一个下拉里混着「有的能点有的不能」更让人迷惑，统一禁用。
+   */
+  enginePending?: boolean;
 }
 
 /**
@@ -79,6 +88,7 @@ export function SaveLoadToolbar({
   onUndo,
   onRedo,
   storageMode = "server",
+  enginePending = false,
 }: SaveLoadToolbarProps) {
   const exportRef = useRef<HTMLDetailsElement>(null);
 
@@ -225,6 +235,7 @@ export function SaveLoadToolbar({
             <div className="absolute right-0 bottom-full z-30 mb-1.5 w-60 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
               {visibleExports.map((it) => {
                 const busy = isExporting || (it.aria === "导出音频" && isExportingAudio);
+                const blocked = busy || enginePending;
                 return (
                   <button
                     key={it.aria}
@@ -232,9 +243,9 @@ export function SaveLoadToolbar({
                       if (exportRef.current) exportRef.current.open = false;
                       it.onClick?.();
                     }}
-                    disabled={busy}
+                    disabled={blocked}
                     aria-label={it.aria}
-                    title={it.hint}
+                    title={enginePending ? "核心引擎还在加载，几秒后再试" : it.hint}
                     className="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-40"
                   >
                     <span className="text-[14px] tracking-wider text-amber-200/85">{it.label}</span>

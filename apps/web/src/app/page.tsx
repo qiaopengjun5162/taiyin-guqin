@@ -30,6 +30,7 @@ import {
   relationFits,
   LIANMEI_OPTIONS,
   api,
+  useWasmInit,
   type LianmeiRelation,
 } from "@/lib/client";
 /*
@@ -147,6 +148,23 @@ const UNTITLED_TITLE = "未命名曲谱";
 
 export default function Home() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+
+  /*
+   * 订阅 WASM 就绪状态，用来**门控导出**。
+   *
+   * 导出里的 MIDI 由核心算字节（`midi.rs`），引擎没就绪时 `scoreToMidi`
+   * 会抛错、被 catch 成一句「MIDI 导出失败」——用户看不出是「再等等就好」。
+   * 线上冷启动 + 代理实测要 4 秒才拿到 wasm，这个窗口足够长到让人以为功能坏了。
+   * 所以按钮在此期间禁用并写明原因，与键盘区 `enginePending` 的处理一致。
+   *
+   * 顺带记一条**实测澄清**（2026-11-30）：谱面上的减字名在引擎未就绪时会先
+   * 显示内部字形（`散乚七`），就绪后**会自动**换成 `散挑七`——用 CDP 把 wasm
+   * 延迟 4 秒后实测，`new WebAssembly.Instance` 在 4019ms、谱面文本在 4025ms
+   * 更新。也就是说这里**不是**在修「降级结果被固化」的 bug，那个 bug 不存在
+   * （最初在线上看到 `散乚七`，只是 wasm 还没下载完）。
+   */
+  const { state: wasmState } = useWasmInit();
+  const enginePending = wasmState !== "ready" && wasmState !== "error";
 
   const {
     score,
@@ -1658,6 +1676,7 @@ export default function Home() {
                 isDirty={isDirty}
                 saveStatus={saveStatus}
                 isExporting={isExporting}
+                enginePending={enginePending}
                 canUndo={canUndo}
                 canRedo={canRedo}
                 onUndo={undo}

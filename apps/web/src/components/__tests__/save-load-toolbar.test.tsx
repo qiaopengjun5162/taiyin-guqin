@@ -429,3 +429,37 @@ describe("SaveLoadToolbar", () => {
     expect(queryByLabelText("有未保存的修改")).toBeNull();
   });
 });
+
+describe("SaveLoadToolbar 引擎未就绪", () => {
+  /*
+   * MIDI 的字节由核心算，引擎没就绪时点下去必然失败。线上冷启动 + 代理实测
+   * 要 4 秒才拿到 wasm，这个窗口里按钮该是灰的、并写明为什么——比「点了弹一句
+   * 导出失败」清楚得多。
+   */
+  it("导出项禁用，且 title 说明还在加载；就绪后恢复", () => {
+    const onExportMidi = vi.fn();
+    const base = {
+      title: "",
+      onTitleChange: vi.fn(),
+      onSave: vi.fn(),
+      onLoad: vi.fn(),
+      onExportMidi,
+      hasNotes: true,
+      saveStatus: "idle" as const,
+    };
+    const { getByLabelText, rerender } = render(<SaveLoadToolbar {...base} enginePending />);
+
+    const blocked = getByLabelText("导出 MIDI");
+    expect(blocked).toBeDisabled();
+    expect(blocked.getAttribute("title")).toContain("加载");
+    fireEvent.click(blocked);
+    expect(onExportMidi).not.toHaveBeenCalled();
+
+    rerender(<SaveLoadToolbar {...base} enginePending={false} />);
+    const ready = getByLabelText("导出 MIDI");
+    expect(ready).toBeEnabled();
+    expect(ready.getAttribute("title")).not.toContain("加载");
+    fireEvent.click(ready);
+    expect(onExportMidi).toHaveBeenCalledTimes(1);
+  });
+});
