@@ -79,7 +79,14 @@ pub const DEGREE_SEMITONES: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
 /// 与琴人对着谱面唱出来的音高一致。若把 1 记成 F1（29），
 /// 整张谱会系统性低一个八度——简谱行看着「没问题」，一听就低了一整组。
 /// 八度编号以「三弦所在组」为 0。
-const PITCH_BASE_MIDI: i32 = 41;
+/// 公开是为了让 `playback` 复用同一个数，而不是各写一份。
+/// 两处漂开后，查音位（本模块）与播放（`playback`）会差一个八度，
+/// 而两边测试各自绿——这正是 2026-11-30 合并前的状态。
+pub const PITCH_BASE_MIDI: i32 = 41;
+
+/// 供 `playback` 的一致性测试引用（同一常量，不是副本）。
+#[doc(hidden)]
+pub const PITCH_BASE_MIDI_FOR_TEST: i32 = PITCH_BASE_MIDI;
 
 /// 级数 + 八度 → 绝对 MIDI 号（十二平均律取整后的名义值）。
 fn midi_note(pitch: Pitch) -> f64 {
@@ -1396,13 +1403,11 @@ mod tests {
         let open_score = candidates
             .iter()
             .find(|c| c.note.note_type == crate::NoteType::SanYin)
-            .map(|c| c.score)
-            .unwrap_or(0);
+            .map_or(0, |c| c.score);
         let pressed_score = candidates
             .iter()
             .find(|c| c.note.note_type == crate::NoteType::AnYin)
-            .map(|c| c.score)
-            .unwrap_or(0);
+            .map_or(0, |c| c.score);
         assert!(open_score > pressed_score);
     }
 

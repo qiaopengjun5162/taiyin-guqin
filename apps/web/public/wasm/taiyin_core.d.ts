@@ -1,6 +1,94 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
+ * 减字 → 实际音高与简谱唱名 —— 物理模型只在 Rust 一份。
+ *
+ * 输入 JSON: `{"stringNumber":4,"toneType":"按","hui":9,"fenFraction":null,
+ *   "tuning":"zhengdiao","concertPitch":440}`
+ * 输出 JSON: `{"frequency":196.0,"jianpu":{"number":5,"octave":""}}`
+ *
+ * 推不出时两个字段都是 `null`——**不猜**。一个错的音高比没有音高更糟：
+ * 没人会去核对，只会照着一个错音练。
+ */
+export function jianzi_pitch(input_json: string): string;
+/**
+ * 琴面音位全览 —— 一次算完整块琴面。
+ *
+ * 输入 JSON: `{"kind":"按","tuning":"zhengdiao","concertPitch":440}`
+ * 输出 JSON: `{"dots":[{"key":"按-0-1","kind":"按","stringIndex":0,
+ *   "stringNumber":"一","hui":1,"ratio":0.125,"midi":48.0,"cents":0,
+ *   "freq":130.81,"noteName":"C3"},...]}`
+ *
+ * 为什么整块一次算完而不是逐点调用：一块琴面是 189 个点
+ * （散 7 + 按 91 + 泛 91）。逐点跨 WASM 要 189 次 JSON 往返，
+ * 一次传完只需 1 次——而这张图是页面级渲染，不是热循环。
+ */
+export function board_dots(input_json: string): string;
+/**
+ * 拖动时的连续位置取音（不吸附到整徽）。
+ *
+ * 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
+ * 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
+ */
+export function board_dot_at(input_json: string): string;
+/**
+ * 按拍号切分小节 —— 返回**边界**，不返回音符。
+ *
+ * 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
+ * 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+ *
+ * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
+ * （简谱、歌词、编辑态那些与切分无关）。
+ */
+export function group_into_bars(input_json: string): string;
+/**
+ * 采样流切音 —— 音量台阶 + 静音断续（不看音高跳变）。
+ *
+ * 输入 JSON: `{"samples":[{"t":..,"freq":..,"clarity":..,"rms":..}],"segment":{...}}`
+ * 输出 JSON: `{"notes":[{"start":..,"freq":..,"duration":..}]}`
+ *
+ * 不按音高切，是因为同弦相邻两徽只差一百音分，按音高切会把一个音判成两个。
+ */
+export function segment_notes(input_json: string): string;
+/**
+ * 旋律播放排程 —— 音符序列 → 「什么时候、响多久、什么频率」。
+ *
+ * 输入 JSON: `{"notes":[...],"beatMs":600,"concertPitch":440,"tuning":"zhengdiao"}`
+ * 输出 JSON: `{"schedule":[{"start":0,"duration":0.6,"freq":130.8,"toneType":"散","slide":null}]}`
+ *
+ * 只管事件生成，不管 Web Audio：`AudioContext` / `setTimeout` / 振荡器接线
+ * 留在前端，那些是浏览器设施，不是领域知识。
+ *
+ * 两条容易错、且错了听不出来的规则都在核心里：
+ * ① 减字优先、简谱兜底（否则「散挑三」弹出 C4 而琴上三弦是 F2）
+ * ② 同声（带合）两音同时响（否则听感变成「弹一下、再弹一下」）
+ */
+export function build_schedule(input_json: string): string;
+/**
+ * 简谱数字 + 八度 → MIDI 号（1=F，八度 0 的「1」= F2 = 41）。
+ *
+ * 输入 JSON: `{"number":"5","octave":""}` → 输出 `{"midi":48}`
+ */
+export function jianpu_to_midi(input_json: string): string;
+/**
+ * 基频检测（自相关法）—— 古琴调音与跟弹。
+ *
+ * 输入 JSON: `{"samples":[...],"sampleRate":44100,"minFreq":55,"maxFreq":1200}`
+ * 输出 JSON: `{"freq":65.41,"clarity":0.98,"rms":0.21}`（判不出时 `freq` 为 null）
+ *
+ * 每 80ms 读一帧、2048 采样，单次约 1.8ms——不是热到必须留在 JS 的路径。
+ */
+export function detect_pitch(input_json: string): string;
+export function recognize_single(input_json: string): string;
+/**
+ * 整页切分（不匹配模板）—— 供只想要字格位置的场景使用。
+ *
+ * 输入 JSON: `{"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"rows":[[{"y0":..,"y1":..,"x0":..,"x1":..}]]}`
+ */
+export function segment_sheet(input_json: string): string;
+/**
  * 减字释义 —— 把谱字读成人话，文案只在 Rust 一份。
  *
  * 输入 JSON: `{"state":{"toneType":"按","leftFinger":"大","hui":"九",
@@ -28,6 +116,86 @@ export function short_caption(input_json: string): string;
  */
 export function describe_hui_position(input_json: string): string;
 /**
+ * 拍号标签 → 每小节拍数。`"6/8"` 返回 6（不是 3，与节拍器语义一致）。
+ */
+export function beats_per_bar_from_label(label: string): number;
+/**
+ * 左手指法查表 —— 减字偏旁 → `{name, note}`。
+ *
+ * 迁移前前端 `jianzi-explain.ts` 里另有一张 `LEFT_FINGERS` 表，
+ * 注释写着「改这里的名称时别忘了核心那边」。两张表必然漂：
+ * 一边改了另一边不知道，同一个「跪」在两处解释不同。
+ */
+export function left_finger_info(finger: string): string;
+/**
+ * 右手指法查表 —— `{name, finger, direction, note}`。
+ *
+ * `direction` 是「内 / 外」：内 = 朝自己身体一侧，外 = 离身一侧。
+ * 前端再把它口语化成「向身 / 离身」——那属于文案，留在前端。
+ */
+export function right_action_info(action: string): string;
+/**
+ * 谱字检索键 —— 迁移前 `score-concordance.ts` 与 `glyph-inventory.ts`
+ * 各有一份 `signature()`，现在只有这一处定义。
+ *
+ * 输入 JSON: `{"state":{...},"ignoreString":false}`
+ * 输出 JSON: `{"key":"按|大指|九|六分|-|勾|四"}`；拼字未完时 `{"key":null}`。
+ */
+export function jianzi_signature(input_json: string): string;
+/**
+ * 谱例溯源 —— 这个字在哪些曲子里出现过。
+ *
+ * 输入 JSON: `{"target":{...},"scores":[{"notes":[...],"phrases":[{"start":0,"end":3}]}],"limit":24}`
+ * 输出 JSON: `{"hits":[{"score_index":0,"note_index":3,"phrase_index":1,"kind":"exact"}]}`
+ *
+ * 回的是**下标**而不是音符：核心不知道前端的 `NoteColumn` 里还有简谱、
+ * 歌词、编辑态那些字段。
+ */
+export function find_concordance(input_json: string): string;
+/**
+ * 拼音 → 减字部件查询（输入法候选）。
+ *
+ * 输入 JSON: `{"prefix":"da"}` → 输出 `{"candidates":["大","丁"]}`
+ *
+ * **前缀匹配**：`d` 会连带命中 `da` / `dang` 等更长键。
+ * 迁移时一度把它当精确匹配写，测试立刻抓到了——见 `error-ledger` L-026。
+ */
+export function lookup_pinyin(input_json: string): string;
+/**
+ * 整页电子谱面识别 —— 切分 + 逐格模板匹配。
+ *
+ * 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
+ *   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+ *
+ * 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
+ * 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
+ *
+ * `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
+ * 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
+ * 可接受——识别是用户主动点的一次性操作，不是热循环。
+ */
+export function recognize_sheet(input_json: string): string;
+/**
+ * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
+ *
+ * 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
+ * 或 `{"match":null}`。
+ *
+ * 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
+ * 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
+ * 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
+ *
+ * 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
+ * 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
+ * pitchOkRatio、offset、passed、summary）
+ *
+ * 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
+ * 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
+ */
+export function judge_take(input_json: string): string;
+/**
  * 编排结果的一句话文案（「已编排：少 3 次换弦、少 2 次音色切换」）。
  *
  * 输入：`{"stats":…,"greedy_stats":…,"identical_to_greedy":…,"phrases":[…]}`；
@@ -44,6 +212,10 @@ export function describe_phrases(input_json: string): string;
  * 5 个谱面结构记号及其释义。
  */
 export function structure_marks(): string;
+/**
+ * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
+ */
+export function translate_jianpu_to_jianzi(input_json: string): string;
 /**
  * 减字状态 → 字体可渲染的减字文本（「大九勾四」）。
  *
@@ -73,10 +245,6 @@ export function score_puzi_summary(input_json: string): string;
  * 输入 JSON: `{"text":"大九勾四"}`；输出：状态对象或 `null`。
  */
 export function parse_jianzi_text(input_json: string): string;
-/**
- * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
- */
-export function translate_jianpu_to_jianzi(input_json: string): string;
 /**
  * 将一串简谱音符批量翻译为候选减字。
  *
@@ -139,6 +307,17 @@ export function clear_lianmei(input_json: string): string;
 /**
  * 简谱字符串解析 —— 纯字符串转结构，逻辑只在 Rust 一份。
  *
+ * 时值名 + 附点 → 拍数。**前端 `durationToBeats` 的唯一实现。**
+ *
+ * 输入 JSON: `{"duration":"八分","dotted":true}`
+ * 输出 JSON: `{"beats":0.75}`；时值名不认识时 `{"beats":null,"error":"..."}`
+ *
+ * 为什么做成单个小函数而不是塞进 `parse_jianpu`：渲染路径每画一个音都要
+ * 问一次「这个音占几拍」（画小节线、算慢练时长、导出的对照谱），
+ * 走整段简谱解析会慢一个数量级。这个函数只做一次查表。
+ */
+export function duration_to_beats(input_json: string): string;
+/**
  * 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
  * 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
  *   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
@@ -150,17 +329,6 @@ export function parse_jianpu(input_json: string): string;
  * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
  */
 export function get_jianpu_units(input_json: string): string;
-/**
- * 减字 → 实际音高与简谱唱名 —— 物理模型只在 Rust 一份。
- *
- * 输入 JSON: `{"stringNumber":4,"toneType":"按","hui":9,"fenFraction":null,
- *   "tuning":"zhengdiao","concertPitch":440}`
- * 输出 JSON: `{"frequency":196.0,"jianpu":{"number":5,"octave":""}}`
- *
- * 推不出时两个字段都是 `null`——**不猜**。一个错的音高比没有音高更糟：
- * 没人会去核对，只会照着一个错音练。
- */
-export function jianzi_pitch(input_json: string): string;
 /**
  * 按时值切句 —— 谱面画「第 N 句」、按句循环慢练都要用同一组句界。
  *
@@ -248,29 +416,47 @@ export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly analyze_jianzi_frequency: (a: number, b: number) => [number, number];
   readonly arrange_jianpu_sequence_to_jianzi: (a: number, b: number) => [number, number];
+  readonly beats_per_bar_from_label: (a: number, b: number) => number;
+  readonly board_dot_at: (a: number, b: number) => [number, number];
+  readonly board_dots: (a: number, b: number) => [number, number];
+  readonly build_schedule: (a: number, b: number) => [number, number];
   readonly clear_lianmei: (a: number, b: number) => [number, number];
   readonly decode_jianzi_batch: (a: number, b: number) => [number, number];
   readonly describe_arrangement: (a: number, b: number) => [number, number];
   readonly describe_hui_position: (a: number, b: number) => [number, number];
   readonly describe_phrases: (a: number, b: number) => [number, number];
+  readonly detect_pitch: (a: number, b: number) => [number, number];
+  readonly duration_to_beats: (a: number, b: number) => [number, number];
   readonly encode_jianzi_batch: (a: number, b: number) => [number, number];
   readonly explain_jianzi: (a: number, b: number) => [number, number];
+  readonly find_concordance: (a: number, b: number) => [number, number];
   readonly get_jianpu_units: (a: number, b: number) => [number, number];
   readonly get_jianzi_dictionary: (a: number, b: number) => [number, number];
   readonly get_jianzi_variant_groups: () => [number, number];
   readonly get_lianmei_options: () => [number, number];
   readonly get_rapid_slots: () => [number, number];
+  readonly group_into_bars: (a: number, b: number) => [number, number];
+  readonly jianpu_to_midi: (a: number, b: number) => [number, number];
   readonly jianzi_pitch: (a: number, b: number) => [number, number];
+  readonly jianzi_signature: (a: number, b: number) => [number, number];
   readonly jianzi_to_text: (a: number, b: number) => [number, number];
+  readonly judge_take: (a: number, b: number) => [number, number];
+  readonly left_finger_info: (a: number, b: number) => [number, number];
   readonly lianmei_groups: (a: number, b: number) => [number, number];
   readonly lianmei_relation: (a: number, b: number) => [number, number];
   readonly link_lianmei: (a: number, b: number) => [number, number];
+  readonly lookup_pinyin: (a: number, b: number) => [number, number];
   readonly normalize_lianmei: (a: number, b: number) => [number, number];
   readonly parse_jianpu: (a: number, b: number) => [number, number];
   readonly parse_jianzi_text: (a: number, b: number) => [number, number];
   readonly parse_rapid_input: (a: number, b: number) => [number, number];
   readonly puzi_to_note: (a: number, b: number) => [number, number];
+  readonly recognize_sheet: (a: number, b: number) => [number, number];
+  readonly recognize_single: (a: number, b: number) => [number, number];
+  readonly right_action_info: (a: number, b: number) => [number, number];
   readonly score_puzi_summary: (a: number, b: number) => [number, number];
+  readonly segment_notes: (a: number, b: number) => [number, number];
+  readonly segment_sheet: (a: number, b: number) => [number, number];
   readonly short_caption: (a: number, b: number) => [number, number];
   readonly split_phrases_to_json: (a: number, b: number) => [number, number];
   readonly structure_marks: () => [number, number];

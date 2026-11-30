@@ -12,10 +12,33 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wasm-bindgen = "=0.2.100"
 # 从 Rust wire 类型生成前端 TS 类型，消除手工对齐、防止契约漂移。
 # 生成由 src/bin/gen_types.rs 触发（build.rs 在 lib 编译前运行、无法引用本 crate 类型），
 # 输出到 apps/web/src/lib/generated/。export 在 ts-rs v9 的 default features 中。
 # 注意：不启用 format 特性——其传递依赖 swc_common 与当前 serde 不兼容、无法编译；
 # 行尾空白改由 gen_types.rs 生成后统一去除（见 strip_trailing_whitespace）。
 ts-rs = "9"
+
+# 只在 wasm32 目标下需要（`src/wasm.rs` 整个模块受 `#[cfg(target_arch = "wasm32")]` 守卫）。
+# 声明 target 限定后，native 编译不会把它算作未使用依赖——
+# 否则 cargo 会一直报 `unused dependency: wasm-bindgen`，而这条警告是**误报**：
+# 依赖确实在用，只是不在当前 target 上。
+#
+# ⚠️ 这个段必须放在 `[dependencies]` **全部条目之后**：TOML 里同名的段一旦出现，
+# 后面再写的裸 `key = value` 会归属到它而不是 `[dependencies]`。
+# 第一版就因为把这段插在依赖列表中间，让紧跟其后的 `ts-rs` 被划进 wasm32，
+# native 编译当场 47 个 `unresolved import ts_rs`。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.100"
+
+[dev-dependencies]
+# 属性测试：随机生成上千组输入，断言「对所有输入都成立」的不变量。
+# 它补的是手写用例天生补不上的那类洞——「某个枚举组合漏了」。
+# 2026-11-28 的定弦事故（前端 6 种、引擎只认 3 种）正是这种形状，
+# 1432 条手写用例没人想到去问「外调也能算吗」，属性测试会自己去问。
+proptest = "1"
+
+# 继承 workspace 的全局 lint 策略（见根 Cargo.toml [workspace.lints]）。
+# 漏这一行不会有任何提示，lint 对本 crate 静默失效。
+[lints]
+workspace = true

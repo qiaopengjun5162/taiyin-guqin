@@ -40,7 +40,7 @@ pub enum Mailer {
 }
 
 /// 与 [`Mailer::Capture`] 共享缓冲的取信句柄。
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct CaptureHandle(Arc<Mutex<Vec<OutgoingMail>>>);
 
 impl CaptureHandle {
@@ -56,6 +56,16 @@ impl CaptureHandle {
 pub struct SmtpMailer {
     transport: Arc<AsyncSmtpTransport<Tokio1Executor>>,
     from: Mailbox,
+}
+
+// `AsyncSmtpTransport` 不实现 Debug；且它内部带 SMTP 凭据，即使能 derive
+// 也不该原样输出。与下面 `Mailer` 的手写实现同一原则：只说"配了谁在发"。
+impl std::fmt::Debug for SmtpMailer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmtpMailer")
+            .field("from", &self.from.to_string())
+            .finish_non_exhaustive()
+    }
 }
 
 // `AsyncSmtpTransport` 不实现 Debug，手写一个不泄凭据的。

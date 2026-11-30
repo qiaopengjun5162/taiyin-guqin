@@ -945,7 +945,7 @@ fn catalog() -> &'static Vec<JianziDictEntry> {
 // ──────────────────────────────────────────────
 
 /// 组合筛选条件（与前端 DictFilter 同形）。
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct DictFilter {
     pub tone: String,
     pub left: String,

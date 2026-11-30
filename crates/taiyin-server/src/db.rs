@@ -4,7 +4,7 @@ use sqlx::postgres::PgPoolOptions;
 use crate::llm::LlmConfig;
 
 /// 应用的共享状态（注入 Axum Router）。
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct AppState {
     pub pool: PgPool,
     pub llm: LlmConfig,

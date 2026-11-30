@@ -23,6 +23,9 @@ use ts_rs::TS;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
+pub mod bars;
+pub mod board;
+pub mod concordance;
 pub mod describe;
 pub mod explain;
 pub mod jianpu;
@@ -33,8 +36,20 @@ pub mod jianzi_rapid;
 pub mod jianzi_stats;
 pub mod jianzi_text;
 pub mod lianmei;
+pub mod pinyin;
 pub mod pitch;
+pub mod pitch_detect;
+pub mod play_along;
+pub mod playback;
 pub mod puzi;
+pub mod sheet;
+
+/// 属性测试。只在测试构建里编译，不进产物。
+///
+/// 它断言的是"对任意合法输入都成立"的性质（全域可算、单调、往返一致、
+/// 徽位与谐波自洽），补手写用例天生补不上的那一类洞——见模块头注释。
+#[cfg(test)]
+mod props;
 
 pub use puzi::Puzi;
 

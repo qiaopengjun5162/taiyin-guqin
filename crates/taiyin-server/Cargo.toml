@@ -52,3 +52,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 [dev-dependencies]
 sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate"] }
 tower = "0.5"
+
+# 继承 workspace 的全局 lint 策略（见根 Cargo.toml [workspace.lints]）。
+# 漏这一行不会有任何提示，lint 对本 crate 静默失效。
+[lints]
+workspace = true

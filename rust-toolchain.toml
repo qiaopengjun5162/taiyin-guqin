@@ -1,0 +1,16 @@
+# Rust 工具链版本钉死。
+#
+# 为什么要这个文件：`Cargo.toml` 的 `rust-version = "1.88"` 只是**声明**（告诉 cargo
+# 别解析更新的依赖），它不约束本机用哪个工具链。两者不同步时会出现最坑的一类问题：
+# 本机用 1.90 写的代码在 CI 的 1.88 上编译失败，或者反过来 fmt/clippy 输出不一致
+# 导致 CI 红但本地复现不出来。
+#
+# 与 `rust-version` 的关系：
+#   - `channel` 是**实际使用**的工具链
+#   - `rust-version` 是**最低要求**
+# 本项目的 CI（build.yml）与本地都用 stable，所以这里写 stable 而非具体版本号，
+# 避免每次 Rust 小版本发布都要改一遍。真要钉死就换成 "1.88.0"。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

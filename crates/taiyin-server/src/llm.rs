@@ -39,6 +39,12 @@ fn http_client() -> reqwest::Client {
 }
 
 /// LLM 配置（注入 AppState）。
+///
+/// ## 为什么手写 Debug 而不是 derive
+///
+/// 这里有两个 API key。`#[derive(Debug)]` 会让 `{:?}`、`tracing::instrument`
+/// 与任何 `dbg!` 把密钥原样打进日志——一次线上排障就泄一次。
+/// 手写实现把密钥渲染成 `Some("sk-***")`，其余字段照常可读。
 #[derive(Clone)]
 pub struct LlmConfig {
     pub api_key: Option<String>,
@@ -84,6 +90,31 @@ impl Default for LlmConfig {
     }
 }
 
+impl std::fmt::Debug for LlmConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        /// 只暴露"有没有配"和前缀，绝不暴露完整密钥。
+        fn redact(k: &Option<String>) -> String {
+            match k {
+                None => "None".to_string(),
+                Some(v) if v.is_empty() => "Some(\"\")".to_string(),
+                Some(v) => {
+                    let head: String = v.chars().take(5).collect();
+                    format!("Some({head}…({} chars))", v.chars().count())
+                }
+            }
+        }
+        f.debug_struct("LlmConfig")
+            .field("api_key", &redact(&self.api_key))
+            .field("model", &self.model)
+            .field("base_url", &self.base_url)
+            .field("api_style", &self.api_style)
+            .field("openai_api_key", &redact(&self.openai_api_key))
+            .field("openai_base_url", &self.openai_base_url)
+            .field("openai_model", &self.openai_model)
+            .finish_non_exhaustive()
+    }
+}
+
 impl LlmConfig {
     /// 从环境变量读取配置；相关 key 缺省或为空则对应能力禁用（识别回退 / 编配回退启发式）。
     pub fn from_env() -> Self {
@@ -105,9 +136,9 @@ impl LlmConfig {
             std::env::var("OPENAI_MODEL").unwrap_or_else(|_| "deepseek-flash".into());
         // 默认关闭思考：推理型视觉模型若开着思考，会把 token 全烧在推理上、
         // content 恒为空（实测 finish_reason=length）。显式设 0/false 可恢复。
-        let openai_disable_thinking = std::env::var("OPENAI_DISABLE_THINKING")
-            .map(|v| !matches!(v.as_str(), "0" | "false" | "no" | "off"))
-            .unwrap_or(true);
+        let openai_disable_thinking = std::env::var("OPENAI_DISABLE_THINKING").map_or(true, |v| {
+            !matches!(v.as_str(), "0" | "false" | "no" | "off")
+        });
         Self {
             api_key,
             model,

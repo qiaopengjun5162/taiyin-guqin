@@ -16,11 +16,17 @@
 //! 同一个减字，网页、小程序、App 必须算出同一个音高——差半音就是另一个音，
 //! 而且不会报错。它只依赖定弦表与徽位比例，不碰时间/存储/网络/UI。
 //!
-//! # 定弦只建模三种
+//! # 定弦：音高建模六种，编排建模三种
 //!
-//! `Tuning` 枚举只有正调/蕤宾/慢角三种（`jianpu` 模块的既有取舍：
-//! 简谱编排引擎只建模这三种 1=F 调式）。另三种（清商/太簇/凄凉）
-//! 用于存谱、调音与播放，不参与音高反推——调用方传不进来，也不会算错。
+//! `jianpu::Tuning` 只有正调/蕤宾/慢角三种，因为简谱编排引擎只建模这三种
+//! 1=F 调式（见该枚举上的注释）。但**算音高是另一回事**：清商 / 太簇 / 凄凉
+//! 的空弦含 D♯、F♯，照样有确定的频率，不建模就等于拒绝回答。
+//!
+//! 所以这里用独立的 `PitchTuning` 收全六种。此前 `PitchContext` 直接复用
+//! `jianpu::Tuning`，前端把曲谱定弦 `qingshang` 传进来时 `parse_tuning`
+//! 认不出、薄壳又静默回落成 `zhengdiao`——**一首清商调的曲子会按正调发声，
+//! 整首差半音，而谱面看不出任何异常**（2026-11-28 实测：六个定弦打进去，
+//! 三个返回 `未知定弦` 错误，前端于是用了正调的频率）。
 
 use serde::{Deserialize, Serialize};
 
@@ -83,10 +89,89 @@ impl ToneType {
     }
 }
 
+/// 算音高用的定弦 —— 收全前端 `lib/tuning.ts` 的六种。
+///
+/// 与 `jianpu::Tuning` 的关系：前者管「这个减字多高」，后者管「这段简谱怎么编配」。
+/// 两者前三种完全对应，`From<jianpu::Tuning>` 给出转换；反向**不给**，
+/// 因为外调没有对应的编排调式（那是编排引擎的边界，不是音高的边界）。
+///
+/// serde 值必须与前端 `TuningId` 逐一对应，由 `verify-tuning-contract.mjs` 守着。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PitchTuning {
+    /// 正调：C2 D2 F2 G2 A2 C3 D3
+    ///
+    /// 标 `#[default]` 是因为「没指定定弦就是正调」——这是唯一合理的缺省，
+    /// 显式写出来比手写 `impl Default` 更不容易和枚举成员脱节。
+    #[default]
+    #[serde(rename = "zhengdiao")]
+    ZhengDiao,
+    /// 蕤宾调（紧五弦）：把五弦紧半音 A→B♭
+    #[serde(rename = "ruibin")]
+    RuiBin,
+    /// 慢角调（慢三弦）：把三弦慢半音 F→E
+    #[serde(rename = "manjiao")]
+    ManJiao,
+    /// 清商调（紧二五七弦）
+    #[serde(rename = "qingshang")]
+    QingShang,
+    /// 太簇调（紧三五七弦）
+    #[serde(rename = "taicu")]
+    TaiCu,
+    /// 凄凉调（紧二五弦）
+    #[serde(rename = "qiliang")]
+    QiLiang,
+}
+
+impl From<Tuning> for PitchTuning {
+    fn from(t: Tuning) -> Self {
+        match t {
+            Tuning::ZhengDiao => PitchTuning::ZhengDiao,
+            Tuning::RuiBin => PitchTuning::RuiBin,
+            Tuning::ManJiao => PitchTuning::ManJiao,
+        }
+    }
+}
+
+impl PitchTuning {
+    /// 由前端传进来的定弦标识解析；`zheng` 是历史别名。
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "zhengdiao" | "zheng" => Some(PitchTuning::ZhengDiao),
+            "ruibin" => Some(PitchTuning::RuiBin),
+            "manjiao" => Some(PitchTuning::ManJiao),
+            "qingshang" => Some(PitchTuning::QingShang),
+            "taicu" => Some(PitchTuning::TaiCu),
+            "qiliang" => Some(PitchTuning::QiLiang),
+            _ => None,
+        }
+    }
+
+    /// 七根空弦的 MIDI 号（一弦 → 七弦）。
+    ///
+    /// 与 `apps/web/src/lib/tuning.ts` 的 `openMidi` 逐项一致，
+    /// 由 `scripts/verify-tuning-contract.mjs` 守着不许漂。
+    pub fn open_midi(self) -> [f64; 7] {
+        match self {
+            // C2 D2 F2 G2 A2 C3 D3
+            PitchTuning::ZhengDiao => [36.0, 38.0, 41.0, 43.0, 45.0, 48.0, 50.0],
+            // 紧五 A→B♭
+            PitchTuning::RuiBin => [36.0, 38.0, 41.0, 43.0, 46.0, 48.0, 50.0],
+            // 慢三 F→E
+            PitchTuning::ManJiao => [36.0, 38.0, 40.0, 43.0, 45.0, 48.0, 50.0],
+            // 紧二五七 D→D♯、A→A♯、d→d♯
+            PitchTuning::QingShang => [36.0, 39.0, 41.0, 43.0, 46.0, 48.0, 51.0],
+            // 紧三五七 F→F♯、A→A♯、d→d♯
+            PitchTuning::TaiCu => [36.0, 38.0, 42.0, 43.0, 46.0, 48.0, 51.0],
+            // 紧二五 D→D♯、A→A♯
+            PitchTuning::QiLiang => [36.0, 39.0, 41.0, 43.0, 46.0, 48.0, 50.0],
+        }
+    }
+}
+
 /// 推算所需的上下文。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PitchContext {
-    pub tuning: Tuning,
+    pub tuning: PitchTuning,
     /// A4 的实测频率；古琴常整床偏低，按琴上的实际音高设。
     pub concert_pitch: f64,
 }
@@ -94,7 +179,7 @@ pub struct PitchContext {
 impl Default for PitchContext {
     fn default() -> Self {
         Self {
-            tuning: Tuning::ZhengDiao,
+            tuning: PitchTuning::ZhengDiao,
             concert_pitch: CONCERT_PITCH_DEFAULT,
         }
     }
@@ -127,15 +212,8 @@ pub struct PitchQuery {
 /// 所以这里直接列绝对 MIDI 号，与前端 `lib/tuning.ts` 的 `openMidi` 逐项一致：
 /// 正调 `[36, 38, 41, 43, 45, 48, 50]`（C2 D2 F2 G2 A2 C3 D3）。
 /// 两份表由 `scripts/verify-tuning-contract.mjs` 守着不许漂。
-fn open_string_midi(tuning: Tuning) -> [f64; 7] {
-    match tuning {
-        // C2 D2 F2 G2 A2 C3 D3
-        Tuning::ZhengDiao => [36.0, 38.0, 41.0, 43.0, 45.0, 48.0, 50.0],
-        // 紧五弦 A→B♭
-        Tuning::RuiBin => [36.0, 38.0, 41.0, 43.0, 46.0, 48.0, 50.0],
-        // 慢三弦 F→E
-        Tuning::ManJiao => [36.0, 38.0, 40.0, 43.0, 45.0, 48.0, 50.0],
-    }
+fn open_string_midi(tuning: PitchTuning) -> [f64; 7] {
+    tuning.open_midi()
 }
 
 /// 空弦频率（Hz）。
@@ -171,6 +249,18 @@ pub fn hui_fraction(hui: u8, fen_fraction: Option<f64>) -> Option<f64> {
         let step = base - prev;
         Some(base + f * step)
     }
+}
+
+/// 徽位 → 该处的泛音谐波次数（一徽 8 次、七徽 2 次……）。
+///
+/// 对外暴露是因为「琴面音位全览」（`board.rs`）也要用同一张表：
+/// 图上标的泛音若与点下去听到的次数不一致，那张图就只是装饰。
+/// 非法徽位返回 `None`。
+pub fn harmonic_for_hui(hui: u8) -> Option<u8> {
+    if !(1..=13).contains(&hui) {
+        return None;
+    }
+    Some(HUI_HARMONIC[(hui - 1) as usize])
 }
 
 /// 由按弦点 `p` 取最接近的泛音谐波次数。
@@ -269,13 +359,8 @@ pub fn query_to_jianpu(query: &PitchQuery, ctx: PitchContext) -> Option<JianpuNa
 // ──────────────────────────────────────────────
 
 /// 定弦字符串 → `Tuning`。
-pub fn parse_tuning(s: &str) -> Option<Tuning> {
-    match s {
-        "zhengdiao" | "zheng" => Some(Tuning::ZhengDiao),
-        "ruibin" => Some(Tuning::RuiBin),
-        "manjiao" => Some(Tuning::ManJiao),
-        _ => None,
-    }
+pub fn parse_tuning(s: &str) -> Option<PitchTuning> {
+    PitchTuning::parse(s)
 }
 
 /// 输入 `{"stringNumber":4,"toneType":"按","hui":9,"fenFraction":null,
@@ -307,7 +392,7 @@ pub fn frequency_json(input_json: &str) -> Result<String, String> {
         .ok_or_else(|| format!("未知音色：{}（可用：散 / 按 / 泛）", req.tone_type))?;
     let tuning = match req.tuning.as_deref() {
         Some(s) => parse_tuning(s).ok_or_else(|| format!("未知定弦：{s}"))?,
-        None => Tuning::ZhengDiao,
+        None => PitchTuning::ZhengDiao,
     };
     let ctx = PitchContext {
         tuning,
@@ -459,7 +544,7 @@ mod tests {
     #[test]
     fn concert_pitch_shifts_everything_proportionally() {
         let low = PitchContext {
-            tuning: Tuning::ZhengDiao,
+            tuning: PitchTuning::ZhengDiao,
             concert_pitch: 415.0,
         };
         let a = open_string_frequency(1, ctx()).unwrap();
@@ -474,7 +559,7 @@ mod tests {
         let ruibin = open_string_frequency(
             5,
             PitchContext {
-                tuning: Tuning::RuiBin,
+                tuning: PitchTuning::RuiBin,
                 ..ctx()
             },
         )
@@ -482,6 +567,75 @@ mod tests {
         let ratio = ruibin / zheng;
         let expected = 2f64.powf(1.0 / 12.0);
         assert!((ratio - expected).abs() < 1e-9, "比值 {ratio}");
+    }
+
+    /// 外调（清商/太簇/凄凉）必须算得出音高，不能报「未知定弦」。
+    ///
+    /// 回归背景（2026-11-28）：`PitchContext` 曾直接复用 `jianpu::Tuning`，
+    /// 那只认前三种。前端把曲谱定弦 `qingshang` 传进来时薄壳回落到正调，
+    /// 一首清商调的曲子会按正调发声——整首差半音，谱面却看不出异常。
+    /// 这里逐个钉住空弦音高，错一个半音就会红。
+    #[test]
+    fn external_tunings_produce_pitches() {
+        // 二弦在四张定弦上的实际频率
+        let cases = [
+            (PitchTuning::ZhengDiao, 73.416, "正调二弦 D2"),
+            (PitchTuning::QingShang, 77.782, "清商紧二弦 D♯2"),
+            (PitchTuning::TaiCu, 73.416, "太簇不动二弦，仍是 D2"),
+            (PitchTuning::QiLiang, 77.782, "凄凉紧二弦 D♯2"),
+        ];
+        for (tuning, expected, label) in cases {
+            let ctx = PitchContext {
+                tuning,
+                concert_pitch: CONCERT_PITCH_DEFAULT,
+            };
+            let freq =
+                open_string_frequency(2, ctx).unwrap_or_else(|| panic!("{label}：二弦算不出频率"));
+            assert!(
+                (freq - expected).abs() < 0.01,
+                "{label}：期望约 {expected} Hz，实际 {freq}"
+            );
+        }
+    }
+
+    /// 太簇调紧三弦：F2 → F♯2，与正调差半音。
+    #[test]
+    fn taicu_third_string_is_sharp() {
+        let zheng = open_string_frequency(3, PitchContext::default()).unwrap();
+        let taicu = open_string_frequency(
+            3,
+            PitchContext {
+                tuning: PitchTuning::TaiCu,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ratio = taicu / zheng;
+        let expected = 2f64.powf(1.0 / 12.0);
+        assert!((ratio - expected).abs() < 1e-9, "比值 {ratio}");
+    }
+
+    /// 六种定弦的 serde 值必须与前端 `TuningId` 完全对得上。
+    #[test]
+    fn pitch_tuning_wire_values_match_frontend_ids() {
+        let pairs = [
+            (PitchTuning::ZhengDiao, "zhengdiao"),
+            (PitchTuning::RuiBin, "ruibin"),
+            (PitchTuning::ManJiao, "manjiao"),
+            (PitchTuning::QingShang, "qingshang"),
+            (PitchTuning::TaiCu, "taicu"),
+            (PitchTuning::QiLiang, "qiliang"),
+        ];
+        for (variant, wire) in pairs {
+            assert_eq!(
+                serde_json::to_string(&variant).unwrap(),
+                format!("\"{wire}\"")
+            );
+            assert_eq!(PitchTuning::parse(wire), Some(variant));
+        }
+        // 历史别名 zheng 仍要认（旧存档里出现过）
+        assert_eq!(PitchTuning::parse("zheng"), Some(PitchTuning::ZhengDiao));
+        assert_eq!(PitchTuning::parse("bogus"), None);
     }
 
     #[test]

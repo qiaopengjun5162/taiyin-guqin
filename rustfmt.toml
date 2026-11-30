@@ -1,0 +1,19 @@
+# rustfmt —— 只写"与默认值不同"的项，其余交给默认。
+#
+# 为什么要有这个文件：没有它时 `cargo fmt` 用默认配置（max_width=100、
+# 不重排 import），前端同事或 CI 另一台机器上格式化后的 diff 会与本地不同，
+# 每次都要手动 merge 无意义的空白改动。钉死配置后，fmt 是幂等的。
+max_width = 100
+edition = "2024"
+style_edition = "2024"
+
+# 注释按页宽折行。项目里注释密度很高（大部分文件的注释比代码多），
+# 不折行会出现需要横向滚动的长句，代码评审时读不了。
+wrap_comments = true
+comment_width = 100
+
+# import 分组：标准库 → 外部 crate → 本 crate。
+# `StdExternalCrate` 让 `use` 块稳定可读；`Crate` 粒度把同一 crate 的多个
+# 导入合并成一条 `use foo::{a, b}`，减少头部行数。
+group_imports = "StdExternalCrate"
+imports_granularity = "Crate"

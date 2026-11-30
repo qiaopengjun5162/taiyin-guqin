@@ -76,9 +76,20 @@ fn beat_name(units: u32) -> Option<(&'static str, bool)> {
     })
 }
 
-/// 时值名 + 附点 → 单位数。只在往返测试里用（生产路径是「单位数 → 时值名」）。
-#[cfg(test)]
-fn units_of(duration: &str, dotted: bool) -> Option<u32> {
+/// 时值名 + 附点 → 单位数（1 单位 = 1/32 全音符 = 1/8 拍）。
+///
+/// # 为什么提到生产路径（2026-11-29）
+///
+/// 它原先只标 `#[cfg(test)]`，注释写着「生产路径是单位数 → 时值名」——
+/// 于是**整个项目里唯一会做「时值名 → 拍数」的地方是前端的
+/// `lib/jianzi.ts::durationToBeats`**。一份 9 行的 switch 被三个端各自抄一遍的话，
+/// 「附点」这种细节迟早有一端算错，而且没人会发现（差 50% 的时值听起来像跑调，
+/// 看起来像排版错，查起来像玄学）。
+///
+/// 现在它是唯一真相：网页、小程序、App 都问这里要拍数。
+///
+/// 附点值必须能被时值名表达（附点全音符 = 48 单位没有对应时值名，故拒绝）。
+pub fn units_of(duration: &str, dotted: bool) -> Option<u32> {
     let base = match duration {
         "全" => 32,
         "二分" => 16,
@@ -87,10 +98,20 @@ fn units_of(duration: &str, dotted: bool) -> Option<u32> {
         "十六分" => 2,
         _ => return None,
     };
-    // 附点值必须能被时值名表达（附点全音符 48 没有名字，故不接受）
     let units = if dotted { base + base / 2 } else { base };
     beat_name(units).map(|_| units)
 }
+
+/// 时值名 + 附点 → 拍数（以四分音符为 1 拍）。
+///
+/// 前端用浮点拍数（全 = 4、二分 = 2、四分 = 1、八分 = 0.5、十六分 = 0.25），
+/// 内部用整数单位（1 拍 = 8 单位）——换算只在这里做一次，避免两套时值定义并存。
+pub fn duration_to_beats(duration: &str, dotted: bool) -> Option<f64> {
+    units_of(duration, dotted).map(|u| f64::from(u) / UNITS_PER_BEAT)
+}
+
+/// 一拍 = 8 个 1/32 单位。与前端 `noteUnits` 的 `UNITS_PER_BEAT` 同源。
+pub const UNITS_PER_BEAT: f64 = 8.0;
 
 /// 去掉换行等首尾空白并切词。
 fn tokenize(input: &str) -> Vec<String> {
@@ -526,6 +547,91 @@ mod tests {
         ] {
             assert_eq!(beat_name(units), Some((name, dotted)), "units={units}");
             assert_eq!(units_of(name, dotted), Some(units), "{name}/{dotted}");
+        }
+    }
+    /// 时值 → 拍数：与前端 `durationToBeats` 的期望值逐个对拍。
+    ///
+    /// 这些数字直接抄的是 `apps/web/src/lib/jianzi.ts::durationToBeats` 的
+    /// switch 分支——迁移的第一条要求是**行为不变**。改这里必须同时改前端注释，
+    /// 否则「唯一实现」就成了「两个唯一实现」。
+    ///
+    /// # 「附点全音符」为什么不在表里（这条是测试逼出来的）
+    ///
+    /// 第一版测试写了 `("全", true, 6.0)` 并失败。查下去发现两边约定本就不同：
+    ///   - TS `durationToBeats("全", true)` 返回 6（4 × 1.5）
+    ///   - Rust `units_of` 拒绝 48 单位，理由写在 `beat_name` 的注释里
+    ///
+    /// 以 Rust 为准，依据是**界面到不了那里**：
+    /// `apps/web/src/lib/duration-drag.ts` 的 `DURATION_LADDER` 只有 8 档，
+    /// 到「全，无附点」为止；没有任何交互能造出附点全音符。
+    /// 传统减字谱也没有这个记号（三个连音线写成「全 + 延音线」，不是附点全）。
+    ///
+    /// 所以这里**不测**它，而是把「拒绝」单独钉一条（见下）。
+    #[test]
+    fn duration_to_beats_matches_frontend_table() {
+        let cases = [
+            ("全", false, 4.0),
+            ("二分", false, 2.0),
+            ("四分", false, 1.0),
+            ("八分", false, 0.5),
+            ("十六分", false, 0.25),
+            // 附点一律 ×1.5（附点全音符不在内，见上）
+            ("二分", true, 3.0),
+            ("四分", true, 1.5),
+            ("八分", true, 0.75),
+            ("十六分", true, 0.375),
+        ];
+        for (name, dotted, expected) in cases {
+            let got = duration_to_beats(name, dotted).unwrap_or_else(|| {
+                panic!("{name}{} 算不出拍数", if dotted { "（附点）" } else { "" })
+            });
+            assert!(
+                (got - expected).abs() < 1e-9,
+                "{name}{}{}：期望 {expected} 拍，实际 {got}",
+                if dotted { "（附点）" } else { "" },
+                ""
+            );
+        }
+    }
+
+    #[test]
+    fn duration_to_beats_rejects_unknown_names() {
+        for bad in ["", "三拍", "128分", "全音符"] {
+            assert_eq!(duration_to_beats(bad, false), None, "{bad} 不该被接受");
+        }
+    }
+
+    /// 附点全音符（6 拍）**必须被拒绝**。
+    ///
+    /// 前端 `durationToBeats("全", true)` 会返回 6，但界面到不了那个组合
+    /// （`DURATION_LADDER` 只到「全，无附点」）。这里显式钉住拒绝行为，
+    /// 是为了防止有人「顺手补上」而让两端出现第三种约定。
+    #[test]
+    fn dotted_whole_note_is_rejected() {
+        assert_eq!(duration_to_beats("全", true), None);
+        // 同一件事在单位层也要成立，否则「唯一真相」只是表面统一
+        assert_eq!(units_of("全", true), None);
+    }
+
+    /// 往返：拍数 × 8 必须回到整数单位，且能反查回同一个时值名。
+    ///
+    /// 这条守的是「两套时值表示」（浮点拍数 vs 整数单位）不会漂：
+    /// 任何一端若改了换算系（例如把 1 拍当 4 单位），这里立刻红。
+    #[test]
+    fn beats_and_units_round_trip() {
+        for name in ["全", "二分", "四分", "八分", "十六分"] {
+            for dotted in [false, true] {
+                // 附点全音符按约定被拒（见 `dotted_whole_note_is_rejected`）
+                let Some(beats) = duration_to_beats(name, dotted) else {
+                    continue;
+                };
+                let units = units_of(name, dotted).unwrap();
+                assert!(
+                    (beats * UNITS_PER_BEAT - f64::from(units)).abs() < 1e-9,
+                    "{name}/{dotted}：{beats} 拍 × {UNITS_PER_BEAT} ≠ {units} 单位"
+                );
+                assert_eq!(beat_name(units), Some((name, dotted)));
+            }
         }
     }
 }

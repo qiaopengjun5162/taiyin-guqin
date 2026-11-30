@@ -273,6 +273,36 @@ pub fn clear_lianmei(input_json: &str) -> String {
 
 /// 简谱字符串解析 —— 纯字符串转结构，逻辑只在 Rust 一份。
 ///
+/// 时值名 + 附点 → 拍数。**前端 `durationToBeats` 的唯一实现。**
+///
+/// 输入 JSON: `{"duration":"八分","dotted":true}`
+/// 输出 JSON: `{"beats":0.75}`；时值名不认识时 `{"beats":null,"error":"..."}`
+///
+/// 为什么做成单个小函数而不是塞进 `parse_jianpu`：渲染路径每画一个音都要
+/// 问一次「这个音占几拍」（画小节线、算慢练时长、导出的对照谱），
+/// 走整段简谱解析会慢一个数量级。这个函数只做一次查表。
+#[wasm_bindgen]
+pub fn duration_to_beats(input_json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        duration: String,
+        #[serde(default)]
+        dotted: bool,
+    }
+    let req: Request = match serde_json::from_str(input_json) {
+        Ok(r) => r,
+        Err(e) => return json_error(&e),
+    };
+    match crate::jianpu_parse::duration_to_beats(&req.duration, req.dotted) {
+        Some(beats) => serde_json::json!({ "beats": beats }).to_string(),
+        None => serde_json::json!({
+            "beats": serde_json::Value::Null,
+            "error": format!("未知时值名：{}（可用：全 二分 四分 八分 十六分）", req.duration),
+        })
+        .to_string(),
+    }
+}
+
 /// 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
 /// 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
 ///   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
@@ -309,6 +339,287 @@ pub fn jianzi_pitch(input_json: &str) -> String {
         Ok(s) => s,
         Err(e) => json_error(&e),
     }
+}
+
+/// 琴面音位全览 —— 一次算完整块琴面。
+///
+/// 输入 JSON: `{"kind":"按","tuning":"zhengdiao","concertPitch":440}`
+/// 输出 JSON: `{"dots":[{"key":"按-0-1","kind":"按","stringIndex":0,
+///   "stringNumber":"一","hui":1,"ratio":0.125,"midi":48.0,"cents":0,
+///   "freq":130.81,"noteName":"C3"},...]}`
+///
+/// 为什么整块一次算完而不是逐点调用：一块琴面是 189 个点
+/// （散 7 + 按 91 + 泛 91）。逐点跨 WASM 要 189 次 JSON 往返，
+/// 一次传完只需 1 次——而这张图是页面级渲染，不是热循环。
+#[wasm_bindgen]
+pub fn board_dots(input_json: &str) -> String {
+    match crate::board::board_dots_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 拖动时的连续位置取音（不吸附到整徽）。
+///
+/// 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
+/// 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
+#[wasm_bindgen]
+pub fn board_dot_at(input_json: &str) -> String {
+    match crate::board::board_dot_at_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 按拍号切分小节 —— 返回**边界**，不返回音符。
+///
+/// 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
+/// 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+///
+/// `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+/// 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
+/// （简谱、歌词、编辑态那些与切分无关）。
+#[wasm_bindgen]
+pub fn group_into_bars(input_json: &str) -> String {
+    match crate::bars::group_into_bars_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 拍号标签 → 每小节拍数。`"6/8"` 返回 6（不是 3，与节拍器语义一致）。
+#[wasm_bindgen]
+pub fn beats_per_bar_from_label(label: &str) -> f64 {
+    crate::bars::beats_per_bar_from_label(label)
+}
+
+/// 左手指法查表 —— 减字偏旁 → `{name, note}`。
+///
+/// 迁移前前端 `jianzi-explain.ts` 里另有一张 `LEFT_FINGERS` 表，
+/// 注释写着「改这里的名称时别忘了核心那边」。两张表必然漂：
+/// 一边改了另一边不知道，同一个「跪」在两处解释不同。
+#[wasm_bindgen]
+pub fn left_finger_info(finger: &str) -> String {
+    match crate::explain::left_finger(finger) {
+        Some((name, note)) => serde_json::json!({ "name": name, "note": note }).to_string(),
+        None => serde_json::json!({ "name": null }).to_string(),
+    }
+}
+
+/// 右手指法查表 —— `{name, finger, direction, note}`。
+///
+/// `direction` 是「内 / 外」：内 = 朝自己身体一侧，外 = 离身一侧。
+/// 前端再把它口语化成「向身 / 离身」——那属于文案，留在前端。
+#[wasm_bindgen]
+pub fn right_action_info(action: &str) -> String {
+    match crate::explain::right_action(action) {
+        Some(a) => serde_json::to_string(&a).unwrap_or_else(|e| json_error(&e.to_string())),
+        None => "null".to_string(),
+    }
+}
+
+/// 谱字检索键 —— 迁移前 `score-concordance.ts` 与 `glyph-inventory.ts`
+/// 各有一份 `signature()`，现在只有这一处定义。
+///
+/// 输入 JSON: `{"state":{...},"ignoreString":false}`
+/// 输出 JSON: `{"key":"按|大指|九|六分|-|勾|四"}`；拼字未完时 `{"key":null}`。
+#[wasm_bindgen]
+pub fn jianzi_signature(input_json: &str) -> String {
+    match crate::concordance::jianzi_signature_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 谱例溯源 —— 这个字在哪些曲子里出现过。
+///
+/// 输入 JSON: `{"target":{...},"scores":[{"notes":[...],"phrases":[{"start":0,"end":3}]}],"limit":24}`
+/// 输出 JSON: `{"hits":[{"score_index":0,"note_index":3,"phrase_index":1,"kind":"exact"}]}`
+///
+/// 回的是**下标**而不是音符：核心不知道前端的 `NoteColumn` 里还有简谱、
+/// 歌词、编辑态那些字段。
+#[wasm_bindgen]
+pub fn find_concordance(input_json: &str) -> String {
+    match crate::concordance::find_concordance_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 拼音 → 减字部件查询（输入法候选）。
+///
+/// 输入 JSON: `{"prefix":"da"}` → 输出 `{"candidates":["大","丁"]}`
+///
+/// **前缀匹配**：`d` 会连带命中 `da` / `dang` 等更长键。
+/// 迁移时一度把它当精确匹配写，测试立刻抓到了——见 `error-ledger` L-026。
+#[wasm_bindgen]
+pub fn lookup_pinyin(input_json: &str) -> String {
+    match crate::pinyin::lookup_pinyin_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 整页电子谱面识别 —— 切分 + 逐格模板匹配。
+///
+/// 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
+/// 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
+///   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+///
+/// 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
+/// 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
+///
+/// `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
+/// 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
+/// 可接受——识别是用户主动点的一次性操作，不是热循环。
+#[wasm_bindgen]
+pub fn recognize_sheet(input_json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        index: String,
+        width: usize,
+        height: usize,
+        luma: Vec<u8>,
+    }
+    let req: Request = match serde_json::from_str(input_json) {
+        Ok(r) => r,
+        Err(e) => return json_error(&format!("请求体解析失败：{e}")),
+    };
+    let index = match crate::sheet::parse_index(&req.index) {
+        Ok(i) => i,
+        Err(e) => return json_error(&e),
+    };
+    let cells = crate::sheet::recognize_sheet_cells(&index, req.width, req.height, &req.luma);
+    serde_json::json!({ "cells": cells }).to_string()
+}
+
+/// 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
+///
+/// 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
+/// 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
+/// 或 `{"match":null}`。
+///
+/// 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
+/// 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
+/// 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
+///
+/// 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
+/// 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
+/// pitchOkRatio、offset、passed、summary）
+///
+/// 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
+/// 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
+#[wasm_bindgen]
+pub fn judge_take(input_json: &str) -> String {
+    match crate::play_along::judge_take_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 采样流切音 —— 音量台阶 + 静音断续（不看音高跳变）。
+///
+/// 输入 JSON: `{"samples":[{"t":..,"freq":..,"clarity":..,"rms":..}],"segment":{...}}`
+/// 输出 JSON: `{"notes":[{"start":..,"freq":..,"duration":..}]}`
+///
+/// 不按音高切，是因为同弦相邻两徽只差一百音分，按音高切会把一个音判成两个。
+#[wasm_bindgen]
+pub fn segment_notes(input_json: &str) -> String {
+    match crate::play_along::segment_notes_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 旋律播放排程 —— 音符序列 → 「什么时候、响多久、什么频率」。
+///
+/// 输入 JSON: `{"notes":[...],"beatMs":600,"concertPitch":440,"tuning":"zhengdiao"}`
+/// 输出 JSON: `{"schedule":[{"start":0,"duration":0.6,"freq":130.8,"toneType":"散","slide":null}]}`
+///
+/// 只管事件生成，不管 Web Audio：`AudioContext` / `setTimeout` / 振荡器接线
+/// 留在前端，那些是浏览器设施，不是领域知识。
+///
+/// 两条容易错、且错了听不出来的规则都在核心里：
+/// ① 减字优先、简谱兜底（否则「散挑三」弹出 C4 而琴上三弦是 F2）
+/// ② 同声（带合）两音同时响（否则听感变成「弹一下、再弹一下」）
+#[wasm_bindgen]
+pub fn build_schedule(input_json: &str) -> String {
+    match crate::playback::build_schedule_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 简谱数字 + 八度 → MIDI 号（1=F，八度 0 的「1」= F2 = 41）。
+///
+/// 输入 JSON: `{"number":"5","octave":""}` → 输出 `{"midi":48}`
+#[wasm_bindgen]
+pub fn jianpu_to_midi(input_json: &str) -> String {
+    match crate::playback::jianpu_to_midi_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 基频检测（自相关法）—— 古琴调音与跟弹。
+///
+/// 输入 JSON: `{"samples":[...],"sampleRate":44100,"minFreq":55,"maxFreq":1200}`
+/// 输出 JSON: `{"freq":65.41,"clarity":0.98,"rms":0.21}`（判不出时 `freq` 为 null）
+///
+/// 每 80ms 读一帧、2048 采样，单次约 1.8ms——不是热到必须留在 JS 的路径。
+#[wasm_bindgen]
+pub fn detect_pitch(input_json: &str) -> String {
+    match crate::pitch_detect::detect_pitch_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+#[wasm_bindgen]
+pub fn recognize_single(input_json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        index: String,
+        width: usize,
+        height: usize,
+        luma: Vec<u8>,
+    }
+    let req: Request = match serde_json::from_str(input_json) {
+        Ok(r) => r,
+        Err(e) => return json_error(&format!("请求体解析失败：{e}")),
+    };
+    let index = match crate::sheet::parse_index(&req.index) {
+        Ok(i) => i,
+        Err(e) => return json_error(&e),
+    };
+    let size = if index.size == 0 {
+        crate::sheet::SIZE
+    } else {
+        index.size
+    };
+    let query = crate::sheet::normalize_gray(req.width, req.height, &req.luma, size);
+    let m = crate::sheet::match_pixels(&index, &query);
+    serde_json::json!({ "match": m }).to_string()
+}
+
+/// 整页切分（不匹配模板）—— 供只想要字格位置的场景使用。
+///
+/// 输入 JSON: `{"width":W,"height":H,"luma":[...]}`
+/// 输出 JSON: `{"rows":[[{"y0":..,"y1":..,"x0":..,"x1":..}]]}`
+#[wasm_bindgen]
+pub fn segment_sheet(input_json: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        width: usize,
+        height: usize,
+        luma: Vec<u8>,
+    }
+    let req: Request = match serde_json::from_str(input_json) {
+        Ok(r) => r,
+        Err(e) => return json_error(&format!("请求体解析失败：{e}")),
+    };
+    let rows = crate::sheet::segment_sheet(req.width, req.height, &req.luma);
+    serde_json::json!({ "rows": rows }).to_string()
 }
 
 /// 减字释义 —— 把谱字读成人话，文案只在 Rust 一份。

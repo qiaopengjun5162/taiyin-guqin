@@ -4,8 +4,45 @@ members = ["crates/taiyin-core", "crates/taiyin-server"]
 # rust-version 高于本项目声明值（1.88）的版本。显式写 "2" 等于把这层保护关掉。
 resolver = "3"
 
-# 发布体积 / 构建时间折中：thin LTO 全局开，strip 掉符号。
-# panic 语义保持 unwind（axum 靠它隔离单请求 panic，不许改 abort）。
+# ── 全局 lint 策略 ────────────────────────────────────────────────────────────
+#
+# 写在 workspace 里而不是每个 crate 的 lib.rs 顶部：改一处全仓库生效。
+# 生效时机是**编译期**——违反就编译不过，而不是等到 CI 的 clippy 步骤才红。
+#
+# ⚠️ 虚拟 manifest 只能用 `[workspace.lints.*]`，且**每个 crate 仍须**在自己的
+# Cargo.toml 里写 `[lints] workspace = true` 才会继承——这一步不会自动发生。
+# 新增 crate 时漏写这一行，lint 对它静默不生效，而且不会有任何提示。
+#
+# 为什么现在加（2026-11-29）：全仓库 clippy 零告警、pedantic 也只有 1 条，
+# 此刻加是「从零开始守」，代价最低。等代码长到几千条告警再加，就得先花
+# 几天清理，那就永远不会加了。
+[workspace.lints.rust]
+# 只要求**crate 级**文档，不要求逐字段。
+#
+# 实测（2026-11-29）：开 `missing_docs` 一次报 126 条，其中 113 条是
+# 「struct field 缺注释」。本项目的文档习惯是**模块级大注释讲清设计取舍**，
+# 字段名本身已经自解释（`concert_pitch` / `fen_fraction`）。强行要求每个字段
+# 都有注释，只会产出「/// 弦序」这种复述字段名的废话，反而稀释真注释。
+#
+# 所以只保留这条：crate 必须有一句「它是干什么的」。这条零噪音、高信号。
+missing_crate_level_docs = "warn"
+# 公开类型要能 Debug：排障时 `{:?}` 打不出来，就只能靠 println 猜。
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# ── 只开「错了会静默给错答案」的那几条 ──
+#
+# 判断标准：这个 lint 抓到的问题，会不会让用户拿到一个**看起来正常、
+# 实际错误**的结果？会，才开。风格类（pedantic / must_use 等）一律不开——
+# 噪音多了人会习惯性忽略告警，等于把真问题一起关掉。
+#
+# ⚠️ `cast_possible_truncation` / `cast_sign_loss` 实测 37 条，全部集中在
+# MIDI/徽位换算这类「值域本来就有界」的地方（usize→u8 但已知 ≤ 13）。
+# 逐条加 allow 会成为纯负担，且这些地方已有 newtype 与范围检查兜底。
+# 所以不开，改由属性测试守值域（见 crates/taiyin-core/src/props.rs）。
+float_cmp = "warn"
+map_unwrap_or = "warn"
+
 [profile.release]
 lto = "thin"
 strip = true

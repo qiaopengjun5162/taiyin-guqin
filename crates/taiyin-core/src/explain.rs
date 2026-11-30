@@ -21,7 +21,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pitch::{self, PitchContext, PitchQuery, ToneType};
+use crate::pitch::{self, PitchContext, PitchQuery, PitchTuning, ToneType};
 
 /// 逐项拆解中的一项。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -137,7 +137,11 @@ fn structure_mark_explain(mark: &str) -> Option<(&'static str, &'static str)> {
 }
 
 /// 左手指法：减字偏旁 → 名称与补充说明。
-fn left_finger(finger: &str) -> Option<(&'static str, Option<&'static str>)> {
+///
+/// 公开是为了让前端 `qin-fingering` 的指法图直接查核心——
+/// 迁移前这里和 `apps/web/src/lib/jianzi-explain.ts` 各有一张表，
+/// 注释里写着「改这里的名称时别忘了核心那边」。靠人记的约定必然漂。
+pub fn left_finger(finger: &str) -> Option<(&'static str, Option<&'static str>)> {
     Some(match finger {
         "大" => ("大指", Some("拇指")),
         "食" | "亻" => ("食指", None),
@@ -149,17 +153,20 @@ fn left_finger(finger: &str) -> Option<(&'static str, Option<&'static str>)> {
 }
 
 /// 右手指法信息。
-struct RightAction {
-    name: &'static str,
-    finger: &'static str,
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct RightAction {
+    pub name: &'static str,
+    pub finger: &'static str,
     /// 拨弦方向：内 = 朝自己身体一侧，外 = 离身一侧
-    direction: Option<&'static str>,
+    pub direction: Option<&'static str>,
     /// 复合指法等额外说明
-    note: Option<&'static str>,
+    pub note: Option<&'static str>,
 }
 
 /// 右手指法：偏旁与全字都收，粘贴传统谱本时同样能解释。
-fn right_action(action: &str) -> Option<RightAction> {
+///
+/// 公开理由同 `left_finger`：前端不再保留第二张表。
+pub fn right_action(action: &str) -> Option<RightAction> {
     let a = |name, finger, direction, note| {
         Some(RightAction {
             name,
@@ -377,12 +384,14 @@ fn octave_text(octave: &str) -> &'static str {
 }
 
 /// 定弦的显示名与七弦音名（与前端 `tuning.ts` 的 `name` / `noteNames` 一致）。
-fn tuning_display(tuning: crate::jianpu::Tuning) -> (&'static str, [&'static str; 7]) {
-    use crate::jianpu::Tuning;
+fn tuning_display(tuning: PitchTuning) -> (&'static str, [&'static str; 7]) {
     match tuning {
-        Tuning::ZhengDiao => ("正调", ["C2", "D2", "F2", "G2", "A2", "C3", "D3"]),
-        Tuning::RuiBin => ("蕤宾调", ["C2", "D2", "F2", "G2", "B♭2", "C3", "D3"]),
-        Tuning::ManJiao => ("慢角调", ["C2", "D2", "E2", "G2", "A2", "C3", "D3"]),
+        PitchTuning::ZhengDiao => ("正调", ["C2", "D2", "F2", "G2", "A2", "C3", "D3"]),
+        PitchTuning::RuiBin => ("蕤宾调", ["C2", "D2", "F2", "G2", "B♭2", "C3", "D3"]),
+        PitchTuning::ManJiao => ("慢角调", ["C2", "D2", "E2", "G2", "A2", "C3", "D3"]),
+        PitchTuning::QingShang => ("清商调", ["C2", "D♯2", "F2", "G2", "A♯2", "C3", "D♯3"]),
+        PitchTuning::TaiCu => ("太簇调", ["C2", "D2", "F♯2", "G2", "A♯2", "C3", "D♯3"]),
+        PitchTuning::QiLiang => ("凄凉调", ["C2", "D♯2", "F2", "G2", "A♯2", "C3", "D3"]),
     }
 }
 
@@ -581,19 +590,14 @@ pub fn explain(state: &JianziInput, ctx: PitchContext) -> Explanation {
         )
     {
         let action_name = right_action(action)
-            .map(|a| format!("{}{}", a.finger, a.name))
-            .unwrap_or_else(|| action.to_string());
+            .map_or_else(|| action.to_string(), |a| format!("{}{}", a.finger, a.name));
         if t == "散" {
             summary = format!("散音 · 右手{action_name}{s}弦，左手不按弦");
         } else {
             let finger = state
                 .left_finger
                 .as_deref()
-                .map(|f| {
-                    left_finger(f)
-                        .map(|(name, _)| name.to_string())
-                        .unwrap_or_else(|| f.to_string())
-                })
+                .map(|f| left_finger(f).map_or_else(|| f.to_string(), |(name, _)| name.to_string()))
                 .unwrap_or_default();
             let pos_short = state
                 .hui
@@ -670,9 +674,7 @@ pub fn short_caption(state: &JianziInput) -> ShortCaption {
 
     // 短标签里的指法名不带「即无名指」这类补充——一行只有六七十像素
     let finger_text: String = match state.left_finger.as_deref() {
-        Some(f) => left_finger(f)
-            .map(|(name, _)| name.to_string())
-            .unwrap_or_else(|| f.to_string()),
+        Some(f) => left_finger(f).map_or_else(|| f.to_string(), |(name, _)| name.to_string()),
         None => String::new(),
     };
 
@@ -766,7 +768,7 @@ pub fn explain_json(input_json: &str) -> Result<String, String> {
         serde_json::from_str(input_json).map_err(|e| format!("请求体解析失败：{e}"))?;
     let tuning = match req.tuning.as_deref() {
         Some(s) => pitch::parse_tuning(s).ok_or_else(|| format!("未知定弦：{s}"))?,
-        None => crate::jianpu::Tuning::ZhengDiao,
+        None => PitchTuning::ZhengDiao,
     };
     let ctx = PitchContext {
         tuning,
@@ -1036,7 +1038,7 @@ mod tests {
     #[test]
     fn tuning_change_updates_note_name() {
         let ctx_mj = PitchContext {
-            tuning: crate::jianpu::Tuning::ManJiao,
+            tuning: PitchTuning::ManJiao,
             ..ctx()
         };
         let mut s = da_jiu_gou_si();

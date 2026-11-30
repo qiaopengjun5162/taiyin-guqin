@@ -67,7 +67,7 @@ fn validate_raw_index(raw: &RawIndex) -> Result<(), String> {
     }
     let want = raw.size * raw.size;
     for e in &raw.entries {
-        let n = B64.decode(&e.pixels).map(|p| p.len()).unwrap_or(usize::MAX);
+        let n = B64.decode(&e.pixels).map_or(usize::MAX, |p| p.len());
         if n != want {
             return Err(format!(
                 "template_index: entry {:?} has {} pixels, expected {} ({}x{})",
@@ -303,7 +303,7 @@ pub fn match_pixels(index: &TemplateIndex, query: &[u8]) -> Option<TemplateMatch
         .collect();
     dists.sort_by(|a, b| a.1.partial_cmp(&b.1).expect("distances are comparable"));
     let (bi, bd) = *dists.first()?;
-    let second = dists.get(1).map(|(_, d)| *d).unwrap_or(bd);
+    let second = dists.get(1).map_or(bd, |(_, d)| *d);
     let entry = &index.entries[bi];
     Some(TemplateMatch {
         name: entry.name.clone(),
