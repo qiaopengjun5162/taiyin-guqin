@@ -807,6 +807,57 @@ export function encode_midi(input_json) {
     return v2;
 }
 
+let cachedFloat32ArrayMemory0 = null;
+
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+/**
+ * 浮点采样 → 16-bit PCM WAV 字节。
+ *
+ * 这是本文件里唯一**不走 JSON** 的导出：WAV 的输入就是几百 KB 到几十 MB 的
+ * 采样数组，套一层 JSON 会让数字逐个变成十进制字符串，体积翻几倍、还得
+ * 在 JS 里先拼一个大字符串——把该省的都省掉了。`&[f32]` 由 wasm-bindgen
+ * 映射成 `Float32Array`，只搬一次内存。
+ *
+ * 参数：
+ * - `samples`：**声道优先**排布（第 c 声道占 `[c*frames, (c+1)*frames)`），
+ *   即 `AudioBuffer` 各声道数据首尾相接。
+ * - `channels`：声道数（≥ 1）。
+ * - `sample_rate`：采样率（Hz）。
+ *
+ * 帧数不传，由 `samples.len() / channels` 推出——少一个参数就少一种
+ * 「头里的帧数和实际数据对不上」的错法。
+ *
+ * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
+ * 用户只会看到「打不开」。
+ * @param {Float32Array} samples
+ * @param {number} channels
+ * @param {number} sample_rate
+ * @returns {Uint8Array}
+ */
+export function encode_wav(samples, channels, sample_rate) {
+    const ptr0 = passArrayF32ToWasm0(samples, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.encode_wav(ptr0, len0, channels, sample_rate);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
 /**
  * 将一串简谱音符批量翻译为候选减字。
  *
@@ -1325,6 +1376,7 @@ function __wbg_init_memory(imports, memory) {
 function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     __wbg_init.__wbindgen_wasm_module = module;
+    cachedFloat32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
 
 

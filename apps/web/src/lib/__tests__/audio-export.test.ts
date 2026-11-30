@@ -223,6 +223,61 @@ describe("audioBufferToWav", () => {
     return s;
   }
 
+  function hex(ab: ArrayBuffer): string {
+    return [...new Uint8Array(ab)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  /*
+   * 黄金字节：**迁移前的 TS 实现**在 2026-12-01 跑出来的，与 Rust 侧
+   * `wav.rs::golden_matches_typescript_implementation` 是同一批 hex。
+   *
+   * 两侧各钉一遍不是重复劳动，钉的是不同的东西：
+   * Rust 侧钉「字节组装对不对」，这里钉**桥接**——各声道数据有没有按
+   * 「声道优先」拼好、`channels` / `sampleRate` 有没有传错位。
+   * 前端这里要是把声道交错着塞进去，Rust 单测照样全绿，导出的声音却是
+   * 左右声道互换（单声道源上根本听不出来）。
+   */
+  const GOLDEN_CLAMP =
+    "524946463200000057415645666d742010000000010001002256000044ac000002001000646174610e0000000000ff3f00c0ff7f0080ff7f0080";
+  const GOLDEN_INTERLEAVE =
+    "524946462c00000057415645666d7420100000000100020080bb000000ee0200040010006461746108000000ff1f00e0ff3f00c0";
+  const GOLDEN_EDGES =
+    "524946463000000057415645666d74201000000001000100401f0000803e000002001000646174610c0000000000000000000000ff3f00c0";
+
+  it("字节与迁移前实现逐字节相同（越界样本 / 交错 / 退化值）", () => {
+    expect(
+      hex(
+        audioBufferToWav(
+          fakeBuffer([new Float32Array([0, 0.5, -0.5, 1, -1, 2, -2])], 22050),
+        ),
+      ),
+    ).toBe(GOLDEN_CLAMP);
+
+    expect(
+      hex(
+        audioBufferToWav(
+          fakeBuffer(
+            [new Float32Array([0.25, 0.5]), new Float32Array([-0.25, -0.5])],
+            48000,
+          ),
+        ),
+      ),
+    ).toBe(GOLDEN_INTERLEAVE);
+
+    expect(
+      hex(
+        audioBufferToWav(
+          fakeBuffer(
+            [new Float32Array([NaN, -0, 1e-9, -1e-9, 0.5, -0.5])],
+            8000,
+          ),
+        ),
+      ),
+    ).toBe(GOLDEN_EDGES);
+  });
+
   it("写出标准 44 字节 WAV 头", () => {
     const frames = 4;
     const ab = audioBufferToWav(fakeBuffer([new Float32Array(frames)], 22050));
@@ -242,6 +297,31 @@ describe("audioBufferToWav", () => {
     expect(ascii(view, 36, 4)).toBe("data");
     expect(view.getUint32(40, true)).toBe(frames * 2);
     expect(ab.byteLength).toBe(44 + frames * 2);
+  });
+
+  it("每次返回独立的 ArrayBuffer（不是 wasm 内存上的视图）", () => {
+    const buf = fakeBuffer([new Float32Array([0.5])]);
+    const first = audioBufferToWav(buf);
+    const second = audioBufferToWav(buf);
+
+    expect(first).not.toBe(second);
+    expect(first.byteLength).toBe(44 + 2);
+    // 改第一份不影响第二份——共享 wasm 视图时这里会串味
+    new Uint8Array(first)[0] = 0x00;
+    expect(new Uint8Array(second)[0]).toBe(0x52); // 'R'
+  });
+
+  it("声道长度与帧数不一致时抛错，而不是写出半截静音", () => {
+    // 第二声道短一帧：`Float32Array.set` 会静默留白
+    const broken = {
+      numberOfChannels: 2,
+      sampleRate: 44100,
+      length: 2,
+      getChannelData: (c: number) =>
+        c === 0 ? new Float32Array([0.1, 0.2]) : new Float32Array([0.3]),
+    } as unknown as AudioBuffer;
+
+    expect(() => audioBufferToWav(broken)).toThrow(/第 2 声道长度 1/);
   });
 
   it("采样点压到 int16 并截断越界值", () => {

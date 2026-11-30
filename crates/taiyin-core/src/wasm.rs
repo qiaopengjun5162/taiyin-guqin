@@ -748,3 +748,26 @@ pub fn parse_jianzi_text(input_json: &str) -> String {
 pub fn encode_midi(input_json: &str) -> Result<Vec<u8>, JsError> {
     crate::midi::encode_json(input_json).map_err(|e| JsError::new(&e))
 }
+
+/// 浮点采样 → 16-bit PCM WAV 字节。
+///
+/// 这是本文件里唯一**不走 JSON** 的导出：WAV 的输入就是几百 KB 到几十 MB 的
+/// 采样数组，套一层 JSON 会让数字逐个变成十进制字符串，体积翻几倍、还得
+/// 在 JS 里先拼一个大字符串——把该省的都省掉了。`&[f32]` 由 wasm-bindgen
+/// 映射成 `Float32Array`，只搬一次内存。
+///
+/// 参数：
+/// - `samples`：**声道优先**排布（第 c 声道占 `[c*frames, (c+1)*frames)`），
+///   即 `AudioBuffer` 各声道数据首尾相接。
+/// - `channels`：声道数（≥ 1）。
+/// - `sample_rate`：采样率（Hz）。
+///
+/// 帧数不传，由 `samples.len() / channels` 推出——少一个参数就少一种
+/// 「头里的帧数和实际数据对不上」的错法。
+///
+/// 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
+/// 用户只会看到「打不开」。
+#[wasm_bindgen]
+pub fn encode_wav(samples: &[f32], channels: u32, sample_rate: u32) -> Result<Vec<u8>, JsError> {
+    crate::wav::encode_pcm16_wav(samples, channels, sample_rate).map_err(|e| JsError::new(&e))
+}

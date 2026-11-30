@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:1a3422e3ef06312413e8449dd9d96d0a343769c5f04b3308709d6170fb40f323",
+  "sourceFingerprint": "sha256:38003362b00d4deae57bbbf4f77a26c30680f7e7749eeded8e3a8097a68453ff",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",
@@ -29,15 +29,16 @@
     "crates/taiyin-core/src/props.rs",
     "crates/taiyin-core/src/puzi.rs",
     "crates/taiyin-core/src/sheet.rs",
-    "crates/taiyin-core/src/wasm.rs"
+    "crates/taiyin-core/src/wasm.rs",
+    "crates/taiyin-core/src/wav.rs"
   ],
   "wasm": {
-    "bytes": 567480,
-    "sha256": "389b72db75c44c9ef3dc1360983a13666713b3cda0689cac212bb8e8525adba1"
+    "bytes": 569096,
+    "sha256": "3dfd3c8878436c13276e3f8abb77f25c7a61b04d76d520418bd6d5dec77b954c"
   },
   "glue": {
-    "bytes": 49772,
-    "sha256": "e7d7d140de0dae0b2bd0b6c31f02cc198dfa5f65a07b4edb83ec59336c600f2e"
+    "bytes": 51778,
+    "sha256": "10fbb4e15ea1be7ff0ca04f481ca1ea357d33f39e9d0eaf65c59d6e10ad05594"
   },
   "publicExports": [
     "analyze_jianzi_frequency",
@@ -55,6 +56,7 @@
     "duration_to_beats",
     "encode_jianzi_batch",
     "encode_midi",
+    "encode_wav",
     "explain_jianzi",
     "find_concordance",
     "get_jianpu_units",

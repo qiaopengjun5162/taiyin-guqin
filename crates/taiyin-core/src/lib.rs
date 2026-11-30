@@ -44,6 +44,7 @@ pub mod play_along;
 pub mod playback;
 pub mod puzi;
 pub mod sheet;
+pub mod wav;
 
 /// 属性测试。只在测试构建里编译，不进产物。
 ///

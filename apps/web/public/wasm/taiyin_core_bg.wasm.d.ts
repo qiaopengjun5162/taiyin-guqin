@@ -16,6 +16,7 @@ export const detect_pitch: (a: number, b: number) => [number, number];
 export const duration_to_beats: (a: number, b: number) => [number, number];
 export const encode_jianzi_batch: (a: number, b: number) => [number, number];
 export const encode_midi: (a: number, b: number) => [number, number, number, number];
+export const encode_wav: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const explain_jianzi: (a: number, b: number) => [number, number];
 export const find_concordance: (a: number, b: number) => [number, number];
 export const get_jianpu_units: (a: number, b: number) => [number, number];
