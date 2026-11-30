@@ -254,6 +254,14 @@ jobs:
         run: pnpm --filter web exec vitest run --coverage
       - name: Build
         run: pnpm --filter web build
+      - name: Install Playwright Chromium
+        # 下面三道视觉闸门（版面预算 / 版面几何 / 可读性）都跑**真浏览器**：
+        # 它们量的正是 jsdom 量不到的东西（首屏元素数、手机导航高度、文字对比度）。
+        #
+        # 2026-11-30 首次接进 CI 时漏了这步，闸门在 `chromium.launch()` 处
+        # 报「Executable doesn't exist」——不是页面不合格，是环境没装浏览器。
+        # 装浏览器不属于「跑测试」，`pnpm install` 不会代劳，必须显式写。
+        run: pnpm exec playwright install --with-deps chromium
       - name: Verify layout budget
         # 版面密度闸门：首屏可交互元素 / 文字块 / 页面高度 / 手机导航高度。
         #
@@ -265,15 +273,22 @@ jobs:
         # 超预算≠一定要改代码：先问"这屏是不是又多塞了东西"，
         # 确有必要再 node scripts/verify-layout-budget.mjs --update。
         run: |
-          npx --yes serve apps/web/dist -l 4173 > /tmp/serve.log 2>&1 &
+          # 产物按 `basePath=/taiyin-guqin` 构建（next.config.ts 默认值），
+          # 资源路径都带这个前缀。必须放进同名子目录再 serve，否则 /_next/... 全 404：
+          # 页面无样式，预算与几何就都量在一张裸 DOM 上——数字看着达标，实际是假的。
+          # （可读性闸门踩过同一个坑，见下一 step 的注释。）
+          rm -rf /tmp/serve-layout
+          mkdir -p /tmp/serve-layout
+          ln -s "$PWD/apps/web/dist" /tmp/serve-layout/taiyin-guqin
+          (cd /tmp/serve-layout && npx --yes serve . -l 4173 > /tmp/serve.log 2>&1 &)
           for i in $(seq 1 30); do
-            curl -sf http://localhost:4173/ > /dev/null && break
+            curl -sf http://localhost:4173/taiyin-guqin/ > /dev/null && break
             sleep 1
           done
           node scripts/verify-layout-budget.mjs --self-test
-          node scripts/verify-layout-budget.mjs --url http://localhost:4173/
-          node scripts/verify-layout-geometry.mjs --self-test --url http://localhost:4173
-          node scripts/verify-layout-geometry.mjs --url http://localhost:4173
+          node scripts/verify-layout-budget.mjs --url http://localhost:4173/taiyin-guqin/
+          node scripts/verify-layout-geometry.mjs --self-test --url http://localhost:4173/taiyin-guqin
+          node scripts/verify-layout-geometry.mjs --url http://localhost:4173/taiyin-guqin
           node scripts/verify-visual-gates-sync.mjs --self-test
           node scripts/verify-visual-gates-sync.mjs
       - name: Audit readability
