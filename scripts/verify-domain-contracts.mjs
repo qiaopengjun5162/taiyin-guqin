@@ -15,7 +15,8 @@
  *   ③ apps/web/src/lib/qin-fingering.ts —— HUI_TICKS（必须是**派生**，不许再抄一份）
  *   ④ apps/web/src/lib/jianzi-pitch.ts  —— JIANPU_DEGREES（简谱唱名 + 半音偏移，
  *      全项目唯一来源；Rust DEGREE_SEMITONES 与它逐项比）
- *   ⑤ apps/web/src/lib/player.ts        —— SEMITONES（必须由 ④ 派生）
+ *   ⑤ crates/taiyin-core/src/playback.rs —— SEMITONES（必须引用 ① 的 DEGREE_SEMITONES，
+*      不许再抄一份数）；apps/web/src/lib/player.ts 不得再定义 SEMITONES（表已进核心）
  *   ⑥ apps/web/src/lib/__tests__/example-scores.test.ts（必须从 ④ 导入）
  *
  *   半音表曾有三份各自为政（player / jianzi-pitch / 测试）。除逐项比对外，
@@ -82,6 +83,7 @@ const FILES = {
   libRs: "crates/taiyin-core/src/lib.rs",
   jianziPitchTs: "apps/web/src/lib/jianzi-pitch.ts",
   playerTs: "apps/web/src/lib/player.ts",
+  playbackRs: "crates/taiyin-core/src/playback.rs",
   qinFingeringTs: "apps/web/src/lib/qin-fingering.ts",
   exampleScoresTestTs: "apps/web/src/lib/__tests__/example-scores.test.ts",
   jianziTs: "apps/web/src/lib/jianzi.ts",
@@ -183,9 +185,14 @@ function parse(files) {
   const tsDegrees = [
     ...tsArray(files.jianziPitchTs, "JIANPU_DEGREES").matchAll(/\["\d+",\s*(-?\d+)\]/g),
   ].map((m) => Number(m[1]));
-  // 防「图省事再抄一份」：player 与示例谱测试必须是派生/导入，不是硬编码。
-  const semitoneDecl = section(files.playerTs, /const SEMITONES/, /\n\n/);
-  const playerDerived = /JIANPU_DEGREES/.test(semitoneDecl) && !/"1"\s*:\s*0/.test(semitoneDecl);
+  // 防「图省事再抄一份」：半音表已随 jianpuToMidi 进核心，
+  // 核心内部必须引用 DEGREE_SEMITONES，前端不得再留第二份。
+  const playerHasSemitones = /const\s+SEMITONES/.test(files.playerTs);
+  // 注意：类型 `[i32; 7]` 里也有分号，不能用「到分号为止」的 section() 截取。
+  const playbackSection = files.playbackRs.match(/const\s+SEMITONES[^\n]*/)?.[0] ?? "";
+  const playbackDerived =
+    /DEGREE_SEMITONES/.test(playbackSection) &&
+    !/\[\s*0\s*,\s*2\s*,\s*4\s*,/.test(playbackSection);
   const testNoHardcode =
     /JIANPU_DEGREES/.test(files.exampleScoresTestTs) &&
     !/\[0,\s*2,\s*4,\s*5,\s*7,\s*9,\s*11\]/.test(files.exampleScoresTestTs);
@@ -220,7 +227,7 @@ function parse(files) {
 
   return {
     rustRatios, rustHarmonic, rustDegrees, rustHarmonicHui,
-    tsFractions, tsHarmonic, tsDegrees, huiTicksDerived, playerDerived, testNoHardcode,
+    tsFractions, tsHarmonic, tsDegrees, huiTicksDerived, playbackDerived, playerHasSemitones, testNoHardcode,
     rustTone, rustSlide, rustHui, rustFen, rustString,
     slideMarks, structureMarks, tsStructure, rustStructure,
     uiNoteType, uiRhythmMode, uiStructure,
@@ -308,9 +315,13 @@ function check(p) {
   );
 
   add(
-    "徽位/player.ts SEMITONES 由 JIANPU_DEGREES 派生（不许抄第二份）",
-    p.playerDerived,
-    p.playerDerived ? "" : "SEMITONES 没引用 JIANPU_DEGREES，或仍带硬编码半音数",
+    "徽位/半音表只有一份：核心 playback 引用 DEGREE_SEMITONES，player.ts 不再定义",
+    !p.playerHasSemitones && p.playbackDerived,
+    p.playerHasSemitones
+      ? "player.ts 又定义了 SEMITONES（表应只在核心）"
+      : p.playbackDerived
+        ? ""
+        : "核心 playback.rs 的 SEMITONES 没引用 DEGREE_SEMITONES，或又抄了一份硬编码数组",
   );
 
   add(
@@ -443,9 +454,12 @@ function selfTest(base) {
     { name: "JIANPU_DEGREES 末项 11 改成 12",
       edits: [{ key: "jianziPitchTs", from: '["7", 11],', to: '["7", 12],' }],
       expect: "徽位/Rust DEGREE_SEMITONES ↔ JIANPU_DEGREES 逐项相等" },
-    { name: "player.ts 又抄一份硬编码半音表",
-      edits: [{ key: "playerTs", from: "Object.fromEntries(JIANPU_DEGREES)", to: '{ "1": 0, "2": 2, "3": 4, "4": 5, "5": 7, "6": 9, "7": 11 }' }],
-      expect: "徽位/player.ts SEMITONES 由 JIANPU_DEGREES 派生（不许抄第二份）" },
+    { name: "核心 playback 又抄一份硬编码半音表",
+      edits: [{ key: "playbackRs", from: "const SEMITONES: [i32; 7] = crate::jianpu::DEGREE_SEMITONES;", to: "const SEMITONES: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];" }],
+      expect: "徽位/半音表只有一份：核心 playback 引用 DEGREE_SEMITONES，player.ts 不再定义" },
+    { name: "player.ts 又抄回一份半音表",
+      edits: [{ key: "playerTs", from: 'import { getWasmSync, isWasmReady } from "./taiyin-wasm";', to: 'import { getWasmSync, isWasmReady } from "./taiyin-wasm";\nconst SEMITONES: Record<string, number> = { "1": 0 };' }],
+      expect: "徽位/半音表只有一份：核心 playback 引用 DEGREE_SEMITONES，player.ts 不再定义" },
     { name: "示例谱测试又抄一份硬编码半音表",
       edits: [{ key: "exampleScoresTestTs", from: "JIANPU_DEGREES[Number(note.jianpuNumber) - 1][1]", to: "[0, 2, 4, 5, 7, 9, 11][Number(note.jianpuNumber) - 1]" }],
       expect: "徽位/示例谱测试从 JIANPU_DEGREES 导入（不许再抄第三份）" },

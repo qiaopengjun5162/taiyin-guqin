@@ -39,9 +39,10 @@ pub const PITCH_BASE_MIDI: i32 = crate::jianpu::PITCH_BASE_MIDI;
 
 /// 简谱数字 → 相对宫音（1=F）的半音数。
 ///
-/// 与 `jianpu::DEGREE_SEMITONES` 同一张表：[0, 2, 4, 5, 7, 9, 11]
-/// （1=F 2=G 3=A 4=B♭ 5=C 6=D 7=E）。
-const SEMITONES: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+/// 直接引用 `jianpu::DEGREE_SEMITONES`，**不再抄第二份数**：
+/// 减字反推音高与简谱播放必须落在同一张表上，抄一份就会各自漂
+/// （漂了不报错，只表现为「谱面看着对、听着差半音」）。
+const SEMITONES: [i32; 7] = crate::jianpu::DEGREE_SEMITONES;
 
 /// 八度记号 → 半音偏移（`·` +1 八度，`,` -1 八度，最多两重）。
 pub fn octave_to_semitones(octave: &str) -> i32 {
