@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 /**
- * 前端可读性审查（人工可复跑；刻意不接 CI，跟 measure-codebase.mjs 同级）。
+ * 前端可读性审查（2026-11-30 起接进 CI 的 web job）。
+ *
+ * 接进 CI 的理由：本地可选执行的检查不是门禁。这条闸门接上之前，「对比度 1.00:1」
+ * 那种事只有人想得起来才量一次；接上之后每次 push 都量。
  *
  * 为什么要有它：2026-11-15 之前，项目 84 个测试文件 / 1,347 个用例里
  * 没有一条检查「字看不看得清、控件读不读得出」。CI 全绿与用户觉得难用
  * 可以长期同时成立——当时实测最低对比度 1.07:1（字与背景几乎同色）、
  * 384 处文字小于 12px。修完之后必须有一条命令能复跑，否则改两次样式
  * 又会漂回去。
+ *
+ * 2026-11-30 覆盖面从 4 页扩到 10 页：原先只审首页与三个内容页，8 个功能页
+ * （translate / recognize / qin-board / tuner / practice-log / settings）从来没被
+ * 量过对比度。扩完实测 10 页 × 2 尺寸全 PASS，最低 4.66:1。
  *
  * 用法（先起 dev server：cd apps/web && pnpm dev）：
  *   node scripts/audit-readability.mjs                       # 本地 dev，挂在 /
@@ -61,6 +68,12 @@ const AS_JSON = args.includes("--json");
 
 const PAGES = [
   { name: "home", path: "" },
+  { name: "translate", path: "/translate" },
+  { name: "recognize", path: "/recognize" },
+  { name: "qin-board", path: "/qin-board" },
+  { name: "tuner", path: "/tuner" },
+  { name: "practice-log", path: "/practice-log" },
+  { name: "settings", path: "/settings" },
   { name: "jianzipu", path: "/jianzipu" },
   { name: "yuelun", path: "/yuelun" },
   { name: "zidian", path: "/zidian" },
