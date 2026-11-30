@@ -123,15 +123,21 @@ export function useScoreExport({
   /** 导出标准 MIDI 谱（可导入打谱软件 / DAW；音高按当前定弦推定）。 */
   const exportMidi = useCallback(() => {
     if (score.length === 0) return;
-    const bytes = scoreToMidi(score, {
-      title: scoreTitle || "taiyin-score",
-      bpm,
-      beatsPerBar,
-      concertPitch,
-      tuning,
-    });
-    downloadMidi(bytes, `${scoreTitle || "taiyin-score"}.mid`);
-  }, [score, scoreTitle, bpm, beatsPerBar, concertPitch, tuning]);
+    try {
+      const bytes = scoreToMidi(score, {
+        title: scoreTitle || "taiyin-score",
+        bpm,
+        beatsPerBar,
+        concertPitch,
+        tuning,
+      });
+      downloadMidi(bytes, `${scoreTitle || "taiyin-score"}.mid`);
+    } catch {
+      // 字节由核心产出，失败原因是「引擎未就绪」或某个音的时值名不认识。
+      // 不抛到上层：导出失败不该让整页崩掉，用户要的是「知道没导成」。
+      onError("MIDI 导出失败");
+    }
+  }, [score, scoreTitle, bpm, beatsPerBar, concertPitch, tuning, onError]);
 
   /**
    * 导出 PDF —— 走浏览器原生打印通道。

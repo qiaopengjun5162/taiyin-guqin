@@ -152,7 +152,7 @@ interface WireScheduleItem {
  * 理由与 `jianziToFrequency` 相同：那套转换前端已有一份，核心再抄一遍
  * 只会多一处会漂的地方。
  */
-function jianziToWire(jianzi: JianziState): {
+export function jianziToWire(jianzi: JianziState): {
   toneType?: string | null;
   stringNumber?: number | null;
   hui?: number | null;

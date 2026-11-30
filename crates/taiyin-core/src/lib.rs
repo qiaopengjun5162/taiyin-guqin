@@ -36,6 +36,7 @@ pub mod jianzi_rapid;
 pub mod jianzi_stats;
 pub mod jianzi_text;
 pub mod lianmei;
+pub mod midi;
 pub mod pinyin;
 pub mod pitch;
 pub mod pitch_detect;

@@ -89,7 +89,7 @@ pub fn jianpu_to_frequency(number: Option<&str>, octave: &str, concert_pitch: f6
 }
 
 /// 一个音符的输入（播放排程需要的字段）。
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PlayableNote {
     #[serde(rename = "jianpuNumber", default)]
     pub jianpu_number: Option<String>,
@@ -109,6 +109,12 @@ pub struct PlayableNote {
     /// 本音 id（用于判断是否是同声的「成员」）。
     #[serde(default)]
     pub id: Option<String>,
+    /// 歌词字（可选，按字对齐到音符下方；器乐段留空）。
+    ///
+    /// 播放排程不用它，MIDI 导出用它写 lyric 文本事件。放在这里而不是另建
+    /// 一个「导出用的音符」结构：那会变成第二份 NoteColumn，字段一多就漂。
+    #[serde(default)]
+    pub lyric: Option<String>,
 }
 
 /// 减字的 wire 形态 —— **已解析的数值**，不是中文。
@@ -118,7 +124,7 @@ pub struct PlayableNote {
 /// 那套转换前端已经有一份，核心再抄一份只会多一处会漂的地方。
 ///
 /// `slide` 仍是中文（绰 / 注 / 急），因为它不是数值，就是记号本身。
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct JianziStateWire {
     #[serde(rename = "toneType", default)]
     pub tone_type: Option<String>,
@@ -135,7 +141,7 @@ pub struct JianziStateWire {
     pub slide: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LianmeiMark {
     pub kind: String,
     #[serde(rename = "headId", default)]
@@ -322,6 +328,7 @@ mod tests {
             jianzi: JianziStateWire::default(),
             lianmei: None,
             id: None,
+            lyric: None,
         }
     }
 

@@ -305,3 +305,70 @@ describe("scoreToMidi 歌词与注释", () => {
     expect(s).toContain("fingering");
   });
 });
+
+/**
+ * 迁移后的黄金样例：字节由**迁移前的 TS 实现**产出（2026-11-30），
+ * 现在由核心 `midi.rs` 复现。
+ *
+ * 这份用例刻意放在前端：Rust 侧已经逐字节钉过一遍，但「过 WASM 桥」这一段
+ * 是另一条链路——`Vec<u8>` 变 `Uint8Array` 若被 wasm-bindgen 套了一层拷贝或
+ * 截断，Rust 测试全绿、网页导出的文件照样是坏的。
+ */
+const GOLDEN_HEX =
+  "4d546864000000060000000101e04d54726b0000016b00ff0316e5a4aae58fa4e98197e99fb320c2b720e6b58be8af95" +
+  "00ff01820254616979696e20477571696e206a69616e7a6970752e205069746368657320636f6d652066726f6d2074686520" +
+  "66696e676572696e672028737472696e672f6875692920756e646572207468652073636f72652074756e696e672028657175" +
+  "616c2074656d706572616d656e742c2041343d343430293b206a69616e70752066616c6c6261636b20697320313d43342e20" +
+  "4c6f63616c20636f6e6365727420706974636820343135487a206166666563747320706c61796261636b206f6e6c792c206e" +
+  "6f7420746869732066696c652e204f726e616d656e747320286368756f2f7a68752f79696e2d6e616f2920617265206e6f74" +
+  "20726570726573656e7465642e00ff51030cb73500ff58040302180800c06a00902958833080294030ff0503e585b30090" +
+  "2b4c8244802b4024902d608330802d4084109039586c8039400c903258833080324000ff2f00";
+
+function goldenScore(): NoteColumn[] {
+  const fan = createEmptyState();
+  fan.toneType = "泛";
+
+  const sanTiaoWu = createEmptyState();
+  sanTiaoWu.toneType = "散";
+  sanTiaoWu.rightAction = "乚";
+  sanTiaoWu.stringNumber = "五";
+
+  const an = createEmptyState();
+  an.toneType = "按";
+
+  return [
+    makeNote({ id: "n1", jianpuNumber: "1" }),
+    makeNote({ id: "n2", jianpuNumber: "2", duration: "八分", jianpuDot: true, lyric: "关", jianzi: fan }),
+    makeNote({ id: "n3", jianpuNumber: "5", jianzi: sanTiaoWu }),
+    makeNote({ id: "n4", jianpuNumber: null }),
+    makeNote({ id: "n5", jianpuNumber: "3", jianpuOctave: "·", duration: "十六分", jianzi: an }),
+    makeNote({ id: "n6", jianpuNumber: "6" }),
+  ];
+}
+
+describe("scoreToMidi 走核心产物", () => {
+  it("过 WASM 桥之后仍与迁移前实现的字节逐字节相同", () => {
+    const bytes = scoreToMidi(goldenScore(), {
+      title: "太古遗音 · 测试",
+      bpm: 72,
+      beatsPerBar: 3,
+      concertPitch: 415,
+      tuning: "zhengdiao",
+    });
+    expect(Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")).toBe(GOLDEN_HEX);
+  });
+
+  it("未知时值名抛错，且指明是第几个音", () => {
+    const score = goldenScore();
+    score[2].duration = "三十二分" as Duration;
+    expect(() => scoreToMidi(score)).toThrow(/第 3 个音/);
+    expect(() => scoreToMidi(score)).toThrow(/三十二分/);
+  });
+
+  it("返回的是 Uint8Array 本体，不是包装对象", () => {
+    const bytes = scoreToMidi([makeNote()]);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    // 前 4 字节必须是 MThd，否则说明桥接把二进制当字符串处理了
+    expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe("MThd");
+  });
+});

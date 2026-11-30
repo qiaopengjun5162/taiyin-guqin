@@ -246,6 +246,17 @@ export function score_puzi_summary(input_json: string): string;
  */
 export function parse_jianzi_text(input_json: string): string;
 /**
+ * 减字谱 / 简谱 → 标准 MIDI 文件（SMF format 0）字节。
+ *
+ * 输入 JSON: `{"notes":[{"jianpuNumber":"5","duration":"四分","jianzi":{...},
+ * "lyric":null}],"options":{"title":"","bpm":60,"beatsPerBar":4,"tuning":"zhengdiao"}}`
+ * 输出：`Uint8Array`（`Vec<u8>` 由 wasm-bindgen 直接映射）。
+ *
+ * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.mid`，
+ * 用户只会看到「打不开」，看不出是时值名错了还是定弦名错了。
+ */
+export function encode_midi(input_json: string): Uint8Array;
+/**
  * 将一串简谱音符批量翻译为候选减字。
  *
  * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
@@ -428,6 +439,7 @@ export interface InitOutput {
   readonly detect_pitch: (a: number, b: number) => [number, number];
   readonly duration_to_beats: (a: number, b: number) => [number, number];
   readonly encode_jianzi_batch: (a: number, b: number) => [number, number];
+  readonly encode_midi: (a: number, b: number) => [number, number, number, number];
   readonly explain_jianzi: (a: number, b: number) => [number, number];
   readonly find_concordance: (a: number, b: number) => [number, number];
   readonly get_jianpu_units: (a: number, b: number) => [number, number];
@@ -466,6 +478,7 @@ export interface InitOutput {
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
   readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+  readonly __externref_table_dealloc: (a: number) => void;
   readonly __wbindgen_start: () => void;
 }
 
