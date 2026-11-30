@@ -127,7 +127,13 @@ jobs:
           path: lcov.info
 
   web:
-    runs-on: ubuntu-latest
+    # 固定 24.04，不用 ubuntu-latest。
+    #
+    # 2026-11-30：`ubuntu-latest` 已滚到 26.04，而 Playwright 1.60 的
+    # `install --with-deps` 直接报 "Playwright does not support chromium on
+    # ubuntu26.04-x64"——三道视觉闸门都要真浏览器，跟着 latest 走等于把
+    # 闸门的可用性交给上游镜像更新。24.04 是当前受支持的 LTS。
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Setup pnpm
