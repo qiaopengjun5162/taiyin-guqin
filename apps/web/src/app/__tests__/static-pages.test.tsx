@@ -31,14 +31,21 @@ import ZidianPage from "@/app/zidian/page";
 import YuelunPage from "@/app/yuelun/page";
 import JianzipuPage from "@/app/jianzipu/page";
 
-/** 全站顶栏在这个页面挂上了，并且这一项被标成当前页。 */
-function expectNavAt(href: string) {
+/** 全站顶栏在这个页面挂上了，并且这一项被标成当前页；跳转链接指得进 main。 */
+function expectPageChrome(href: string) {
   expect(screen.getByRole("navigation", { name: "功能导航" })).toBeInTheDocument();
   const current = screen
     .getAllByRole("link")
     .filter((el) => el.getAttribute("aria-current") === "page");
   expect(current).toHaveLength(1);
   expect(current[0]).toHaveAttribute("href", href);
+
+  // 「跳到主内容」与 main 的锚点必须互相指得上（顶栏 5 个 Tab 停靠点）
+  const skip = screen.getByRole("link", { name: "跳到主内容" });
+  const target = skip.getAttribute("href")!.slice(1);
+  const main = document.querySelector("main");
+  expect(main?.id).toBe(target);
+  expect(main?.getAttribute("tabindex")).toBe("-1");
 }
 
 describe("字全表页", () => {
@@ -53,7 +60,7 @@ describe("字全表页", () => {
     // 减字码是这一页的核心概念，写法必须露出来
     expect(screen.getByText("ad9g4")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /回到减字谱编辑器/ })).toHaveAttribute("href", "/");
-    expectNavAt("/zidian");
+    expectPageChrome("/zidian");
   });
 });
 
@@ -67,7 +74,7 @@ describe("乐论页", () => {
     expect(screen.getByText(/夫乐者，乐也，人情之所必不免也/)).toBeInTheDocument();
     expect(screen.getByText(/音乐是人的本性的自然流露/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /回到减字谱编辑器/ })).toBeInTheDocument();
-    expectNavAt("/yuelun");
+    expectPageChrome("/yuelun");
   });
 });
 
@@ -79,6 +86,6 @@ describe("减字谱科普页", () => {
     // 编码是可以粘回编辑器的，这一句是「码不只是注释」的承诺
     expect(screen.getByText(/反过来也通/)).toBeInTheDocument();
     expect(screen.getAllByText(/ad9g4/).length).toBeGreaterThan(0);
-    expectNavAt("/jianzipu");
+    expectPageChrome("/jianzipu");
   });
 });

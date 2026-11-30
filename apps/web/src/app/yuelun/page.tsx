@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BackToTop } from "@/components/page-chrome";
+import { BackToTop, SkipLink } from "@/components/page-chrome";
 import { SiteNav } from "@/components/site-nav";
 
 export const metadata: Metadata = {
@@ -25,13 +25,19 @@ const PARAPHRASE: string[] = [
  * 乐论读书页。
  *
  * 2026-11-30：与字全表 / 科普同批接入 `SiteNav`——这三页此前没有全站顶栏，
- * 从工作台跳进来后导航整条消失，只能靠浏览器后退键回去。
+ * 从工作台跳进来后导航整条消失，只能靠浏览器后退键回去。`SkipLink` 与
+ * `main#main-content` 同批补上（顶栏有 5 个 Tab 停靠点）。
  */
 export default function YuelunPage() {
   return (
     <div className="flex min-h-dvh flex-col">
+      <SkipLink />
       <SiteNav />
-      <main className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6"
+      >
         {/* ── 品牌：朱砂印章 ── */}
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex items-center justify-center w-20 h-20 rounded-full border-[3px] border-[var(--vermillion)]/50 shadow-xl shadow-[var(--vermillion)]/5">

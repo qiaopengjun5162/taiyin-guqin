@@ -60,4 +60,30 @@ describe("FeatureShell · 功能页外壳版式", () => {
     expect(container.querySelector("nav")).toBeInTheDocument();
     expect(container.querySelector("footer")).toBeInTheDocument();
   });
+
+  /**
+   * 跳转链接与主内容锚点是一对，必须互相指得上。
+   *
+   * 2026-11-30：主页一直有「跳到主内容」，功能页此前漏了——顶栏是
+   * 1 个品牌 + 3 个分组 + 1 个设置，键盘用户每换一页都要先按 5 下 Tab。
+   * 这里不写死 `#main-content` 字面量，而是让链接的 href 去对 main 的 id：
+   * 改任何一边（或删掉 tabIndex=-1 导致焦点落不进去）都会红。
+   */
+  it("跳到主内容的链接指向真的 main，且 main 可接收焦点", () => {
+    const { container } = render(
+      <FeatureShell title="图片识别" description="拍老谱，逐格校正">
+        <p>内容</p>
+      </FeatureShell>,
+    );
+    const skip = container.querySelector<HTMLAnchorElement>('a[href^="#"]');
+    expect(skip).not.toBeNull();
+    expect(skip?.textContent).toContain("跳到主内容");
+    const target = skip!.getAttribute("href")!.slice(1);
+    const main = container.querySelector("main");
+    expect(target).toBeTruthy();
+    expect(main?.id).toBe(target);
+    expect(main?.getAttribute("tabindex")).toBe("-1");
+    // 跳转链接在 main 之外，否则 Tab 进了内容又会绕回它
+    expect(main?.contains(skip)).toBe(false);
+  });
 });

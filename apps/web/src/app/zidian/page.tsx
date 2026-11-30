@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JianziDictionary } from "@/components/jianzi-dictionary";
 import { JianziFrequencyPanel } from "@/components/jianzi-frequency-panel";
-import { BackToTop } from "@/components/page-chrome";
+import { BackToTop, SkipLink } from "@/components/page-chrome";
 import { SiteNav } from "@/components/site-nav";
 
 export const metadata: Metadata = {
@@ -16,13 +16,19 @@ export const metadata: Metadata = {
  * 2026-11-30：这一页原先只有「回到编辑器」几个小链接，没有全站顶栏。
  * 用户从工作台点进字典后导航整条消失，只能靠浏览器后退键回去——页与页
  * 之间看着不像同一个站。现在统一挂 `SiteNav`（同一份 DOM、同一处当前页
- * 高亮），页面自己那组小链接保留作页脚。
+ * 高亮），页面自己那组小链接保留作页脚；`SkipLink` 与 `main#main-content`
+ * 也一并补上——顶栏有 5 个 Tab 停靠点，不跳的话每换一页都要先按 5 下。
  */
 export default function ZidianPage() {
   return (
     <div className="flex min-h-dvh flex-col">
+      <SkipLink />
       <SiteNav />
-      <main className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6"
+      >
         {/* ── 品牌：朱砂印章 ── */}
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex items-center justify-center w-20 h-20 rounded-full border-[3px] border-[var(--vermillion)]/50 shadow-xl shadow-[var(--vermillion)]/5">

@@ -12,7 +12,7 @@
  */
 
 import type { ReactNode } from "react";
-import { BackToTop } from "./page-chrome";
+import { BackToTop, SkipLink } from "./page-chrome";
 import { SiteNav } from "./site-nav";
 import { SiteMapFooter } from "./site-map-footer";
 
@@ -27,6 +27,12 @@ export function FeatureShell({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
+      {/*
+       * 键盘用户 Tab 第一下就跳过顶栏。顶栏是 1 个品牌 + 3 个分组 + 1 个设置，
+       * 不跳的话每换一页都要先按 5 下 Tab 才到内容——主页一直有这条链接，
+       * 功能页此前漏了。
+       */}
+      <SkipLink />
       <SiteNav />
       {/*
        * 2026-11-30：功能页内容少（简谱转减字、识别、调音各只有一张卡），
