@@ -260,6 +260,60 @@ export function collectBreakage() {
 }
 
 /**
+ * 扫「展开后」的横向溢出：把所有 `<details>` 打开，再看视口有没有被顶宽。
+ *
+ * # 为什么单独一条
+ *
+ * 主检查刻意**跳过折叠的 `<details>` 内容**（折叠态不该被量，否则每个折叠
+ * 面板都会被报"看不见"）。代价是折叠里的东西**从来没被量过**——顶栏的三个
+ * 分组下拉就在这个盲区里。
+ *
+ * 2026-11-30 实测抓到的第一个：390px 手机上「查与学」的面板从 x=167 起、
+ * 宽 224px，右边缘 391，比视口多 1px，页面凭空多出一条横向滚动。折叠态量
+ * 不到，`<details open>` 量得到。
+ *
+ * # 为什么只量溢出，不量重叠
+ *
+ * 下拉面板本来就该盖在内容上。在这个状态下跑完整 `collectBreakage` 会把
+ * 「面板压在卡片上」全报成 `covered`——那是设计，不是断裂。所以这里只取
+ * 一条硬指标：`scrollWidth` 不得超出 `clientWidth`。
+ */
+export function collectExpandedOverflow() {
+  const vw = document.documentElement.clientWidth;
+  const opened = [];
+  for (const d of document.querySelectorAll("details")) {
+    if (!d.open) opened.push(d);
+    d.open = true;
+  }
+  // 读 scrollWidth 会强制回流，不必等下一帧
+  const sw = document.documentElement.scrollWidth;
+  /*
+   * 容差 0，不用 `vw + 1`。
+   *
+   * 2026-11-30 实测踩到：顶栏最后一组下拉在 390px 下右边缘落到 391——
+   * 恰好超 1px。写成 `sw > vw + 1` 那条判据就**永远抓不到它自己**，
+   * 这条检查等于白写（当时确实先写了 +1，闸门对注入的变异保持全绿）。
+   * `scrollWidth` / `clientWidth` 都是布局出来的整数，1px 就是真溢出，
+   * 横向滚动条也真的会出现。
+   */
+  const wide =
+    sw <= vw
+      ? []
+      : [...document.querySelectorAll("body *")]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.right > vw;
+          })
+          .slice(0, 3)
+          .map((el) => {
+            const cls = (el.className ?? "").toString().split(/\s+/).filter(Boolean).slice(0, 2).join(".");
+            return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} → right=${Math.round(el.getBoundingClientRect().right)}`;
+          });
+  for (const d of opened) d.open = false;
+  return { vw, sw, openedCount: opened.length, wide };
+}
+
+/**
  * 扫「谱面排版」的全组合：3 布局 × 3 疏密 × 3 行宽 = 27。
  *
  * # 为什么全扫
@@ -373,6 +427,20 @@ async function main() {
         await page.waitForTimeout(700);
         const problems = await page.evaluate(collectBreakage);
         total += report(problems, `${kind}/${pageDef.name}`);
+
+        // 折叠内容展开后再量一次：折叠态是主检查的盲区（见 collectExpandedOverflow）
+        const expanded = await page.evaluate(collectExpandedOverflow);
+        if (expanded.sw > expanded.vw) {
+          console.log(
+            `  ✗ ${kind}/${pageDef.name} 展开 details：视口 ${expanded.vw}px 被顶到 ${expanded.sw}px（展开 ${expanded.openedCount} 处）`,
+          );
+          for (const w of expanded.wide) console.log(`    · ${w}`);
+          total += 1;
+        } else {
+          console.log(
+            `  ✓ ${kind}/${pageDef.name} 展开 details：${expanded.openedCount} 处，视口未被顶宽`,
+          );
+        }
 
         /*
          * 工作台额外扫「谱面排版」全组合（27 种）。
@@ -576,6 +644,40 @@ async function selfTest() {
       countProblems(afterTouch) === 0,
       `边缘接触（间隙 ${touch.gap}px）不算重叠（${countProblems(afterTouch)} 处）`,
     );
+
+    /*
+     * ⑦ 展开 details 后才顶宽，要被抓到；收起时必须是绿的。
+     *
+     * 这条守的是「折叠内容」这个盲区：主检查跳过折叠的 `<details>`，如果
+     * 展开后的溢出检测没生效，下面第一句会 FAIL；如果它连**收起**状态都
+     * 报，第二句 FAIL——两个方向都钉住，避免又造出一个恒红的假闸门。
+     */
+    await page.evaluate(() => {
+      document.getElementById("__mut_c")?.remove();
+      document.getElementById("__mut_d")?.remove();
+      const d = document.createElement("details");
+      d.id = "__mut_details";
+      const sum = document.createElement("summary");
+      sum.textContent = "变异：折叠里的超宽";
+      const inner = document.createElement("div");
+      inner.style.cssText = "width:3000px;height:20px";
+      inner.textContent = "宽";
+      d.append(sum, inner);
+      document.querySelector("main").appendChild(d);
+    });
+    const closed = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      vw: document.documentElement.clientWidth,
+    }));
+    expect(closed.sw <= closed.vw, `变异 ⑦ 折叠态不顶宽（${closed.sw}/${closed.vw}）`);
+    const opened = await page.evaluate(collectExpandedOverflow);
+    expect(
+      opened.sw > opened.vw && opened.wide.length > 0,
+      `变异 ⑦ 展开后才顶宽被检出（${opened.sw}/${opened.vw}，命中 ${opened.wide.length} 个）`,
+    );
+    await page.evaluate(() => document.getElementById("__mut_details")?.remove());
+    const restored = await page.evaluate(collectExpandedOverflow);
+    expect(restored.sw <= restored.vw, `变异 ⑦ 清理后恢复（${restored.sw}/${restored.vw}）`);
 
     await ctx.close();
   } finally {

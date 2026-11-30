@@ -32,6 +32,7 @@ import { useEffect, useRef } from "react";
 const NAV_GROUPS = [
   {
     label: "打谱",
+    align: "left" as const,
     items: [
       { href: "/", label: "打谱工作台", hint: "键盘拼减字、听音、导出" },
       { href: "/translate", label: "简谱转减字", hint: "敲一行数字生成候选指法" },
@@ -40,6 +41,7 @@ const NAV_GROUPS = [
   },
   {
     label: "练琴",
+    align: "left" as const,
     items: [
       { href: "/qin-board", label: "琴面音位", hint: "七弦十三徽点哪听哪" },
       { href: "/tuner", label: "调音定弦", hint: "对着麦克风调七根弦" },
@@ -49,7 +51,16 @@ const NAV_GROUPS = [
     ],
   },
   {
+    /*
+     * 最后一组靠右展开。
+     *
+     * 2026-11-30 实测：390px 手机视口下「查与学」的展开面板从 x=167 起、
+     * 宽 224px，右边缘落到 391——比视口宽 1px，页面多出 1px 横向滚动，
+     * 看起来像抖了一下。窄一点的机器（360px）会差更多。改成从右边缘
+     * 对齐之后，面板永远不会把视口顶宽。
+     */
     label: "查与学",
+    align: "right" as const,
     items: [
       { href: "/zidian", label: "减字字典", hint: "字形、释义、谱中出处" },
       { href: "/jianzipu", label: "减字谱科普", hint: "为什么它长成这样" },
@@ -118,7 +129,11 @@ export function SiteNav() {
                   {group.label}
                   {active && <span aria-hidden className="h-1 w-1 rounded-full bg-amber-400" />}
                 </summary>
-                <div className="absolute left-0 top-full mt-1.5 w-56 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
+                <div
+                  className={`absolute top-full mt-1.5 w-56 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60 ${
+                    group.align === "right" ? "right-0" : "left-0"
+                  }`}
+                >
                   {group.items.map((item) => {
                     const current = pathname === item.href;
                     return (
