@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackToTop } from "@/components/page-chrome";
+import { SiteNav } from "@/components/site-nav";
 
 export const metadata: Metadata = {
   title: "乐论 · 太音读书 | 古琴减字谱",
@@ -20,101 +21,110 @@ const PARAPHRASE: string[] = [
   "这就是圣人规范音乐的道理——墨夫子（墨子）不必否定啊！",
 ];
 
+/**
+ * 乐论读书页。
+ *
+ * 2026-11-30：与字全表 / 科普同批接入 `SiteNav`——这三页此前没有全站顶栏，
+ * 从工作台跳进来后导航整条消失，只能靠浏览器后退键回去。
+ */
 export default function YuelunPage() {
   return (
-    <main className="flex flex-col items-center min-h-dvh py-10 px-4 xl:px-6 xl:mt-6">
-      {/* ── 品牌：朱砂印章 ── */}
-      <div className="flex flex-col items-center gap-4">
-        <div className="relative flex items-center justify-center w-20 h-20 rounded-full border-[3px] border-[var(--vermillion)]/50 shadow-xl shadow-[var(--vermillion)]/5">
-          <span
-            className="text-3xl font-black tracking-[0.25em] text-[var(--vermillion)]/85 select-none ink-bleed font-calligraphy"
-          >
-            乐论
-          </span>
-        </div>
-        <div className="text-center">
-          <h1
-            className="text-sm font-bold tracking-[0.4em] text-amber-100/80 leading-relaxed"
-            style={{ fontFamily: "var(--font-serif)" }}
-          >
-            《荀子 · 乐论篇》读书
-          </h1>
-          <p className="mt-1 text-[10px] tracking-[0.25em] text-amber-600/40">
-            太音 · 先王立乐之术
-          </p>
-        </div>
-      </div>
-
-      {/* 桌面两栏对照：左原文、右释义与结语；手机仍是单列，DOM 顺序不变 */}
-      <div className="mt-8 w-full max-w-md xl:grid xl:max-w-[1040px] xl:grid-cols-2 xl:items-start xl:gap-5">
-      {/* ── 原文（宣纸卡） ── */}
-      <section className="w-full max-w-md xl:max-w-none rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
-        <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
-        <div className="p-5">
-          <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
-            原 文
-          </h2>
-          <div className="space-y-4 text-[13px] leading-[2] text-[var(--ink)]" style={{ fontFamily: "var(--font-serif)" }}>
-            {ORIGINAL_PASSAGES.map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
+    <div className="flex min-h-dvh flex-col">
+      <SiteNav />
+      <main className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6">
+        {/* ── 品牌：朱砂印章 ── */}
+        <div className="flex flex-col items-center gap-4">
+          <div className="relative flex items-center justify-center w-20 h-20 rounded-full border-[3px] border-[var(--vermillion)]/50 shadow-xl shadow-[var(--vermillion)]/5">
+            <span
+              className="text-3xl font-black tracking-[0.25em] text-[var(--vermillion)]/85 select-none ink-bleed font-calligraphy"
+            >
+              乐论
+            </span>
           </div>
-          <p className="mt-4 text-[10px] tracking-wider text-amber-700/50">
-            ——《荀子·乐论篇第二十》，自「夫乐者，乐也」至「是先王立乐之术也」
-          </p>
-        </div>
-      </section>
-
-      <div className="mt-4 flex w-full max-w-md flex-col gap-4 xl:mt-0 xl:max-w-none">
-      {/* ── 现代释义 ── */}
-      <section className="w-full rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
-        <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
-        <div className="p-5">
-          <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
-            释 义
-          </h2>
-          <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
-            {PARAPHRASE.map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── 乐论 × 太音 ── */}
-      <section className="w-full rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
-        <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
-        <div className="p-5">
-          <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
-            乐论 × 太音
-          </h2>
-          <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
-            <p>
-              《荀子》说「先王恶其乱也，故制雅颂之声以道之」——音乐需要规范，否则人们便「放浪形骸、混乱不堪」。
-            </p>
-            <p>
-              减字谱（指法谱字）正是古琴演奏的「规范化、制度化」：它把右手八法、左手吟猱绰注、散泛按音，凝成一套可书写、可传承的符号系统。
-            </p>
-            <p>
-              没有减字谱，琴曲只能口传心授，必致「放浪形骸、混乱不堪」；有了它，缓急、轻重、虚实才有章法，才能「感动人之善心」。
-            </p>
-            <p>
-              太音这个编辑器，做的正是把这套「先王立乐之术」数字化——让你在浏览器里，逐字拼出规范，弹出可以听见的声音。
+          <div className="text-center">
+            <h1
+              className="text-sm font-bold tracking-[0.4em] text-amber-100/80 leading-relaxed"
+              style={{ fontFamily: "var(--font-serif)" }}
+            >
+              《荀子 · 乐论篇》读书
+            </h1>
+            <p className="mt-1 text-[10px] tracking-[0.25em] text-amber-600/40">
+              太音 · 先王立乐之术
             </p>
           </div>
         </div>
-      </section>
-      </div>
-      </div>
 
-      {/* ── 页脚：返回编辑器 ── */}
-      <Link
-        href="/"
-        className="no-print mt-8 text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
-      >
-        ← 回到减字谱编辑器
-      </Link>
-      <BackToTop />
-    </main>
+        {/* 桌面两栏对照：左原文、右释义与结语；手机仍是单列，DOM 顺序不变 */}
+        <div className="mt-8 w-full max-w-md xl:grid xl:max-w-[1040px] xl:grid-cols-2 xl:items-start xl:gap-5">
+        {/* ── 原文（宣纸卡） ── */}
+        <section className="w-full max-w-md xl:max-w-none rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
+          <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
+          <div className="p-5">
+            <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
+              原 文
+            </h2>
+            <div className="space-y-4 text-[13px] leading-[2] text-[var(--ink)]" style={{ fontFamily: "var(--font-serif)" }}>
+              {ORIGINAL_PASSAGES.map((p, i) => (
+                <p key={i}>{p}</p>
+              ))}
+            </div>
+            <p className="mt-4 text-[10px] tracking-wider text-amber-700/50">
+              ——《荀子·乐论篇第二十》，自「夫乐者，乐也」至「是先王立乐之术也」
+            </p>
+          </div>
+        </section>
+
+        <div className="mt-4 flex w-full max-w-md flex-col gap-4 xl:mt-0 xl:max-w-none">
+        {/* ── 现代释义 ── */}
+        <section className="w-full rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
+          <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
+          <div className="p-5">
+            <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
+              释 义
+            </h2>
+            <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
+              {PARAPHRASE.map((p, i) => (
+                <p key={i}>{p}</p>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ── 乐论 × 太音 ── */}
+        <section className="w-full rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
+          <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
+          <div className="p-5">
+            <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
+              乐论 × 太音
+            </h2>
+            <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
+              <p>
+                《荀子》说「先王恶其乱也，故制雅颂之声以道之」——音乐需要规范，否则人们便「放浪形骸、混乱不堪」。
+              </p>
+              <p>
+                减字谱（指法谱字）正是古琴演奏的「规范化、制度化」：它把右手八法、左手吟猱绰注、散泛按音，凝成一套可书写、可传承的符号系统。
+              </p>
+              <p>
+                没有减字谱，琴曲只能口传心授，必致「放浪形骸、混乱不堪」；有了它，缓急、轻重、虚实才有章法，才能「感动人之善心」。
+              </p>
+              <p>
+                太音这个编辑器，做的正是把这套「先王立乐之术」数字化——让你在浏览器里，逐字拼出规范，弹出可以听见的声音。
+              </p>
+            </div>
+          </div>
+        </section>
+        </div>
+        </div>
+
+        {/* ── 页脚：返回编辑器 ── */}
+        <Link
+          href="/"
+          className="no-print mt-8 text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
+        >
+          ← 回到减字谱编辑器
+        </Link>
+        <BackToTop />
+      </main>
+    </div>
   );
 }

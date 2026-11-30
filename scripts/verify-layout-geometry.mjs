@@ -44,7 +44,13 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
-/** 检查的页面。`/` 是工作台，其余是功能页。 */
+/**
+ * 检查的页面。`/` 是工作台，其余是功能页与内容页。
+ *
+ * 2026-11-30：补进 `jianzipu` / `yuelun`。这两页与 `zidian` 一样是长文内容页
+ * （桌面双栏对照、手机单列），此前没在全站顶栏里，也就没人量过它们接上
+ * sticky 顶栏后会不会横向溢出。既然一并接了导航，就一并纳入闸门。
+ */
 const PAGES = [
   { name: "home", path: "/" },
   { name: "translate", path: "/translate" },
@@ -53,6 +59,8 @@ const PAGES = [
   { name: "tuner", path: "/tuner" },
   { name: "practice-log", path: "/practice-log" },
   { name: "zidian", path: "/zidian" },
+  { name: "jianzipu", path: "/jianzipu" },
+  { name: "yuelun", path: "/yuelun" },
   { name: "settings", path: "/settings" },
 ];
 
