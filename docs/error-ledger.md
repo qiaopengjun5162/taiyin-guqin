@@ -1319,6 +1319,7 @@ run: |
 | 主界面纳入白名单 | `page.tsx` / `page-chrome.tsx` 加进 `COPY_FILES`，实测 5→7 个文件 |
 | 防静默删除 | `REQUIRED_COPY_FILES` + self-test 用例盯着，删掉就红 |
 | 变异验证 | 往 `page.tsx` 插「一键打谱，自动定节奏」→ `FAIL 1`；恢复后绿 |
+| 子页补漏（同日续） | 三个可见子页 `jianzipu` / `zidian` / `yuelun` 同样裸奔，一并纳入（`REQUIRED_COPY_FILES` 同步），7→10；变异验证往 `zidian` 插禁用词 → `FAIL 1`，恢复后绿 |
 
 **通用规则**：
 

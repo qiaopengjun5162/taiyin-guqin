@@ -88,4 +88,13 @@ describe("减字谱科普页", () => {
     expect(screen.getAllByText(/ad9g4/).length).toBeGreaterThan(0);
     expectPageChrome("/jianzipu");
   });
+
+  it("「为什么非减不可」引的是古人原话，不是现代概括", () => {
+    route.current = "/jianzipu";
+    render(<JianzipuPage />);
+
+    // 《太音大全集》记赵耶利文字谱与曹柔减字法的原话，考订见 culture-sourcing 第八案例
+    expect(screen.getByText(/动越两行，未成一句/)).toBeInTheDocument();
+    expect(screen.getByText(/尤为易晓/)).toBeInTheDocument();
+  });
 });

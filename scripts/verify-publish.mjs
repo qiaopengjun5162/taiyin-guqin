@@ -88,11 +88,19 @@ const COPY_FILES = [
   // 把它俩纳入后，bannedCopyIn 会跳过 * // /* 开头的注释行，历史复盘不会误伤。
   "apps/web/src/app/page.tsx",
   "apps/web/src/components/page-chrome.tsx",
+  // 2026-12-01 续：三个子页也是用户真看到的对外文案，此前同样裸奔。
+  // 覆盖面按「用户能看到什么」对账，不按「我们想得到的有哪些文件」。
+  "apps/web/src/app/jianzipu/page.tsx",
+  "apps/web/src/app/zidian/page.tsx",
+  "apps/web/src/app/yuelun/page.tsx",
 ];
-// 主界面文件必须始终在白名单里，删掉就是让闸门静默变瞎。
+// 用户可见页面必须始终在白名单里，删掉就是让闸门静默变瞎。
 const REQUIRED_COPY_FILES = [
   "apps/web/src/app/page.tsx",
   "apps/web/src/components/page-chrome.tsx",
+  "apps/web/src/app/jianzipu/page.tsx",
+  "apps/web/src/app/zidian/page.tsx",
+  "apps/web/src/app/yuelun/page.tsx",
 ];
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
