@@ -80,13 +80,14 @@ const CHINESE_DIGITS = [
   "十",
 ];
 
+/**
+ * 十以内直接取字，十一～十三写「十X」，再大就不认识、照原样印数字。
+ *
+ * 11～13 的十位数必为 1（10 已被上一支拦住），所以不需要再算 tens；
+ * 旧版那支 `${tens}十${ones}` 是不可达分支，只会白占覆盖率分母。
+ */
 export function toChineseNumber(n: number): string {
   if (n <= 10) return CHINESE_DIGITS[n];
-  if (n <= 13) {
-    const tens = Math.floor(n / 10);
-    const ones = n % 10;
-    if (tens === 1) return `十${CHINESE_DIGITS[ones]}`;
-    return `${CHINESE_DIGITS[tens]}十${CHINESE_DIGITS[ones]}`;
-  }
+  if (n <= 13) return `十${CHINESE_DIGITS[n % 10]}`;
   return String(n);
 }

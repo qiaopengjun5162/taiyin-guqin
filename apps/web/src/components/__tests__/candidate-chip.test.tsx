@@ -72,11 +72,19 @@ describe("CandidateChip", () => {
       expect(container.textContent).not.toContain("高八度");
     });
 
-    it("超出汉语数字表的差值照原样印数字，不印 undefined", () => {
+    it("十二八度：十一～十三走「十X」，不冒阿拉伯数字", () => {
       const { container } = render(
         <CandidateChip state={sanGouWu} octaveShift={-12} onPick={() => {}} />,
       );
-      expect(container.textContent).toContain("低12八度");
+      expect(container.textContent).toContain("低十二八度");
+      expect(container.textContent).not.toContain("低12八度");
+    });
+
+    it("超出十三照原样印数字，不印 undefined", () => {
+      const { container } = render(
+        <CandidateChip state={sanGouWu} octaveShift={-14} onPick={() => {}} />,
+      );
+      expect(container.textContent).toContain("低14八度");
       expect(container.textContent).not.toContain("undefined");
     });
   });

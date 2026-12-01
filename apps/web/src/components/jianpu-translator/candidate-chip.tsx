@@ -14,18 +14,16 @@
 import type { JianziState } from "@/lib/types";
 import { shortCaption } from "@/lib/jianzi-explain";
 import { JianziBlock } from "../jianzi-block";
+import { toChineseNumber } from "./types";
 
 /**
  * 八度差的读法：差 1 不写数字（「低八度」），差 2 以上写**汉字**数字。
  *
- * 这里不能直接把 `Math.abs(shift)` 插进字符串。卡片只有 72px 宽、标签是 9px
+ * 不能直接把 `Math.abs(shift)` 插进字符串：卡片只有 72px 宽、标签是 9px
  * 字号，「低2八度」在一整行汉字里会跳出来——同一个界面里，弦序和徽位都是
  * 「六弦」「十徽」，只有这个标签冒出一个阿拉伯数字，读起来像报错信息。
- *
- * 表只到四度：古琴满打满算四个八度，再长的差值不会有意义落点。真出现
- * 更离谱的（`?? String()` 那一支）也照原样印数字，不能印 `undefined八度`。
+ * 数字写法统一走 `toChineseNumber`，别在这里再抄一张表。
  */
-const OCTAVE_COUNT = ["", "一", "二", "三", "四"];
 
 export function CandidateChip({
   state,
@@ -56,7 +54,7 @@ export function CandidateChip({
   const tone = state.toneType ?? "按";
   const shift = Math.abs(octaveShift);
   // 差 1 不写数字：72px 的卡片上「低一八度」比「低八度」多占一个字，没有信息增量
-  const shiftCount = shift > 1 ? (OCTAVE_COUNT[shift] ?? String(shift)) : "";
+  const shiftCount = shift > 1 ? toChineseNumber(shift) : "";
   const shiftLabel = octaveShift === 0 ? null : `${octaveShift > 0 ? "高" : "低"}${shiftCount}八度`;
 
   return (
