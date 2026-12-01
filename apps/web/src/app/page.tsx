@@ -1632,7 +1632,7 @@ export default function Home() {
                 第一次用？看这三行
               </summary>
               <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
-                <li>· 想先听：点「先听一首」，听听减字谱能变成什么声音</li>
+                <li>· 想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）</li>
                 <li>· 想自己打：下面键盘点几下就出一个字</li>
                 <li>· 整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面</li>
               </ul>
