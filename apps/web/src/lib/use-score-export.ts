@@ -7,9 +7,8 @@
  *
  * ## 几个刻意的取舍
  *
- * - **文本导出在编码失败时降级，不整体失败**：减字那一行离开字体就是一堆生僻字，
- *   码是给「没有字体的人也能照着敲」的备份。引擎没起来时退回不带码的三行，
- *   总比点了没反应好。
+ * - **文本导出失败就不出文件**：排版已在核心（`score_text.rs`），引擎没起来时
+ *   降级出来的减字行是 `散乚七` 而不是 `散挑七`——一份内容错的文本比没有文件更糟。
  * - **PDF 走浏览器原生打印**：jsPDF 这类库没法嵌入 MB 级中文字库，
  *   而浏览器打印到 PDF 会自动子集化嵌入字形，减字才能正确显示且矢量无损。
  * - **WAV/MIDI 空谱直接返回**：不弹错误。空谱时这两个按钮本来就是禁用的，
@@ -67,28 +66,29 @@ export function useScoreExport({
   /**
    * 导出文本谱。
    *
-   * 码在 Rust 端算；引擎没起来时退回不带码的文本，不让导出整个失败。
+   * 码与排版都在核心（S2 之后同步调用）。引擎没起来时**整体失败**而不是
+   * 降级成「不带码的三行」：降级那条路里减字行会走 `jianziToText` 的降级拼接
+   * （`散乚七` 而不是 `散挑七`），导出的是一份内容错的文本，用户还当它是对的存下来。
+   * 工具栏的导出项在引擎加载期间本来就禁用，这条路几乎走不到。
    */
   const exportText = useCallback(() => {
-    // 同步编码（S2）：编码是纯计算，WASM 由启动时预加载。摊平原来的 async IIFE，
-    // 少一层微任务；未就绪时同步 getter 抛错，仍落进 catch 走「不带码」降级，
-    // 与文档里的取舍一致——点了总比没反应好。
-    let codes: (string | null)[] | undefined;
     try {
-      codes = encodeJianziBatchSync(score.map((note) => note.jianzi));
+      const codes = encodeJianziBatchSync(score.map((note) => note.jianzi));
+      const text = formatScoreAsText(score, {
+        title: scoreTitle,
+        beatsPerBar,
+        tuning: tuningLabel,
+        codes,
+        // 时值跟着码走：导出的文本能被「减字码入谱」原样读回，节奏不丢。
+        annotateRhythm: true,
+      });
+      downloadTextFile(text, `${scoreTitle || "taiyin-score"}.txt`);
     } catch {
-      codes = undefined;
+      // 只有两种可能：引擎未就绪、某个音的时值名不认识。
+      // 两者都不该让整页崩掉，用户只要知道「没导成」。
+      onError("文本导出失败");
     }
-    const text = formatScoreAsText(score, {
-      title: scoreTitle,
-      beatsPerBar,
-      tuning: tuningLabel,
-      codes,
-      // 时值跟着码走：导出的文本能被「减字码入谱」原样读回，节奏不丢。
-      annotateRhythm: true,
-    });
-    downloadTextFile(text, `${scoreTitle || "taiyin-score"}.txt`);
-  }, [score, scoreTitle, beatsPerBar, tuningLabel]);
+  }, [score, scoreTitle, beatsPerBar, tuningLabel, onError]);
 
   /** 导出旋律为 WAV 音频（离线渲染，与播放音色一致）。 */
   const exportWav = useCallback(async () => {

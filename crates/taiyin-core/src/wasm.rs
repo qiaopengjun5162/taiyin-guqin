@@ -771,3 +771,18 @@ pub fn encode_midi(input_json: &str) -> Result<Vec<u8>, JsError> {
 pub fn encode_wav(samples: &[f32], channels: u32, sample_rate: u32) -> Result<Vec<u8>, JsError> {
     crate::wav::encode_pcm16_wav(samples, channels, sample_rate).map_err(|e| JsError::new(&e))
 }
+
+/// 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
+///
+/// 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
+/// "jianpuDot":false,"lyric":null,"jianzi":{...}}],
+/// "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
+/// "annotateRhythm":true}}`
+/// 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
+/// 套一层引号只会让调用方多一次 parse。
+///
+/// 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
+#[wasm_bindgen]
+pub fn format_score_text(input_json: &str) -> Result<String, JsError> {
+    crate::score_text::format_json(input_json).map_err(|e| JsError::new(&e))
+}

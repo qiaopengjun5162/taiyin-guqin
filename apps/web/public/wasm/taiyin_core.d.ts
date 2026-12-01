@@ -278,6 +278,19 @@ export function encode_midi(input_json: string): Uint8Array;
  */
 export function encode_wav(samples: Float32Array, channels: number, sample_rate: number): Uint8Array;
 /**
+ * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
+ *
+ * 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
+ * "jianpuDot":false,"lyric":null,"jianzi":{...}}],
+ * "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
+ * "annotateRhythm":true}}`
+ * 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
+ * 套一层引号只会让调用方多一次 parse。
+ *
+ * 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
+ */
+export function format_score_text(input_json: string): string;
+/**
  * 将一串简谱音符批量翻译为候选减字。
  *
  * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
@@ -464,6 +477,7 @@ export interface InitOutput {
   readonly encode_wav: (a: number, b: number, c: number, d: number) => [number, number, number, number];
   readonly explain_jianzi: (a: number, b: number) => [number, number];
   readonly find_concordance: (a: number, b: number) => [number, number];
+  readonly format_score_text: (a: number, b: number) => [number, number, number, number];
   readonly get_jianpu_units: (a: number, b: number) => [number, number];
   readonly get_jianzi_dictionary: (a: number, b: number) => [number, number];
   readonly get_jianzi_variant_groups: () => [number, number];

@@ -859,6 +859,41 @@ function encode_wav(samples, channels, sample_rate) {
 }
 
 /**
+ * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
+ *
+ * 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
+ * "jianpuDot":false,"lyric":null,"jianzi":{...}}],
+ * "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
+ * "annotateRhythm":true}}`
+ * 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
+ * 套一层引号只会让调用方多一次 parse。
+ *
+ * 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+function format_score_text(input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.format_score_text(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * 将一串简谱音符批量翻译为候选减字。
  *
  * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
@@ -1471,6 +1506,7 @@ module.exports = {
   parse_jianzi_text,
   encode_midi,
   encode_wav,
+  format_score_text,
   translate_jianpu_sequence_to_jianzi,
   arrange_jianpu_sequence_to_jianzi,
   lianmei_groups,

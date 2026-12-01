@@ -1,5 +1,25 @@
-import type { Duration, NoteColumn } from "./types";
-import { durationToBeats, jianziToText } from "@/lib/jianzi";
+/**
+ * 曲谱 → 纯文本对照谱 —— **薄壳**。
+ *
+ * 排版在核心：`crates/taiyin-core/src/score_text.rs`（2026-12-01 迁入）。
+ *
+ * 为什么排版该在核心：四行必须**在小节线处同时断开**，否则「简谱 / 减字 / 歌词」
+ * 上下对不齐；结构记号（少息、再作）不在减字四宫格、也不在减字码体系里，
+ * 导出时漏挂一次，「导出再读回」就把记号无声吞了。这类规则各端抄一份，
+ * 漂移的表现是「看着都对、粘回去对不上」，比报错难查。
+ *
+ * 本文件只剩两件事：拼 wire、触发下载。
+ *
+ * ## 引擎未就绪时的行为（有意变化）
+ *
+ * 迁移前排版是纯 TS，引擎没起来时降级成「不带码的三行」——
+ * 但减字那一行会走 `jianziToText` 的降级拼接（`散乚七` 而不是 `散挑七`），
+ * 也就是说**降级出来的是一份内容错的文本**，用户还当它是对的存下来。
+ * 现在排版本身要引擎，没引擎直接抛错，由导出入口提示失败。
+ * 工具栏的导出项在引擎加载期间本来就是禁用的，这条路几乎走不到。
+ */
+import type { NoteColumn } from "./types";
+import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 export interface TextExportOptions {
   /** 曲谱标题，会放在文件第一行。 */
@@ -31,42 +51,6 @@ export interface TextExportOptions {
 }
 
 /**
- * 时值 → 码尾数字。
- *
- * 与 Rust `jianzi_code::DURATION_TOKENS` 是同一张表（全 1 / 二分 2 / 四分 4 /
- * 八分 8 / 十六分 16）。两边都要改的时候记得一起改：`verify-wasm.mjs`
- * 逐个数字验的是 Rust 那一侧，`score-export` 的测试验的是这一侧。
- */
-const DURATION_CODE: Record<Duration, string> = {
-  全: "1",
-  二分: "2",
-  四分: "4",
-  八分: "8",
-  十六分: "16",
-};
-
-/**
- * 一行里的一个编码格：`ad9g4` 或带节奏的 `ad9g4:8.`。
- *
- * 休止符没有减字码，用 `r` 占位——不写出来，粘回时那一拍就凭空消失了。
- */
-function codeCell(code: string | null, note: NoteColumn, annotate: boolean): string {
-  if (!annotate) return code ?? "-";
-  const head = note.jianpuNumber === "0" ? "r" : code;
-  if (!head) return "-";
-  return `${head}:${DURATION_CODE[note.duration]}${note.jianpuDot ? "." : ""}`;
-}
-
-function jianpuToAscii(number: string | null, octave: string): string {
-  if (!number) return "-";
-  if (octave === "··") return `${number}··`;
-  if (octave === "·") return `${number}·`;
-  if (octave === ",,") return `${number},,`;
-  if (octave === ",") return `${number},`;
-  return number;
-}
-
-/**
  * 将 NoteColumn[] 格式化为纯文本对照谱。
  *
  * 固定两行（简谱、减字），有歌词再加一行歌词，给了码再加一行编码；
@@ -77,63 +61,31 @@ export function formatScoreAsText(
   notes: NoteColumn[],
   options: TextExportOptions = {},
 ): string {
-  const { title, beatsPerBar = 4, tuning, codes, annotateRhythm = false } = options;
-  const lines: string[] = [];
-  if (title || tuning) {
-    if (title) lines.push(`# ${title}`);
-    if (tuning) lines.push(`定弦：${tuning}`);
-    lines.push("");
+  if (!isWasmReady()) {
+    throw new Error("文本排版核心还没加载好，请稍候重试");
   }
-
-  const hasLyric = notes.some((n) => (n.lyric ?? "").trim() !== "");
-  const hasCodes = Array.isArray(codes) && codes.length > 0;
-
-  const jianpuLine: string[] = [];
-  const jianziLine: string[] = [];
-  const lyricLine: string[] = [];
-  const codeLine: string[] = [];
-
-  /** 每一行都要在同一处断小节，否则上下对不齐。 */
-  const pushBar = () => {
-    jianpuLine.push("|");
-    jianziLine.push("|");
-    lyricLine.push("|");
-    codeLine.push("|");
+  // 只发排版真正用到的字段：`id` / `lianmei` / 时值以外的东西核心一个都不看。
+  const payload = {
+    notes: notes.map((n) => ({
+      jianpuNumber: n.jianpuNumber,
+      jianpuOctave: n.jianpuOctave,
+      duration: n.duration,
+      jianpuDot: n.jianpuDot,
+      lyric: n.lyric ?? null,
+      jianzi: n.jianzi,
+    })),
+    options: {
+      title: options.title ?? null,
+      tuning: options.tuning ?? null,
+      beatsPerBar: options.beatsPerBar ?? 4,
+      codes: options.codes ?? null,
+      annotateRhythm: options.annotateRhythm ?? false,
+    },
   };
-
-  let acc = 0.0;
-
-  for (const [index, note] of notes.entries()) {
-    const beats = durationToBeats(note.duration, note.jianpuDot);
-    if (acc > 0 && acc + beats > beatsPerBar) {
-      pushBar();
-      acc = 0.0;
-    }
-
-    jianpuLine.push(jianpuToAscii(note.jianpuNumber, note.jianpuOctave).padEnd(4));
-    // 结构记号是谱面层标记、不在减字四宫格内；导出时挂到减字串后面，
-    // 避免「导出再读回」把少息/再作这类记号无声吞掉（它本就不在减字码体系里）。
-    const mark = note.jianzi.structureMark;
-    jianziLine.push(`${jianziToText(note.jianzi)}${mark ? `〔${mark}〕` : ""}`.padEnd(4));
-    lyricLine.push((note.lyric ?? "").trim().padEnd(4));
-    codeLine.push(codeCell(codes?.[index] ?? null, note, annotateRhythm).padEnd(4));
-
-    acc += beats;
-    if (acc >= beatsPerBar) {
-      // 与 ScoreView 一致：最后一音后不加小节线
-      if (index < notes.length - 1) pushBar();
-      acc = 0.0;
-    }
-  }
-
-  lines.push(jianpuLine.join(" ").trimEnd());
-  lines.push(jianziLine.join(" ").trimEnd());
-  if (hasLyric) lines.push(lyricLine.join(" ").trimEnd());
-  if (hasCodes) lines.push(codeLine.join(" ").trimEnd());
-  lines.push("");
-  lines.push(`共 ${notes.length} 音`);
-
-  return lines.join("\n");
+  // 核心的报错本来就是中文、而且指明第几个音（「第 3 个音：时值名『三十二分』
+  // 不在可导出时值的表里」），所以这里不包 try/catch 改写文案——改写成
+  // 「文本导出失败」只会把有用的定位信息丢掉。
+  return getWasmSync().format_score_text(JSON.stringify(payload));
 }
 
 /** 触发浏览器下载一个文本文件。 */

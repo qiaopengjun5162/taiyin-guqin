@@ -246,3 +246,147 @@ describe("downloadTextFile", () => {
     expect(removeSpy).toHaveBeenCalled();
   });
 });
+
+/*
+ * 黄金文本：**迁移前的 TS 实现**在 2026-12-01 产出的，与 Rust 侧
+ * `score_text.rs::golden_matches_typescript_implementation` 是同一批字符串。
+ *
+ * 两侧各钉一遍不是重复劳动，钉的是不同的东西：Rust 侧钉排版规则
+ * （小节线断点、结构记号挂哪、格子怎么补），这里钉**桥接**——
+ * wire 上的字段名有没有对上、`structureMark` / `lyric` / `codes` 有没有在路上丢掉。
+ * 前端如果把 `structureMark` 忘了塞进 payload，Rust 单测照样全绿，
+ * 导出的文本却少了〔少息〕，用户读回去就丢了一个记号。
+ */
+describe("formatScoreAsText 黄金文本", () => {
+  const st = (o: Partial<JianziState>): JianziState => ({
+    ...createEmptyState(),
+    ...o,
+  });
+
+  const RICH: NoteColumn[] = [
+    makeNote({
+      id: "1",
+      jianpuNumber: "5",
+      duration: "全",
+      lyric: "花",
+      jianzi: st({ toneType: "散", rightAction: "乚", stringNumber: "一" }),
+    }),
+    makeNote({
+      id: "2",
+      jianpuNumber: "1",
+      jianpuOctave: "·",
+      duration: "二分",
+      jianpuDot: true,
+      lyric: "非",
+      jianzi: st({
+        toneType: "按",
+        leftFinger: "大",
+        hui: "九",
+        rightAction: "乚",
+        stringNumber: "四",
+      }),
+    }),
+    makeNote({
+      id: "3",
+      jianpuNumber: "0",
+      duration: "四分",
+      lyric: "",
+      jianzi: createEmptyState(),
+    }),
+    makeNote({
+      id: "4",
+      duration: "八分",
+      lyric: "花",
+      jianzi: st({
+        toneType: "泛",
+        leftFinger: "中",
+        hui: "十",
+        rightAction: "勹",
+        stringNumber: "二",
+        structureMark: "少息",
+      }),
+    }),
+    makeNote({
+      id: "5",
+      jianpuNumber: "6",
+      jianpuOctave: ",",
+      duration: "十六分",
+      lyric: "雾",
+      jianzi: st({
+        toneType: "按",
+        leftFinger: "名",
+        hui: "十",
+        rightAction: "木",
+        stringNumber: "三",
+        slide: "绰",
+      }),
+    }),
+    makeNote({
+      id: "6",
+      duration: "四分",
+      lyric: "",
+      jianzi: st({ toneType: "散", rightAction: "乚", stringNumber: "七" }),
+    }),
+    makeNote({
+      id: "7",
+      jianpuNumber: "2",
+      duration: "二分",
+      jianpuDot: true,
+      lyric: "散",
+      jianzi: st({
+        toneType: "按",
+        leftFinger: "食",
+        hui: "七",
+        fen: "六",
+        rightAction: "勾",
+        stringNumber: "五",
+        slide: "吟",
+      }),
+    }),
+  ];
+
+  const CODES: (string | null)[] = [
+    "st1",
+    null,
+    null,
+    "ad9k4",
+    "ad9g4",
+    null,
+    "st7",
+  ];
+
+  it("逐字符相同（含结构记号、歌词、空码位、时值标注）", () => {
+    expect(
+      formatScoreAsText(RICH, {
+        title: "测试曲",
+        tuning: "正调 · 1=F",
+        beatsPerBar: 4,
+        codes: CODES,
+        annotateRhythm: true,
+      }),
+    ).toBe(
+      "# 测试曲\n定弦：正调 · 1=F\n\n5    | 1·   0    | -    6,   -    | 2\n散挑一  | 大九挑四      | 泛 中十勾二〔少息〕 名十绰抹三 散挑七  | 食七六勾五吟\n花    | 非         | 花    雾         | 散\nst1:1 | -    r:4  | ad9k4:8 ad9g4:16 -    | st7:2.\n\n共 7 音",
+    );
+  });
+
+  it("不给码、不给标题时是纯三行（旧格式不受影响）", () => {
+    expect(formatScoreAsText(RICH, { beatsPerBar: 3 })).toBe(
+      "5    | 1·   | 0    -    6,   -    | 2\n散挑一  | 大九挑四 |      泛 中十勾二〔少息〕 名十绰抹三 散挑七  | 食七六勾五吟\n花    | 非    |      花    雾         | 散\n\n共 7 音",
+    );
+  });
+});
+
+describe("formatScoreAsText 核心报错", () => {
+  /*
+   * 时值名不在表里时，核心抛异常、薄壳原样转抛。
+   * 这条路径不走「降级」：导出一份时值错位的文本，比不出文件更难查。
+   */
+  it("时值名不认识时抛出核心给的原文（带上第几个音）", () => {
+    const notes = [
+      makeNote({ duration: "三十二分" as NoteColumn["duration"] }),
+    ];
+    expect(() =>
+      formatScoreAsText(notes, { codes: ["st1"], annotateRhythm: true }),
+    ).toThrow(/第 1 个音.*三十二分/);
+  });
+});
