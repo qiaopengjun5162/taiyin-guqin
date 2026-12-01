@@ -706,3 +706,93 @@ Rust 里 `Option<String>` 只区分 `Some("")` 与 `None`，直接照搬会多�
 
 `unsaved-guard`（脏标记，1/11）与 `score-concordance`（1/16，已部分走核心）。
 前者 60 行纯布尔逻辑，后者要先看清哪一半还在 TS。做完批 2 就能整体销项。
+
+---
+
+## 17. 批 2 收尾：`unsaved-guard` 判定**不迁**，改成让类型系统管字段（2026-12-01）
+
+批 2 只剩这一件。按前三件的路子本该把 `scoreFingerprint` 搬进 `crates/`，
+但读完代码后判定**不该迁**，理由三条：
+
+1. **没有第二个调用方需要同源。** MIDI / WAV / 文本导出迁，是因为产物要交给
+   外部（播放器、编辑器、另一个人的电脑）读；指纹只在**同一个标签页的两次比较**
+   之间有效，`savedFingerprint` 是内存里的 state、不落盘、不过接口。跨端共享
+   指纹没有真实消费者，迁过去只是「为了整齐」。
+2. **它是热路径的每帧操作。** `currentFingerprint` 挂在 `useMemo` 上，改一个音
+   就重算一次。搬进核心意味着每次重新序列化整首谱、过一遍 JSON 边界再回来——
+   从微秒级变成毫秒级，换来零收益。
+3. **真正的风险不在实现语言里。** 这个模块出事的方式不是「两端算得不一样」，
+   是「字段清单漏了一项」。Rust 侧同样要靠人写字段清单，搬过去一样会漏。
+
+### 17.1 先抓到的那只虫
+
+`structureMark` 是后加的（Batch 3 结构记号），加进 `JianziState` 时没人想起
+指纹——元组里没有它。后果不是报错，是**静默丢修改**：
+
+```
+只把「少息」加到某个音上 → 指纹不变 → isDirty=false
+→ 关页面不弹提示、载入别的谱直接覆盖 → 那一处记号没了
+```
+
+实测确认（当时指纹里两项逐字相同）：
+
+```
+PLAIN:  ["x","zhengdiao",[["5","",0,"四分",null,null,null,null,null,null,null,null,"",""]]]
+MARKED: ["x","zhengdiao",[["5","",0,"四分",null,null,null,null,null,null,null,null,"",""]]]
+```
+
+`jianzipu-keyboard.tsx:438` 有独立的结构记号选择器，用户点得到，所以这条能真触发。
+
+### 17.2 修法：把清单交给类型，不放宽到「补一项」
+
+```ts
+const JIANZI_FIELDS = { toneType: …, …, structureMark: …, stringNumber: … }
+  satisfies Record<keyof JianziState, (s: JianziState) => unknown>;
+```
+
+`satisfies Record<keyof …>` 要求覆盖**每一个**键：以后给减字加字段而忘了加进指纹，
+`tsc --noEmit` 直接报错。`NOTE_FIELDS` 同理，用
+`Exclude<keyof NoteColumn, "id" | "jianzi" | "lyric" | "lianmei">` 排掉不走通用路径的四个。
+
+顺序由对象字面量固定（仍然是「固定顺序元组」，不会因来源键序漂移）。
+
+改完做变异验证两条路都堵死：
+
+- 删掉 `structureMark` 那一行 → **运行时红 3 条**（结构记号变化、逐字段循环、列长 15）；
+- 同一个变异下 `tsc` 报 `Property 'structureMark' is missing in type … but required in type 'Record<keyof JianziState, …>'`。
+
+第二条才是这次的核心：**行为测试只能证明「当前字段都被覆盖」，类型约束证明「以后漏了会有人拦」。**
+
+### 17.3 顺带补的三条测试
+
+`SAMPLE: Record<keyof JianziState, string>` 把 9 个字段各给一个非空样本，
+循环逐个改、逐个断言指纹必须变；再用 `FINGERPRINT_COLUMNS_PER_NOTE = 15`
+（4 简谱 + 9 减字 + 歌词 + 联袂）钉住「没人偷偷从表里删项」。`SAMPLE` 本身也是
+`Record<keyof …>`，加字段不补样本同样编译不过。
+
+### 17.4 批 2 销项
+
+| 模块 | 结论 | 位置 |
+| --- | --- | --- |
+| `midi-export` | 已迁 | `midi.rs`（`e73c8c8`） |
+| `audio-export` WAV 编码 | 已迁 | `wav.rs`（`bef1476`） |
+| `score-export` 排版 | 已迁 | `score_text.rs`（`1fc78ea`） |
+| `score-concordance` | 早已迁完（`jianzi_signature` / `find_concordance` 在 `concordance.rs`，前端只剩拼 wire） | 无需动作 |
+| `unsaved-guard` | **判定不迁**，改类型强制 + 修 `structureMark` 漏项 | `unsaved-guard.ts`（本节） |
+
+下一批按表是**批 3**：`jianpu-parser`(2/22)、`jianzi-rapid`(2/49)、`lianmei`(2/21)、
+`play-along`(1/25)、`practice-log`(3/23)、`practice-progress`(4/18)、`player`(5/24)。
+**`unsaved-guard` 这次给批 3 留了一条教训**：迁之前先问「产物有没有跨端消费者」，
+没有就别迁——同源的价值来自「有人要读这份产物」，不来自「用 Rust 写更整齐」。
+
+### 17.5 验证
+
+- 前端：**115 文件 / 1534 例全绿**，覆盖率 91.35 / 84.08 / 92.54 / 94.26（闸门 91/84/92/94）。
+- `tsc --noEmit`、`pnpm build`、eslint 干净。未碰 `crates/**`，**不需要重建 WASM**。
+- 变异：删掉 `structureMark` 那一行 → 运行时红 3 条 + `tsc` 报 `Property 'structureMark' is missing`。
+
+**记一条本机坑**：这台机器上 `--pool=threads` 全量并行跑 114 个 jsdom 文件时，
+`page-wiring` / `page.test` / `page-interactions` 里的几个 5 秒用例会随机超时。
+判法不是「看它红就以为改坏了」，而是**stash 掉改动跑一遍基线**——本次基线同样红、
+且是同一个用例；三个文件单独跑 103 条全过；同一份代码把 `--testTimeout` 放宽到 30s
+就 115 文件全绿。结论：资源竞争导致的假红，CI 才是判据。

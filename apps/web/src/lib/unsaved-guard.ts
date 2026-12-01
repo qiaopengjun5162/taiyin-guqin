@@ -1,4 +1,4 @@
-import type { NoteColumn } from "./types";
+import type { JianziState, NoteColumn } from "./types";
 
 /**
  * 覆盖前的确认文案：说清「会丢什么」，而不是干巴巴一句「确定吗」。
@@ -7,41 +7,75 @@ export const UNSAVED_CONFIRM_MESSAGE =
   "当前曲谱有未保存的修改，载入别的内容会丢失这些修改。确定继续吗？";
 
 /**
+ * 减字各字段的取值函数。**对象键的顺序就是指纹里的顺序**。
+ *
+ * `satisfies Record<keyof JianziState, …>` 不是装饰：它要求这里覆盖
+ * `JianziState` 的**每一个**键。以后给减字加字段而忘了加进指纹，
+ * `tsc --noEmit` 立刻报错——这一条是 2026-12-01 补的，
+ * 起因是 `structureMark` 加进类型时没人想起指纹，只改结构记号被判成
+ * 「没改过」：关页面不提示、载入别的谱也不拦，标记静默丢失。
+ *
+ * 为什么不用 `JSON.stringify(jianzi)` 直接了事：键序取决于数据来源
+ * （本地构造 vs 服务器返回的 JSON），键序不同会让刚载入的谱立刻被判成
+ * 「有未保存修改」——一打开分享链接就弹确认框。固定顺序才稳。
+ */
+const JIANZI_FIELDS = {
+  toneType: (s: JianziState) => s.toneType,
+  rhythmMode: (s: JianziState) => s.rhythmMode,
+  leftFinger: (s: JianziState) => s.leftFinger,
+  hui: (s: JianziState) => s.hui,
+  fen: (s: JianziState) => s.fen,
+  slide: (s: JianziState) => s.slide,
+  // `structureMark` 是可选字段（缺省即「无」，见 jianzi.ts 里刻意不写进空状态），
+  // 归一成 null 让「从没设过」和「设了又清空」算同一件事。
+  structureMark: (s: JianziState) => s.structureMark ?? null,
+  rightAction: (s: JianziState) => s.rightAction,
+  stringNumber: (s: JianziState) => s.stringNumber,
+} satisfies Record<keyof JianziState, (s: JianziState) => unknown>;
+
+/**
+ * 音符自身参与指纹的字段。**不含** `id`（只是 React 列的 key，删一列再加回
+ * 内容相同的一列，音乐上没变化）、`jianzi`（单独展开）、`lyric` 与 `lianmei`
+ * （另有归一化规则，见 `scoreFingerprint`）。
+ *
+ * 同样用 `satisfies` 卡住：`NoteColumn` 加字段而这里没跟上就编译不过。
+ */
+const NOTE_FIELDS = {
+  jianpuNumber: (n: NoteColumn) => n.jianpuNumber,
+  jianpuOctave: (n: NoteColumn) => n.jianpuOctave,
+  jianpuDot: (n: NoteColumn) => (n.jianpuDot ? 1 : 0),
+  duration: (n: NoteColumn) => n.duration,
+} satisfies Record<
+  Exclude<keyof NoteColumn, "id" | "jianzi" | "lyric" | "lianmei">,
+  (n: NoteColumn) => unknown
+>;
+
+// 显式标注数组类型：`Object.values` 会把联合函数类型凑在一起，直接调用会报错。
+const NOTE_GETTERS: Array<(n: NoteColumn) => unknown> = Object.values(NOTE_FIELDS);
+const JIANZI_GETTERS: Array<(s: JianziState) => unknown> = Object.values(JIANZI_FIELDS);
+
+/** 每列进指纹的项数：音符 4 + 减字 9 + 歌词 1 + 联袂 1。 */
+export const FINGERPRINT_COLUMNS_PER_NOTE =
+  NOTE_GETTERS.length + JIANZI_GETTERS.length + 2;
+
+/**
  * 曲谱指纹：判断「当前内容是否与上次保存 / 载入时一致」。
  *
- * 为什么不直接 `JSON.stringify(notes)`：
- *
- * 1. `id` 只是 React 列的 key。删掉一列再加回内容相同的一列，
- *    音乐上没有变化，却会因 id 不同被判成「已修改」。
- * 2. `jianzi` 的键序取决于数据来源（本地构造 vs 服务器返回的 JSON）。
- *    键序不同时 `JSON.stringify` 结果不同，会让刚载入的谱立刻被判定为
- *    「有未保存修改」——一打开分享链接就弹确认框。
- *
- * 因此把每列摊平成**固定顺序**的元组再序列化，只保留真正会被保存的内容。
+ * 把每列摊平成**固定顺序**的元组再序列化，只保留真正会被保存的内容。
+ * 字段清单由上面两张表定义，加字段靠类型系统强制同步，别再回来手写元组。
  */
 export function scoreFingerprint(
   title: string,
   notes: NoteColumn[],
   tuning: string,
 ): string {
-  // 联袂关系记「离组首多远」而不是组首的 id：id 不进指纹（见上面第 1 条），
+  // 联袂关系记「离组首多远」而不是组首的 id：id 不进指纹（见 NOTE_FIELDS 注释），
   // 分享链接换个 id 就会让刚载入的谱被判成已修改。
   const indexById = new Map(notes.map((n, i) => [n.id, i]));
   const columns = notes.map((n, i) => [
-    n.jianpuNumber,
-    n.jianpuOctave,
-    n.jianpuDot ? 1 : 0,
-    n.duration,
-    n.jianzi.toneType,
-    n.jianzi.rhythmMode,
-    n.jianzi.leftFinger,
-    n.jianzi.hui,
-    n.jianzi.fen,
-    n.jianzi.slide,
-    n.jianzi.rightAction,
-    n.jianzi.stringNumber,
+    ...NOTE_GETTERS.map((get) => get(n)),
+    ...JIANZI_GETTERS.map((get) => get(n.jianzi)),
     n.lyric ?? "",
-    // 不列这一项的话，只标了联袂的谱会被判成"没改过"，关页面不提示、标记静默丢失
     n.lianmei
       ? `${n.lianmei.kind}|${i - (indexById.get(n.lianmei.headId) ?? i)}`
       : "",

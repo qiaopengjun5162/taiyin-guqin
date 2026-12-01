@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { NoteColumn } from "@/lib/types";
+import type { JianziState, NoteColumn } from "@/lib/types";
 import { createEmptyState } from "@/lib/jianzi";
-import { scoreFingerprint } from "@/lib/unsaved-guard";
+import {
+  FINGERPRINT_COLUMNS_PER_NOTE,
+  scoreFingerprint,
+} from "@/lib/unsaved-guard";
 
 function makeNote(overrides: Partial<NoteColumn> = {}): NoteColumn {
   return {
@@ -105,5 +108,71 @@ describe("scoreFingerprint", () => {
     expect(scoreFingerprint("x", b, "zhengdiao")).toBe(
       scoreFingerprint("x", a, "zhengdiao"),
     );
+  });
+});
+
+/*
+ * 2026-12-01 的回归：`structureMark` 加进 `JianziState` 时没人想起指纹，
+ * 元组里没这一项 → 只改结构记号被判成「没改过」→ 关页面不提示、
+ * 载入别的谱也不拦，标记静默丢失。
+ *
+ * 修法不是「补一项」，是把字段清单交给类型系统（`satisfies Record<keyof JianziState, …>`），
+ * 下面这组测试再从行为侧兜一层：任何字段改了指纹都必须变。
+ */
+describe("scoreFingerprint 覆盖减字全部字段", () => {
+  /**
+   * 每个减字字段取一个「非空」样本。`Record<keyof JianziState, string>`
+   * 同样强制覆盖全键——加字段时这里不补就编译不过。
+   */
+  const SAMPLE: Record<keyof JianziState, string> = {
+    toneType: "按",
+    rhythmMode: "板",
+    leftFinger: "大",
+    hui: "九",
+    fen: "六",
+    slide: "绰",
+    structureMark: "少息",
+    rightAction: "勾",
+    stringNumber: "四",
+  };
+
+  it("只改结构记号也会改变指纹", () => {
+    const plain = scoreFingerprint("x", [makeNote()], "zhengdiao");
+    const marked = scoreFingerprint(
+      "x",
+      [makeNote({ jianzi: { ...createEmptyState(), structureMark: "少息" } })],
+      "zhengdiao",
+    );
+    expect(marked).not.toBe(plain);
+  });
+
+  it("结构记号「从没设过」与「设了又清空」算同一件事", () => {
+    const never = makeNote({ jianzi: createEmptyState() });
+    const cleared = makeNote({
+      jianzi: { ...createEmptyState(), structureMark: null },
+    });
+    expect(scoreFingerprint("x", [cleared], "zhengdiao")).toBe(
+      scoreFingerprint("x", [never], "zhengdiao"),
+    );
+  });
+
+  it("逐个字段单独改动都能检出", () => {
+    const base = scoreFingerprint("x", [makeNote()], "zhengdiao");
+    for (const field of Object.keys(SAMPLE) as Array<keyof JianziState>) {
+      const changed = scoreFingerprint(
+        "x",
+        [makeNote({ jianzi: { ...createEmptyState(), [field]: SAMPLE[field] } })],
+        "zhengdiao",
+      );
+      expect(changed, `${field} 改了但指纹没变`).not.toBe(base);
+    }
+  });
+
+  it("每列项数固定（4 简谱 + 9 减字 + 歌词 + 联袂）", () => {
+    const parsed = JSON.parse(
+      scoreFingerprint("x", [makeNote()], "zhengdiao"),
+    ) as [string, string, unknown[][]];
+    expect(parsed[2][0]).toHaveLength(FINGERPRINT_COLUMNS_PER_NOTE);
+    expect(FINGERPRINT_COLUMNS_PER_NOTE).toBe(15);
   });
 });
