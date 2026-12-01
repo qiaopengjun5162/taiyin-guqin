@@ -132,7 +132,12 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
     // 深入说明折起来，不占首屏
-    expect(screen.getByText("第一次用？看这三行")).toBeTruthy();
+    expect(screen.getByText("第一次用？看这几行")).toBeTruthy();
+    // 「打谱」两义必须当场说破（ADR-0004 / pitch 2.1）：琴人问「你替谁做判断」，
+    // 软件用户问「能不能出 PDF」。两句都在，别只在文档里说。
+    expect(screen.getByText(/琴人说的打谱，是对着古谱考订版本/)).toBeTruthy();
+    expect(screen.getByText("不替你做判断")).toBeTruthy();
+    expect(screen.getByText(/也不是记谱排版软件/)).toBeTruthy();
 
     // 「先听一首」载入示例并自动出声；载入后引导收起，纸面变成谱
     fireEvent.click(screen.getByRole("button", { name: "先听一首" }));

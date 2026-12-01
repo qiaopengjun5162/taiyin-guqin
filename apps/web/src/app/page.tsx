@@ -1630,12 +1630,17 @@ export default function Home() {
 
             <details className="mx-auto mt-5 max-w-md text-left">
               <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
-                第一次用？看这三行
+                第一次用？看这几行
               </summary>
               <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
                 <li>· 想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）</li>
                 <li>· 想自己打：下面键盘点几下就出一个字</li>
                 <li>· 整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面</li>
+                <li>
+                  · 关于「打谱」：琴人说的打谱，是对着古谱考订版本、定节奏句读，最后得到一个定本；
+                  这里是帮你把这件事做得快一点（不用纸笔、随时能听能改），
+                  <strong className="font-semibold">不替你做判断</strong>，也不是记谱排版软件
+                </li>
               </ul>
             </details>
           </div>
