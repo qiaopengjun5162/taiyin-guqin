@@ -210,17 +210,28 @@ jobs:
         # 2026-11-10 扩到 6 种时漏改后端与翻译器，两处静默错音就是这么来的。
         # --self-test 用 7 条变异证明闸门自身不会假绿。纯 Node、不需要构建产物。
         # 见 scripts/verify-tuning-contract.mjs 与 just verify-tuning。
-        run: node scripts/verify-tuning-contract.mjs --self-test && node scripts/verify-tuning-contract.mjs
+        #
+        # ⚠ 每个脚本**单独一行**，不要合并成 `A --self-test && A`：
+        # `bash -e` 只对简单命令生效，`A && B` 里 A 失败时整条 AND 列表的失败
+        # **不会**触发 -e（bash 规则：-e 忽略 AND 列表里除最后一个以外的命令）。
+        # 后果是——基线一红，`--self-test` 以 1 退出，`&&` 短路，步骤反而判绿。
+        # 2026-12-01 时值闸门就这样「红了一整轮没人知道」（见台账 L-035）。
+        run: |
+          node scripts/verify-tuning-contract.mjs --self-test
+          node scripts/verify-tuning-contract.mjs
       - name: Verify duration & domain contracts
-        # 时值码（16 处同源）与领域常量（徽位音高 + 减字记号，18 项）两组闸门。
+        # 时值码（码数字 ↔ 汉字 ↔ 拍数）与领域常量（徽位音高 + 减字记号）两组闸门。
         #
         # 这两个脚本此前只挂在 justfile 里，本地跑、CI 不跑——
         # 于是「改了 Rust 码表忘了同步前端」这类错误只能靠人记得执行，等于没有门禁。
         # 门禁的价值全在「不通过就放不过去」，本地可选执行的检查不是门禁。
         # 两者都是 --self-test 先自证（各自 8 / 16 条变异），再跑真实比对。
+        # 分行写、不合并成 `&&`，理由同上（L-035）。
         run: |
-          node scripts/verify-duration-code-contract.mjs --self-test && node scripts/verify-duration-code-contract.mjs
-          node scripts/verify-domain-contracts.mjs --self-test && node scripts/verify-domain-contracts.mjs
+          node scripts/verify-duration-code-contract.mjs --self-test
+          node scripts/verify-duration-code-contract.mjs
+          node scripts/verify-domain-contracts.mjs --self-test
+          node scripts/verify-domain-contracts.mjs
       - name: Verify agent docs stay in sync
         # CLAUDE.md 是唯一真相，AGENTS.md 只许是一行转发。
         #
@@ -229,7 +240,10 @@ jobs:
         # tyrchen 的模板用 `cmp` 强制字节相同，代价是每次改文档都要同步复制一份；
         # 本项目改成「一份真相 + 转发」，这条闸门保证转发文件不会长成第二份文档。
         # --self-test 跑 5 条变异（删链接 / 灌内容 / 抄标题 / 死链 / 清空真相）。
-        run: node scripts/verify-agent-docs.mjs --self-test && node scripts/verify-agent-docs.mjs
+        # 分行写、不合并成 `&&`，理由同上（L-035）。
+        run: |
+          node scripts/verify-agent-docs.mjs --self-test
+          node scripts/verify-agent-docs.mjs
       - name: Verify public numbers match the implementation
         # 对外引用的「可实测数字」必须与实现一致。
         #
@@ -237,7 +251,10 @@ jobs:
         # （候选生成加了音高筛选）。这个错误活了很久——没有任何机制核对
         # 文档里的数字。数字类宣传语最容易被引用，也最容易被当成把柄。
         # --self-test 把数字改回旧值 / 改成错值，闸门必须红。
-        run: node scripts/verify-public-numbers.mjs --self-test && node scripts/verify-public-numbers.mjs
+        # 分行写、不合并成 `&&`，理由同上（L-035）。
+        run: |
+          node scripts/verify-public-numbers.mjs --self-test
+          node scripts/verify-public-numbers.mjs
       - name: Verify production dependency audit
         # 前端依赖审计。2026-11-25 加：此前 CI 只审 Rust（cargo audit），
         # pnpm 侧从来没有门禁——实测生产依赖一度有 5 个 critical

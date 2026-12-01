@@ -1,20 +1,39 @@
 #!/usr/bin/env node
 /**
- * 时值码契约闸门 —— 同一张「时值 ↔ 码尾数字」表，四处必须同源。
+ * 时值码契约闸门 —— 「时值汉字 ↔ 码尾数字 ↔ 拍数」三者必须自洽。
  *
  * 为什么要有这个脚本：
- *   `score-export.ts` 的 DURATION_CODE 注释自己写着「两边都要改的时候记得一起改」，
- *   但现有校验是分头的 —— `verify-wasm.mjs` 逐个数字只验 Rust 那一侧，
- *   `score-export.test.ts` 只验 TS 那一侧。改了一头、另一头没跟，两边都还是绿的。
- *   后果不是显示难看，是「十六分」被读成「全」，差十六倍时值，听起来是两首曲子。
+ *   时值码（全=1 / 二分=2 / 四分=4 / 八分=8 / 十六分=16）写错一位，后果不是显示难看，
+ *   是「十六分」被读成「全」，差十六倍时值——听起来是两首曲子。
+ *   这类表以前在 Rust 与前端各有一份，两边的单测各测各的，改了一头、另一头没跟，
+ *   两边都还是绿的。
  *
- * 四处口径：
- *   ① crates/taiyin-core/src/jianzi_code.rs  —— DURATION_TOKENS：数字 → 汉字
- *   ② apps/web/src/lib/score-export.ts      —— DURATION_CODE：汉字 → 数字（① 的逆映射）
- *   ③ apps/web/src/lib/types.ts             —— Duration 联合类型：合法的时值汉字
- *   ④ crates/taiyin-core/src/jianpu_parse.rs —— units_of 的匹配臂：每个时值都要能算拍数
- *      （2026-11-29 前是 `apps/web/src/lib/jianzi.ts` 的 switch 分支；
- *       时值→拍数迁进 Rust 后，检查也必须指向新的唯一真相）
+ * ## 2026-12-01 口径变更：前端那张表没了
+ *
+ * 文本导出迁进 `score_text.rs` 之后，`score-export.ts` 的 `DURATION_CODE`
+ * （汉字 → 数字）被删掉了——码在核心拼，前端只剩拼 wire 与触发下载。
+ * 闸门却还要求它存在，于是从那天起**天天报红**：
+ *
+ *     四处都解析出内容（非空） — Rust 5 / TS 0 / Union 5 / Beats 5
+ *     Rust DURATION_TOKENS ↔ TS DURATION_CODE 互为逆映射 — …… TS=缺失
+ *     DURATION_CODE 键集合 == Duration 联合 — TS （空）
+ *
+ * 更糟的是它**红而不响**：CI 里这一步写成 `node X --self-test && node X`，
+ * 而 `bash -e` 不管 `A && B` 里 A 的失败（只认整条 AND 列表的「最后一个命令」），
+ * 于是基线红的脚本以 0 退出、CI 一直绿。红着的闸门比没有闸门更坏：
+ * 它训练人忽略 ✗。两处都已修（闸门口径见 `docs/error-ledger.md` L-036，
+ * CI 接线见 L-035）。
+ *
+ * ## 现在守什么
+ *
+ * 三处口径：
+ *   ① crates/taiyin-core/src/jianzi_code.rs  —— DURATION_TOKENS：码数字 → 汉字（唯一一份码表）
+ *   ② apps/web/src/lib/types.ts              —— Duration 联合：界面能表达的时值汉字
+ *   ③ crates/taiyin-core/src/jianpu_parse.rs —— units_of 的匹配臂：每个时值都要能算拍数
+ *
+ * 加一条**算术不变量**：`码数字 × 拍数单位 == 32`（一张全音符 = 32 个 1/8 拍单位）。
+ * 它比「两张表逐项相等」更硬——不需要第三份拷贝当裁判，
+ * 码表或拍数表任意一边漂了，乘出来立刻不是 32。
  *
  * 另守一条**顺序**约束：`DURATION_TOKENS` 里 "16" 必须排在 "1" 前面，
  * 否则 `find` 会把「十六分」先匹配成「全」。集合相同但顺序错了，别处全都查不出来。
@@ -23,7 +42,7 @@
  *       node scripts/verify-duration-code-contract.mjs --self-test   # 8 条变异，证明闸门不会假绿
  * 退出码 1 = 契约被破坏，或自测里某条变异没被抓到。
  *
- * 本脚本**只读**：从磁盘读四个文件，变异只在内存副本上做，不写回、不改任何源码。
+ * 本脚本**只读**：从磁盘读三个文件，变异只在内存副本上做，不写回、不改任何源码。
  * 按项目惯例保持为本地工具，不接 CI（脚本本身不产生外部依赖，也不会因依赖库更新变红）。
  */
 
@@ -35,11 +54,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const FILES = {
   jianziCodeRs: "crates/taiyin-core/src/jianzi_code.rs",
-  scoreExportTs: "apps/web/src/lib/score-export.ts",
   typesTs: "apps/web/src/lib/types.ts",
-  jianziTs: "apps/web/src/lib/jianzi.ts",
   jianpuParseRs: "crates/taiyin-core/src/jianpu_parse.rs",
 };
+
+/** 一张全音符 = 32 个 1/8 拍单位（`units_of` 的口径）。 */
+const WHOLE_NOTE_UNITS = 32;
 
 /** 截出从 startRe 到 endRe 之间的一段，锚点找不到就返回空串（由健康度检查兜底）。 */
 function section(text, startRe, endRe) {
@@ -55,42 +75,28 @@ function quoted(text) {
 }
 
 function parse(files) {
-  // ① Rust：保留**顺序**，顺序本身是被检查的对象。
-  const rustSection = section(
-    files.jianziCodeRs,
-    /const DURATION_TOKENS/,
-    /\n\];/,
-  );
+  // ① Rust 码表：保留**顺序**，顺序本身是被检查的对象。
+  const rustSection = section(files.jianziCodeRs, /const DURATION_TOKENS/, /\n\];/);
   const rustTable = [...rustSection.matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g)].map(
     (m) => ({ digit: m[1], label: m[2] }),
   );
 
-  // ② TS 导出表：键是中文时值名（无引号），值是码尾数字字符串。
-  const codeSection = section(files.scoreExportTs, /const DURATION_CODE/, /\};/);
-  const tsCode = {};
-  for (const m of codeSection.matchAll(/^\s*([^\s:,]+)\s*:\s*"([^"]+)"/gm)) {
-    tsCode[m[1]] = m[2];
-  }
-
-  // ③ Duration 联合类型。
+  // ② Duration 联合类型：界面合法的时值汉字。
   const unionSection = section(files.typesTs, /export type Duration\s*=/, /;/);
   const durationUnion = quoted(unionSection);
 
-  /*
-   * ④ 时值 → 拍数：实现在 **Rust**（`jianpu_parse::units_of`）。
-   *
-   * 2026-11-29 迁移后，前端 `durationToBeats` 只剩一行 re-export，
-   * 原来的 switch 分支搬进了 Rust 的 `units_of`。本检查随之改读 Rust：
-   *   - 迁移前读 `jianzi.ts` 的 `case "全":` 分支
-   *   - 迁移后读 `jianpu_parse.rs` 的 `"全" => 32,` 匹配臂
-   *
-   * ⚠️ 迁移时**必须同步改检查**，否则闸门会红——但它红得对：
-   * 它守的「每个时值都要能算拍数」这件事，换实现后仍然必须成立。
-   */
+  // ③ 时值 → 拍数：实现在 Rust（`jianpu_parse::units_of`）。
+  //    2026-11-29 从 `jianzi.ts` 的 switch 迁来；迁移时必须同步改锚点，
+  //    否则闸门会红——但它红得对：「每个时值都要能算拍数」换实现后仍然必须成立。
   const beatsSection = section(files.jianpuParseRs, /pub fn units_of/, /\n\}/);
-  const beatsCases = [...beatsSection.matchAll(/"([^"]+)"\s*=>\s*\d+/g)].map((m) => m[1]);
+  const beatsPairs = [...beatsSection.matchAll(/"([^"]+)"\s*=>\s*(\d+)/g)].map((m) => ({
+    label: m[1],
+    units: Number(m[2]),
+  }));
+  const beatsCases = beatsPairs.map((p) => p.label);
+  const unitsByLabel = Object.fromEntries(beatsPairs.map((p) => [p.label, p.units]));
 
-  return { rustTable, tsCode, durationUnion, beatsCases };
+  return { rustTable, durationUnion, beatsCases, unitsByLabel };
 }
 
 function sameSet(a, b) {
@@ -111,15 +117,11 @@ function check(p) {
   const add = (name, ok, detail = "") => checks.push({ name, ok, detail });
   const rustDigits = p.rustTable.map((r) => r.digit);
   const rustLabels = p.rustTable.map((r) => r.label);
-  const tsLabels = Object.keys(p.tsCode);
 
   add(
-    "四处都解析出内容（非空）",
-    p.rustTable.length > 0 &&
-      tsLabels.length > 0 &&
-      p.durationUnion.length > 0 &&
-      p.beatsCases.length > 0,
-    `Rust ${p.rustTable.length} / TS ${tsLabels.length} / Union ${p.durationUnion.length} / Beats ${p.beatsCases.length}`,
+    "三处都解析出内容（非空）",
+    p.rustTable.length > 0 && p.durationUnion.length > 0 && p.beatsCases.length > 0,
+    `Rust ${p.rustTable.length} / Union ${p.durationUnion.length} / Beats ${p.beatsCases.length}`,
   );
 
   add(
@@ -135,26 +137,27 @@ function check(p) {
     fmt(rustDigits),
   );
 
-  // 逐项比对逆映射，而不是只比集合：把 "16" 改成 "32" 时集合大小不变，也能抓住。
-  const mismatches = [];
-  for (const { digit, label } of p.rustTable) {
-    if (p.tsCode[label] !== digit) {
-      mismatches.push(`${label}: Rust=${digit} TS=${p.tsCode[label] ?? "缺失"}`);
-    }
-  }
-  for (const label of tsLabels) {
-    if (!rustLabels.includes(label)) mismatches.push(`${label}: 只存在于 TS`);
-  }
+  // 算术不变量：码数字是「几分之一张全音符」的分母，拍数单位是分子。
+  // 任意一边漂了，乘出来就不是 32。这条不需要第三份拷贝当裁判。
+  const products = p.rustTable.map(({ digit, label }) => {
+    const units = p.unitsByLabel[label];
+    if (units === undefined) return `${label}：拍数缺失`;
+    return `${label}：${digit}×${units}=${Number(digit) * units}`;
+  });
   add(
-    "Rust DURATION_TOKENS ↔ TS DURATION_CODE 互为逆映射",
-    mismatches.length === 0,
-    fmt(mismatches),
+    "码数字 × 拍数单位 == 32（一张全音符）",
+    p.rustTable.length > 0 &&
+      p.rustTable.every(({ digit, label }) => {
+        const units = p.unitsByLabel[label];
+        return units !== undefined && Number(digit) * units === WHOLE_NOTE_UNITS;
+      }),
+    fmt(products),
   );
 
   add(
-    "DURATION_CODE 键集合 == Duration 联合",
-    sameSet(tsLabels, p.durationUnion),
-    `TS ${fmt(tsLabels)}；Union ${fmt(p.durationUnion)}`,
+    "Rust 时值汉字集合 == Duration 联合",
+    sameSet(rustLabels, p.durationUnion),
+    `Rust ${fmt(rustLabels)}；Union ${fmt(p.durationUnion)}`,
   );
 
   add(
@@ -204,7 +207,7 @@ function selfTest(base) {
       key: "jianziCodeRs",
       from: '("16", "十六分")',
       to: '("32", "十六分")',
-      expect: "Rust DURATION_TOKENS ↔ TS DURATION_CODE 互为逆映射",
+      expect: "码数字 × 拍数单位 == 32（一张全音符）",
     },
     {
       name: "Rust 把 16 挪到 1 后面（集合不变，只坏顺序）",
@@ -228,25 +231,18 @@ function selfTest(base) {
       expect: "Rust 数字都是十进制正整数",
     },
     {
-      name: "TS 把十六分的码写成 1",
-      key: "scoreExportTs",
-      from: '  十六分: "16",',
-      to: '  十六分: "1",',
-      expect: "Rust DURATION_TOKENS ↔ TS DURATION_CODE 互为逆映射",
-    },
-    {
-      name: "TS 导出表漏掉八分",
-      key: "scoreExportTs",
-      from: '  八分: "8",\n',
-      to: "",
-      expect: "DURATION_CODE 键集合 == Duration 联合",
+      name: "Rust 码表的汉字拼错（四分 → 四分之）",
+      key: "jianziCodeRs",
+      from: '("4", "四分")',
+      to: '("4", "四分之")',
+      expect: "Rust 时值汉字集合 == Duration 联合",
     },
     {
       name: "Duration 联合新增三十二分但别处没跟",
       key: "typesTs",
       from: 'export type Duration = "全" | "二分" | "四分" | "八分" | "十六分";',
       to: 'export type Duration = "全" | "二分" | "四分" | "八分" | "十六分" | "三十二分";',
-      expect: "DURATION_CODE 键集合 == Duration 联合",
+      expect: "Rust 时值汉字集合 == Duration 联合",
     },
     {
       name: "units_of 少了十六分分支",
@@ -254,6 +250,13 @@ function selfTest(base) {
       from: '        "十六分" => 2,\n',
       to: "",
       expect: "时值→拍数实现的时值集合 == Duration 联合",
+    },
+    {
+      name: "units_of 把四分算成 4 单位（拍数表漂了）",
+      key: "jianpuParseRs",
+      from: '        "四分" => 8,',
+      to: '        "四分" => 4,',
+      expect: "码数字 × 拍数单位 == 32（一张全音符）",
     },
   ];
 
@@ -270,7 +273,6 @@ function selfTest(base) {
     // 防「假抓到」：解析整体失效（锚点被改坏、集合全空）也会全红，那不是闸门有效。
     const healthy =
       parsed.rustTable.length > 0 &&
-      Object.keys(parsed.tsCode).length > 0 &&
       parsed.durationUnion.length > 0 &&
       parsed.beatsCases.length > 0;
     if (!healthy) {
