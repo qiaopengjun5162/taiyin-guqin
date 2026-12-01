@@ -27,7 +27,13 @@ const CN_STRING: Record<string, number> = {
   七: 7,
 };
 
-/** 十三徽距岳山的比例（占全弦长）。与音高推算共用一套数。 */
+/**
+ * 十三徽距岳山的比例（占全弦长）。与音高推算共用一套数。
+ *
+ * 这 13 个是弦长的等分点（形如 1/n 或 1−1/n），**不是把弦 13 等分**。别照
+ * 「13 徽代表 12 个月加闰月」去平均排布，那样一徽会从 1/8 变成约 0.077，音即错。
+ * 准则见 `docs/culture-sourcing.md`。
+ */
 export const HUI_TICKS: { number: number; ratio: number }[] = Array.from(
   { length: 13 },
   (_, i) => ({ number: i + 1, ratio: huiFraction(i + 1, null) ?? 0 }),

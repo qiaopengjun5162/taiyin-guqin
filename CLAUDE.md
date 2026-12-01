@@ -377,6 +377,16 @@ export https_proxy=http://127.0.0.1:7890
 
 `just verify-agent-docs` 会检查台账链接是否失效（它同时守 `AGENTS.md` 转发）。
 
+### 写古琴文化内容前先读 [`docs/culture-sourcing.md`](./docs/culture-sourcing.md)
+
+古琴的文化说法有两种用途，混起来就出错：**校准定位**（能用，进 pitch / ADR）与
+**解释机制**（只能用物理与考古，不能用象征）。一份准则把素材分成三层，并写了
+唯一一条硬判定：这个说法能解释「为什么这个音是这个音」吗？不能，它就只是背景。
+
+具体例子在文档里：13 徽是弦长等分点（1/8、1/6 … 7/8），**不是把弦 13 等分**；
+「13 徽 = 12 个月 + 闰月」是象征解读，照它平均排布会让一徽从 0.125 变成约 0.077，
+音错了而图表毫无异样。`qin-board.ts` / `qin-fingering.ts` 的常数注释都指向这份文档。
+
 ### pre-commit 机制（唯一）
 - 统一使用 **git native hook + `just`**，不使用 python 的 pre-commit 框架（原 `.pre-commit-config.yaml` 因 `core.hooksPath=.githooks` 永不生效，已删除）。
 - 启用：`just setup-hooks`。

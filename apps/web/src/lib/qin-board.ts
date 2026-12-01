@@ -31,7 +31,16 @@ import type { NoteType } from "./types";
 
 /** 七弦。一弦最粗最低。 */
 export const BOARD_STRINGS = 7;
-/** 十三徽。 */
+/**
+ * 十三徽。
+ *
+ * 13 是「弦长上取音点的个数」，**不是把弦 13 等分**——位置由 `huiFraction`
+ * 给出（1/8、1/6 … 7/8），见 `qin-fingering.ts::HUI_TICKS`。
+ *
+ * 「13 徽 = 12 个月 + 1 个闰月」是后起的象征解读（田青讲「敬天地」时用它），
+ * 不能当排布依据：真按 13 等分算，一徽会从 1/8（0.125）变成约 0.077，
+ * 按出来的音是错的，而图上看着毫无异样。判定准则见 `docs/culture-sourcing.md`。
+ */
 export const BOARD_HUI = 13;
 
 const HUI_NUMERALS = [
