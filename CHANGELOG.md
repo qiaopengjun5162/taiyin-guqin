@@ -33,6 +33,12 @@
 且 `crates/taiyin-core/src/**` 一改就要重跑 `just rebuild-probe-wasm` 并提交三份产物，
 **纯测试代码不该产生这个成本**。`cargo nextest` 默认跑 `tests/`，CI 无需新增 step。
 
+放进去当天 CI 就红了一格，暴露出闸门口径比注释宽：`scripts/verify-wasm-fresh.mjs`
+写着「只覆盖会进入 wasm 的文件」，实现却扫了整个 crate 的 `.rs`——加一个测试文件
+就判 WASM 过期（28 → 29 个文件），要人重建一个字节不会变的产物。
+已把 crate 根下的 `tests/` / `benches/` / `examples/` 从指纹里排除
+（`src/tests/` 这类模块目录仍算 lib 代码）；变异验证过：给 `pitch.rs` 加一行注释仍报红。
+
 验证：`cargo nextest run -p taiyin-core` **428 条全绿**（原 416 + 新增 12），
 `cargo fmt --check` / `clippy --all-targets -- -D warnings` 干净；未动 `crates/**` 生产代码。
 

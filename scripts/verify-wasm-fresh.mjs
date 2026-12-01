@@ -22,6 +22,13 @@
  * 源码哈希只覆盖 `crates/taiyin-core` 下会进入 wasm 的文件
  * （`.rs` / `Cargo.toml`），排除 `pkg/` 与本文件自身。
  *
+ * **`tests/` / `benches/` / `examples/` 不算**（2026-12-01 收窄）：
+ * 它们是 cargo 的独立 target，一行都不会进 `cdylib`。
+ * 之前把 `tests/` 也扫进去了，后果是「加一个集成测试文件」就判 WASM 过期，
+ * 逼人去重建一个字节不会变的产物——闸门一旦开始要求无意义的动作，
+ * 人就会养成「红了就 rebuild」的条件反射，真过期时也就没人细看了。
+ * 只排除 **crate 根下的**这三个并列目录：`src/tests/` 这种模块目录仍属 lib 代码。
+ *
  * ## 用法
  *
  *   node scripts/verify-wasm-fresh.mjs           # 校验，过期则退出码 1
@@ -43,10 +50,14 @@ const ARTIFACTS = [
   "apps/web/public/wasm/taiyin_core_bg.wasm",
 ];
 
+/** 只排除 crate 根下的独立 target 目录（它们不进 cdylib，见文件头）。 */
+const NON_LIB_DIRS = new Set(["tests", "benches", "examples"]);
+
 /** 递归收集参与编译的源文件（排除构建产物目录）。 */
 function collectSources(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     if (entry === "pkg" || entry === "target" || entry === "node_modules") continue;
+    if (dir === CORE_DIR && NON_LIB_DIRS.has(entry)) continue;
     const full = join(dir, entry);
     const st = statSync(full);
     if (st.isDirectory()) {
