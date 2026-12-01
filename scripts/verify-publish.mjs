@@ -83,6 +83,16 @@ const COPY_FILES = [
   "apps/web/src/app/layout.tsx",
   "apps/web/src/components/jianzi-recognizer.tsx",
   "apps/web/src/components/jianzi-sheet-recognizer.tsx",
+  // 2026-12-01：主界面才是用户真看到的话术。此前白名单只有 README/overview
+  // 和两个识别组件，首屏与顶栏/页脚完全没被扫——「一键打谱」写进页面也绿。
+  // 把它俩纳入后，bannedCopyIn 会跳过 * // /* 开头的注释行，历史复盘不会误伤。
+  "apps/web/src/app/page.tsx",
+  "apps/web/src/components/page-chrome.tsx",
+];
+// 主界面文件必须始终在白名单里，删掉就是让闸门静默变瞎。
+const REQUIRED_COPY_FILES = [
+  "apps/web/src/app/page.tsx",
+  "apps/web/src/components/page-chrome.tsx",
 ];
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -507,6 +517,18 @@ function selfTest() {
     ["旧 slogan 须判红", bannedCopyIn("把看不懂的古琴老谱，拍照识谱、简谱转减字").length > 0, true, true],
     ["注释里的更正史应豁免", bannedCopyIn(" * 旧注释称「大九勾四这类整字都在」是错的，已更正。").length, 0],
     ["UI 文案里的旧口径须判红", bannedCopyIn('        "AI 按坐标识别每个减字"').length > 0, true, true],
+    [
+      "主界面文件必须进文案白名单（删掉即闸门变瞎）",
+      REQUIRED_COPY_FILES.every((f) => COPY_FILES.includes(f)),
+      true,
+      true,
+    ],
+    [
+      "JSX 注释里的更正史不误报、同行文案仍判红",
+      bannedCopyIn(" * 旧版写「一键打谱」，已删。\n      <li>一键打谱</li>").length > 0,
+      true,
+      true,
+    ],
   ];
 
   // ── 首访链路（2026-11-24）：「没验到」与「验到坏的」必须分开报 ──
