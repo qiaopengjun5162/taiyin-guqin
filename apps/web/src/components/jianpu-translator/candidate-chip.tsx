@@ -19,6 +19,7 @@ export function CandidateChip({
   state,
   selected,
   score,
+  octaveShift = 0,
   onPick,
   onPreview,
 }: {
@@ -26,12 +27,27 @@ export function CandidateChip({
   selected?: boolean;
   /** Rust 侧舒适性评分，鼠标悬停时说明「为什么排前面」。 */
   score?: number;
+  /**
+   * 这个落点比目标音高差几个八度（`JianziCandidate.octave_shift`）。
+   *
+   * 非 0 只出现在「目标八度在琴上整个不可达」的时候（如正调上低于一弦散音
+   * C2 的音）。那时列表里给的是邻八度的落点——**必须标出来**：
+   * 差一个八度靠弦序是看不出来的（六弦散音和六弦七徽泛音在卡片上一样「正常」），
+   * 不标就等于替人改了音还装作没改。
+   */
+  octaveShift?: number;
   onPick: () => void;
   /** 有回调才显示试听按钮（无音频上下文的环境下不画）。 */
   onPreview?: () => void;
 }) {
   const caption = shortCaption(state);
   const tone = state.toneType ?? "按";
+  const shiftLabel =
+    octaveShift === 0
+      ? null
+      : `${octaveShift > 0 ? "高" : "低"}${
+          Math.abs(octaveShift) > 1 ? Math.abs(octaveShift) : ""
+        }八度`;
 
   return (
     <div
@@ -40,13 +56,17 @@ export function CandidateChip({
           ? "border-amber-700 bg-amber-100/80"
           : "border-amber-700/25 bg-white/70 hover:border-amber-700/50 hover:bg-amber-50"
       }`}
-      title={score != null ? `${caption.full}（舒适度 ${score}）` : caption.full}
+      title={
+        score != null
+          ? `${caption.full}${shiftLabel ? `（${shiftLabel}）` : ""}（舒适度 ${score}）`
+          : `${caption.full}${shiftLabel ? `（${shiftLabel}）` : ""}`
+      }
     >
       <button
         type="button"
         onClick={onPick}
         aria-pressed={selected ?? false}
-        aria-label={`${caption.full}，录入此音位`}
+        aria-label={`${caption.full}${shiftLabel ? `，${shiftLabel}` : ""}，录入此音位`}
         className="flex flex-col items-center gap-0.5 px-1 pt-1 pb-1.5 text-center"
       >
         <span
@@ -72,6 +92,11 @@ export function CandidateChip({
         <span className="w-full text-[9px] leading-tight text-stone-500 break-words">
           {caption.secondary}
         </span>
+        {shiftLabel && (
+          <span className="mt-0.5 w-full rounded-sm bg-amber-700/12 py-px text-[9px] leading-tight font-medium text-amber-900">
+            {shiftLabel}
+          </span>
+        )}
       </button>
       {onPreview && (
         /*

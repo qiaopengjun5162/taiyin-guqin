@@ -87,6 +87,8 @@ function makeCandidate(
       duration: 1,
       structure_mark: null,
     },
+    // 夹具默认「正对目标八度」：非 0 只在目标八度整个不可达时出现。
+    octave_shift: 0,
   };
 }
 

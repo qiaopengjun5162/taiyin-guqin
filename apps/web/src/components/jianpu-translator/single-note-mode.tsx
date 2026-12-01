@@ -150,13 +150,14 @@ export function SingleNoteMode({
               {shown.length} 个位置 · 点卡片录入 · ▶ 试听
             </span>
           </div>
-          {/* 一个音在琴上常有三十多个落点：限高滚动，别把整页撑长 */}
+          {/* 一个音在琴上常有十来个落点（同一个八度内）：限高滚动，别把整页撑长 */}
           <div className="grid max-h-[19rem] grid-cols-3 gap-1.5 overflow-y-auto pr-1">
             {shown.map(({ candidate, index, state }) => (
               <CandidateChip
                 key={index}
                 state={state}
                 score={candidate.score}
+                octaveShift={candidate.octave_shift}
                 onPick={() => handleSelect(candidate)}
                 onPreview={() => preview(state)}
               />

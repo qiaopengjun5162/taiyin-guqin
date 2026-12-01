@@ -976,6 +976,7 @@ mod tests {
         JianziCandidate {
             score: 150,
             note: GuqinNote::open_string(RightAction::Tiao, StringNumber::new(string).unwrap()),
+            octave_shift: 0,
         }
     }
 
@@ -991,6 +992,7 @@ mod tests {
                 RightAction::Gou,
                 StringNumber::new(string).unwrap(),
             ),
+            octave_shift: 0,
         }
     }
 

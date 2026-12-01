@@ -419,6 +419,7 @@ export function SequenceMode({
                             <CandidateChip
                               state={state}
                               score={c.score}
+                              octaveShift={c.octave_shift}
                               selected={selectedIndex[noteIdx] === candIdx}
                               onPick={() => selectCandidate(noteIdx, candIdx)}
                               onPreview={() => preview(state)}

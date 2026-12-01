@@ -235,6 +235,13 @@ pub struct JianziCandidate {
     pub score: i32,
     /// 完整的 Rust 侧音符。
     pub note: GuqinNote,
+    /// 这个落点比目标音高差几个八度（落点 − 目标）。0 = 正对。
+    ///
+    /// 八度是**硬约束**不是价格：目标八度在琴上可达时，候选表里只有 0 的项。
+    /// 只有目标八度整个不可达（如正调上低于一弦散音的音）才会出现非 0，
+    /// 那时界面必须把它标出来——「差一个八度」不能靠人自己从弦序看出来。
+    #[serde(default)]
+    pub octave_shift: i8,
 }
 
 /// 计算某弦散音在指定按点比例处的按音音高。
@@ -355,6 +362,7 @@ fn find_open_and_harmonic_candidates(
                 JianziCandidate {
                     score: 150 - degree_octave_penalty(table[string_idx][pos_idx], target),
                     note: GuqinNote::open_string(RightAction::Tiao, string_number),
+                    octave_shift: degree_octave_shift(table[string_idx][pos_idx], target),
                 }
             } else {
                 // 泛音：以琴腰（七～九徽）为最好按，越往两端越靠后。
@@ -373,6 +381,7 @@ fn find_open_and_harmonic_candidates(
                         RightAction::Tiao,
                         string_number,
                     ),
+                    octave_shift: degree_octave_shift(table[string_idx][pos_idx], target),
                 }
             }
         })
@@ -403,7 +412,7 @@ fn find_pressed_candidates(
                     string_idx,
                     hui,
                     None,
-                    octave_penalty(pitch, target),
+                    octave_shift_of(pitch, target),
                 ));
             }
 
@@ -422,7 +431,7 @@ fn find_pressed_candidates(
                         string_idx,
                         hui,
                         Some(fen),
-                        octave_penalty(pitch, target),
+                        octave_shift_of(pitch, target),
                     ));
                 }
             }
@@ -436,7 +445,7 @@ fn build_pressed_candidate(
     string_idx: usize,
     hui: u8,
     fen: Option<u8>,
-    octave_penalty: i32,
+    octave_shift: i8,
 ) -> JianziCandidate {
     let string_number =
         StringNumber::new((string_idx + 1) as u8).expect("弦序由 string_idx(0..=6)+1 恒为 1..=7");
@@ -455,7 +464,7 @@ fn build_pressed_candidate(
     if matches!(left_finger, LeftFinger::Gui) {
         score -= 10;
     }
-    score -= octave_penalty;
+    score -= i32::from(octave_shift.unsigned_abs()) * OCTAVE_PENALTY;
 
     JianziCandidate {
         score,
@@ -468,6 +477,7 @@ fn build_pressed_candidate(
             RightAction::Tiao,
             string_number,
         ),
+        octave_shift,
     }
 }
 
@@ -477,25 +487,74 @@ fn hui_center_penalty(hui: u8, weight: i32) -> i32 {
 }
 
 /// 八度每差一组扣几分（越接近谱面写的那个八度，排得越前）。
+///
+/// 注意它只负责**排序**：正确性由 [`lock_octave`] 守。2026-12-01 之前这里就是全部，
+/// 于是 8 分的价格压不住散音比按音高出的 45 分，错八度的散音成了首名。
 fn octave_penalty(pitch: Pitch, target: Pitch) -> i32 {
     (i32::from(pitch.octave) - i32::from(target.octave)).abs() * OCTAVE_PENALTY
 }
 
-/// 表里可能没有音高（泛音不在调内）→ 不罚分，交给外层过滤。
+/// 落点比目标高几个八度（负数＝低）。
+fn octave_shift_of(pitch: Pitch, target: Pitch) -> i8 {
+    pitch.octave.saturating_sub(target.octave)
+}
+
+/// 表里可能没有音高（泛音不在调内）→ 记为 0，交给外层过滤。
 fn degree_octave_penalty(pitch: Option<Pitch>, target: Pitch) -> i32 {
     pitch.map_or(0, |p| octave_penalty(p, target))
+}
+
+/// 同上，取的是八度偏移本身。
+fn degree_octave_shift(pitch: Option<Pitch>, target: Pitch) -> i8 {
+    pitch.map_or(0, |p| octave_shift_of(p, target))
+}
+
+/// 八度锁：目标八度可达时，只留**正对**的那一批候选。
+///
+/// 「打谱是在古琴之上再现古人的音乐」（吴文光语）。译成代码就是一条不变量：
+/// **落点的音高必须等于目标音高**。音高等于音级加八度，而这里原先只守了音级。
+///
+/// 目标八度整个不可达时才放宽（例如正调上低于一弦散音 C2 的音），因为那时
+/// 「给不出来」比「差一个八度但弹得出」更没用。放宽的候选都带着 `octave_shift`，
+/// 界面必须标出来——差一个八度不许静默发生，否则就是替人改了音还看不出来。
+fn lock_octave(mut candidates: Vec<JianziCandidate>) -> Vec<JianziCandidate> {
+    if candidates.iter().any(|c| c.octave_shift == 0) {
+        candidates.retain(|c| c.octave_shift == 0);
+        candidates.sort_by_key(|c| std::cmp::Reverse(c.score));
+    } else {
+        // 放宽时先按「离目标几个八度」排、再按分排：否则散音那 45 分的优势
+        // 会让一个差两组八度的散音排到差一组的前面。
+        candidates.sort_by_key(|c| (c.octave_shift.unsigned_abs(), std::cmp::Reverse(c.score)));
+    }
+    candidates
 }
 
 /// 将简谱音符翻译为候选减字。
 ///
 /// 支持散音、泛音与按音候选，按演奏舒适性评分排序。
+/// **八度是硬约束**：目标八度可达时，返回的每个候选的音高都等于目标音高
+/// （见 [`lock_octave`]）。
 pub fn translate_jianpu(note: JianpuNote, tuning: Tuning) -> Vec<JianziCandidate> {
     let table = pitch_table(tuning);
-    let target = Pitch::new(note.number, note.octave);
+    let target = table_pitch(note);
     let mut candidates = find_open_and_harmonic_candidates(&table, target);
     candidates.extend(find_pressed_candidates(&table, target));
-    candidates.sort_by_key(|c| std::cmp::Reverse(c.score));
-    candidates
+    lock_octave(candidates)
+}
+
+/// 前端输入的简谱记号 → 音高表用的 `Pitch`。
+///
+/// 这两个八度编号**不是同一个坐标系**，差 1：
+///
+/// - 前端 `JianpuNote.octave`：不带点 = 0、一个点 = 1（`single-note-mode.tsx`）。
+/// - `Tuning::open_strings()`：正调三弦（不带点的 `1`）记作 **1**。它是「谱面记号」，
+///   不是绝对音高，理由写在 `pitch.rs::open_string_midi` 的文档里。
+///
+/// 2026-12-01 之前两边直接拿来比，于是「八度差」永远算出 ≥1，`OCTAVE_PENALTY`
+/// 从头到尾都在给所有候选乱罚分——**这才是「八度只罚 8 分」真正的成因**：
+/// 不是分给少了，是量的根本不是同一件事。
+fn table_pitch(note: JianpuNote) -> Pitch {
+    Pitch::new(note.number, note.octave.saturating_add(1))
 }
 
 /// 将多个简谱音符批量翻译为候选减字。
@@ -519,7 +578,9 @@ pub fn translate_jianpu_sequence(
                 let curr_pos = position_from_note(&c.note);
                 c.score += context_bonus(prev_pos, curr_pos);
             }
-            candidates.sort_by_key(|c| std::cmp::Reverse(c.score));
+            // 上下文加分只许在「离目标同样远」的候选之间改顺序，
+            // 不许把差一个八度的落点顶到正对的那个前面。
+            candidates.sort_by_key(|c| (c.octave_shift.unsigned_abs(), std::cmp::Reverse(c.score)));
         }
         prev_note = candidates.first().map(|c| c.note.clone());
         result.push(candidates);
@@ -981,8 +1042,16 @@ pub fn arrange_sequence(notes: &[JianpuNote], tuning: Tuning) -> Arrangement {
     // 候选只按单音评分生成一次，**不**走 `translate_jianpu_sequence`：
     // 那一版会把「上一个音的贪心选择」折进每个候选的分里，再拿它当 DP 的基代价，
     // 等于把局部偏见烧进全局最优——同一个音被前后夹击算两遍，结果既不是贪心也不是最优。
-    let mut candidates_per_note: Vec<Vec<JianziCandidate>> =
-        notes.iter().map(|n| translate_jianpu(*n, tuning)).collect();
+    let mut candidates_per_note: Vec<Vec<JianziCandidate>> = notes
+        .iter()
+        .map(|n| {
+            let mut candidates = translate_jianpu(*n, tuning);
+            // 编排可以为了「手顺」换落点，不能为了「手顺」换音高：
+            // 目标八度不可达时宁可留白（下面的循环本来就会跳过空候选行）。
+            candidates.retain(|c| c.octave_shift == 0);
+            candidates
+        })
+        .collect();
 
     // 状态 = (某个候选, 连续散音进度)。多这一维是为了认出「散音串得太长」：
     // 这件事不是相邻两音的性质，只看转移算不出来，必须把「已经连了几个」带在状态里。
@@ -1305,7 +1374,11 @@ mod tests {
         }
     }
 
-    /// 一个音在琴上通常有多处落点：5 在正调下至少有散一、散六和若干按音。
+    /// 一个音在琴上通常有多处落点：正调的 5（不带点）有散六弦 + 若干泛音与按音。
+    ///
+    /// 2026-12-01 之前这条测试还断言「散一弦也在候选里」——那是**低一个八度的 5**，
+    /// 是另一个音。八度改硬约束后它被正确地排除，这条断言随之改成反向：
+    /// 散一弦**不许**出现，出现就说明八度又漏了。
     #[test]
     fn test_common_pitch_has_many_positions() {
         let candidates = translate_jianpu(JianpuNote::new(5, 0), Tuning::ZhengDiao);
@@ -1314,16 +1387,23 @@ mod tests {
             "5 的候选只有 {} 个，说明散/泛/按没算全",
             candidates.len()
         );
-        let has_open_one = candidates.iter().any(|c| {
-            c.note.note_type == crate::NoteType::SanYin && c.note.string_number.get() == 1
-        });
-        let has_open_six = candidates.iter().any(|c| {
-            c.note.note_type == crate::NoteType::SanYin && c.note.string_number.get() == 6
-        });
+        let open_on = |string: u8| {
+            candidates.iter().any(|c| {
+                c.note.note_type == crate::NoteType::SanYin && c.note.string_number.get() == string
+            })
+        };
         let has_pressed = candidates
             .iter()
             .any(|c| c.note.note_type == crate::NoteType::AnYin);
-        assert!(has_open_one && has_open_six && has_pressed);
+        assert!(open_on(6) && has_pressed, "散六弦与按音都该在候选里");
+        assert!(
+            !open_on(1),
+            "散一弦是低一个八度的 5，不是这个音——它出现在候选里说明八度没锁住"
+        );
+        assert!(
+            candidates.iter().all(|c| c.octave_shift == 0),
+            "目标八度可达时，候选里不该有差八度的落点"
+        );
     }
 
     #[test]
@@ -1335,7 +1415,9 @@ mod tests {
 
     #[test]
     fn test_translate_jianpu_open_string() {
-        let candidates = translate_jianpu(JianpuNote::new(5, 0), Tuning::ZhengDiao);
+        // 一弦散音是 C2，记作 `5,`（低一个八度）。无点的 5 是六弦的 C3——
+        // 这条测试原先写的是 (5, 0)，靠「八度不比」才选中一弦，正是 L-037 的形状。
+        let candidates = translate_jianpu(JianpuNote::new(5, -1), Tuning::ZhengDiao);
         assert!(!candidates.is_empty());
         let first = &candidates[0].note;
         assert_eq!(first.string_number.get(), 1);
@@ -1446,8 +1528,9 @@ mod tests {
 
     #[test]
     fn test_ruibin_translate_open_string_five() {
-        // 蕤宾调五弦散音为 4：translate(4) 应出现五弦散音候选
-        let candidates = translate_jianpu(JianpuNote::new(4, 1), Tuning::RuiBin);
+        // 蕤宾调五弦散音为 4（不带点，B♭2）：translate(4) 应出现五弦散音候选。
+        // 原先写的是 (4, 1)——那是高一个八度的 4，同样靠「八度不比」蒙对。
+        let candidates = translate_jianpu(JianpuNote::new(4, 0), Tuning::RuiBin);
         let open_five = candidates.iter().any(|c| {
             c.note.note_type == crate::NoteType::SanYin && c.note.string_number.get() == 5
         });
@@ -1456,8 +1539,9 @@ mod tests {
 
     #[test]
     fn test_manjiao_translate_open_string_three() {
-        // 慢角调三弦散音为 7：translate(7) 应出现三弦散音候选
-        let candidates = translate_jianpu(JianpuNote::new(7, 0), Tuning::ManJiao);
+        // 慢角调三弦散音为 7（低一个八度，E2）：translate(7,) 应出现三弦散音候选。
+        // 原先写的是 (7, 0)——那是高一个八度的 7，同样靠「八度不比」蒙对。
+        let candidates = translate_jianpu(JianpuNote::new(7, -1), Tuning::ManJiao);
         let open_three = candidates.iter().any(|c| {
             c.note.note_type == crate::NoteType::SanYin && c.note.string_number.get() == 3
         });
@@ -1476,7 +1560,8 @@ mod tests {
 
     #[test]
     fn test_tuning_sequence_uses_tuning() {
-        let notes = [JianpuNote::new(4, 1)];
+        // 蕤宾五弦散音是不带点的 4（B♭2）；写成 (4, 1) 会落到高一个八度去。
+        let notes = [JianpuNote::new(4, 0)];
         let result = translate_jianpu_sequence(&notes, Tuning::RuiBin);
         assert_eq!(result.len(), 1);
         assert!(result[0].iter().any(|c| {
@@ -1723,7 +1808,14 @@ mod tests {
     /// 是另一种极端，比一串空弦更像机器排的。
     #[test]
     fn test_arrange_breaks_long_open_string_run() {
-        let melody: Vec<JianpuNote> = [(5, 0), (6, 0), (1, 1), (2, 1), (3, 1), (5, 1), (6, 1)]
+        // 5 6 3 交替：正调上 5 是六弦、6 是七弦、3 是五弦，逐音挑第一名恰好一串散音；
+        // 而五弦上有同音的按音（三徽之外的位置），换过去不必跨弦，断得起。
+        //
+        // 原先用的是 5 6 1 2 3 5 6——那串「7 个散音」是靠错八度的候选凑出来的：
+        // 1·2·3· 在目标八度里根本没有散音，只有低一个八度的散音。
+        // 八度锁上之后那个前提不存在了，换成这段真能全散音的旋律。
+        // 断连缀规则本身一字未改，得到的是它本来就该有的前提。
+        let melody: Vec<JianpuNote> = [(5, 0), (6, 0), (3, 0), (6, 0), (5, 0), (6, 0), (3, 0)]
             .into_iter()
             .map(|(number, octave)| JianpuNote::new(number, octave))
             .collect();

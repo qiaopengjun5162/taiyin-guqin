@@ -272,15 +272,18 @@ check(
 );
 
 // 3. 蕤宾调：4 应出现五弦散音候选；正调则没有
+//
+// 八度写 0（不带点）：蕤宾的五弦是 B♭2，记作 `4`。原先这里写的是 `octave: 1`，
+// 靠「八度不比」才查得到——八度锁上之后那已经是高一个八度的 4，没有散音可落。
 const ruibin = JSON.parse(
-  mod.translate_jianpu_to_jianzi(JSON.stringify({ number: 4, octave: 1, tuning: "ruibin" })),
+  mod.translate_jianpu_to_jianzi(JSON.stringify({ number: 4, octave: 0, tuning: "ruibin" })),
 );
 check(
   "ruibin: open string 5 candidate for 4",
   ruibin.candidates.some((c) => c.note.string_number === 5 && c.note.note_type === "散"),
 );
 const zheng4 = JSON.parse(
-  mod.translate_jianpu_to_jianzi(JSON.stringify({ number: 4, octave: 1 })),
+  mod.translate_jianpu_to_jianzi(JSON.stringify({ number: 4, octave: 0 })),
 );
 check(
   "zheng: no open string 5 candidate for 4",
