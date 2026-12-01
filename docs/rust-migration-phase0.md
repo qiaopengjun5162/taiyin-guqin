@@ -124,7 +124,7 @@
 | **批 2** | 本来就在异步链路里：`midi-export`(1/20)、`audio-export` 的 WAV 编码(1/13)、`score-export`(1/18)、`unsaved-guard`(1/11)、`score-concordance`(1/16) | 批 1 通过 | 收益明确、不动渲染 |
 | **批 3** | 中扇出：`jianpu-parser`(2/22)、`jianzi-rapid`(2/49)、`lianmei`(2/21)、`play-along`(1/25)、`practice-log`(3/23)、`practice-progress`(4/18)、`player`(5/24) | 批 2 通过 | 覆盖简谱解析与练琴统计 |
 | **批 4** | 高扇出，逐个评估或只迁子集：`jianzi-explain`(6/33)、`jianzi-pitch`(9/24)、`concert-pitch`(9/11)、`tuning`(19/25)、`jianzi`(19/66) | S2 若通过 | 最后动渲染热路径 |
-| **阶段 3** | 桥接自动化：直接引用 wasm-pack 已有的 `apps/web/wasm/taiyin_core.d.ts`（配合 `ts-rs` 生成的 wire 类型），去掉 `taiyin-wasm.ts:16-26` 手写、注释明说「需手动同步」的 `WasmModule` 接口；`describePhrases` / `describeArrangement` 两个 TS 侧格式化函数一并归位 | 前序批次稳定 | 杜绝「Rust 改了、前端类型没跟」 |
+| **阶段 3（已销项，见 18.2）** | 桥接自动化：直接引用 wasm-pack 已有的 `apps/web/wasm/taiyin_core.d.ts`（配合 `ts-rs` 生成的 wire 类型），去掉 `taiyin-wasm.ts:16-26` 手写、注释明说「需手动同步」的 `WasmModule` 接口；`describePhrases` / `describeArrangement` 两个 TS 侧格式化函数一并归位 | 前序批次稳定 | 杜绝「Rust 改了、前端类型没跟」 |
 
 **批 0 前置闸门已全部就位（2026-11-15 ~ 11-16，闸门脚本本身纯只读）**。四组重复口径现在**每组都有跨语言静态闸门**：
 
@@ -796,3 +796,136 @@ const JIANZI_FIELDS = { toneType: …, …, structureMark: …, stringNumber: �
 判法不是「看它红就以为改坏了」，而是**stash 掉改动跑一遍基线**——本次基线同样红、
 且是同一个用例；三个文件单独跑 103 条全过；同一份代码把 `--testTimeout` 放宽到 30s
 就 115 文件全绿。结论：资源竞争导致的假红，CI 才是判据。
+
+---
+
+## 18. 批次表实况盘点（2026-12-01）
+
+### 18.1 为什么现在盘一次
+
+第 4 节的批次表是 11 月中旬排的。之后批 1～批 3 陆续做完，中间还插了
+S2 同步桥接、字形闸门、可读性兜底，**表里的状态已经不能用来判断「还剩什么」**——
+照它排期就会重做已经做完的模块（`jianpu-parser` / `player` / `lianmei` 都属于这种）。
+
+盘点方法（零依赖、可复跑）：
+
+```bash
+cd apps/web/src/lib
+for f in <模块列表>; do echo "$f $(wc -l < $f) $(grep -c 'getWasmSync()\.' $f)"; done
+```
+
+「核心调用数」= 文件里 `getWasmSync().xxx()` 的出现次数。0 不代表没迁干净，
+也可能是这个模块**本来就不该迁**（见 18.3）。
+
+### 18.2 实况
+
+| 批 | 模块 | 行数 | 核心调用 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1 | `metronome` | 32 | 0 | **不迁**：`%` 判强拍、加法推拍点、越界判 null，三处各两三行。跨一次 JSON 边界比算本身慢两个数量级 |
+| 1 | `duration-drag` | 97 | 0 | **不迁**：拖拽像素阈值与阶梯吸附是交互手感，只有网页这一端有拖拽 |
+| 1 | `score-bars` | 125 | 2 | 已迁 |
+| 1 | `qin-board` | 188 | 2 | 已迁 |
+| 1 | `qin-fingering` | 123 | 0 | **部分**：`HUI_TICKS` 由 `huiFraction` 派生（不另抄表），模型层留前端——它产出的是给一张 SVG 用的形状，无跨端消费者 |
+| 1 | `pinyin-dict` | 65 | 1 | 已迁 |
+| 2 | `midi-export` | 105 | 1 | 已迁（第 14 节） |
+| 2 | `audio-export` | 146 | 1 | WAV 编码已迁（第 15 节），渲染与下载留前端 |
+| 2 | `score-export` | 102 | 1 | 已迁（第 16 节） |
+| 2 | `unsaved-guard` | 94 | 0 | **判定不迁**（第 17 节），改类型强制 |
+| 2 | `score-concordance` | 146 | 2 | 早已迁完（`concordance.rs`） |
+| 3 | `jianpu-parser` | 141 | 1 | 已迁（`jianpu_parse.rs`） |
+| 3 | `jianzi-rapid` | 217 | 2 | 已迁（`jianzi_rapid.rs`） |
+| 3 | `lianmei` | 271 | 5 | 已迁（`lianmei.rs`） |
+| 3 | `play-along` | 244 | 2 | 已迁（`play_along.rs`） |
+| 3 | `practice-log` | 416 | 0 | **不迁**（见 18.3） |
+| 3 | `practice-progress` | 189 | 0 | **不迁**（见 18.3） |
+| 3 | `player` | 212 | 2 | 已迁（`playback.rs`） |
+| 4 | `jianzi-explain` | 231 | 6 | 已迁（`explain.rs`） |
+| 4 | `jianzi-pitch` | 257 | 1 | 部分：音高查询走核心（`pitch.rs`），徽分换算留前端（图形与频率要在同一处取 p，见该文件头注释） |
+| 4 | `concert-pitch` | 74 | 0 | **不迁**：一个夹取范围 + `localStorage` 订阅，纯浏览器状态 |
+| 4 | `tuning` | 219 | 0 | **不迁**：数据表 + 订阅。六种定弦的**数据**由 `verify-tuning-contract.mjs` 11 项钉住四份同源，搬进核心只是把「四份靠闸门」换成「两份靠闸门」 |
+| 4 | `jianzi` | 259 | 2 | 部分：文本互转走核心（`jianzi_text.rs`），状态构造 / 完整性判定留前端 |
+
+**据此，批次表里「待迁」的项已经清零。** 剩下的都是 18.3 那几类，不是排期问题。
+
+### 18.3 判「不迁」的三条标准（第 17 节立的，这里补齐其余几项）
+
+1. **产物有没有跨端消费者。** MIDI / WAV / 文本导出迁，是因为字节要交给外部的播放器、
+   编辑器、另一个人的电脑；`practice-log` / `practice-progress` 存本机 `localStorage`，
+   是「这台设备上的私人练功备忘」，没有任何一端会去读另一端写的这份数据。
+   跨端共享一种**只有自己读的**指纹 / 进度，收益是零。
+2. **它在不在每帧路径上。** `metronome` 的三个函数、`unsaved-guard` 的指纹、
+   `qin-fingering` 的模型都是每次交互 / 每次渲染要算的；搬进核心意味着每次
+   序列化一趟再过边界，微秒变毫秒。
+3. **风险在不在实现语言里。** `tuning` 的真实风险是「六份名单漂了」，而那已经由
+   闸门管住；`practice-log` 的真实风险是「本周从周一算还是周日算」这种**口径**，
+   各端抄一份才会漂——但当前只有一端，先记下来，等多端同步真做了再说。
+
+`practice-log` 里 `localDateKey` / `weekRange` / `streakDays` 这一组**是口径不是工具**：
+周起始、跨月、连续天数断在哪，任何一端读同一份记录都得给同一答案。现在的处理是
+**留一条待办而不是硬迁**——迁它需要日历算术，要么引 `chrono`（WASM 体积 +），
+要么把「今天是周几」从前端传进去（那等于把一半逻辑留在前端）。等真要做多端同步时
+按当时的取舍决定，不为了「批次表清零」先塞一个半吊子实现。
+
+### 18.4 阶段 3 也已经做完，正文那句「待做」过时了
+
+第 4 节阶段 3 写着「去掉 `taiyin-wasm.ts:16-26` 手写 `WasmModule`」。实际早已改成：
+
+```ts
+type WasmModule = Omit<typeof import("@/wasm/taiyin_core"), "default" | "initSync">;
+```
+
+`describePhrases` / `describeArrangement` 也已经在 `describe.rs`
+（`taiyin-wasm.ts` 里只剩拼 wire 的两行）。表里那一行已就地标注销项，
+避免下一个人再排一次期。
+
+### 18.5 那么下一步是什么
+
+迁移这条线**不再产出收益**了。真实缺口回到 `docs/overview.md` 第五节那几条：
+真实用户 0、小程序未真机未发布、字形覆盖窄（偏宽 5 个 + 掐拂历 12 条连字）、
+独立域名。这些都不是「再迁一个模块」能解决的。
+
+代码侧还剩两件小的、值得做的：第 19 节的弦序单一来源（已做）；
+以及 §18.3 留的 `practice-log` 口径待办。
+
+---
+
+## 19. 弦序汉字收敛为单一来源（2026-12-01）
+
+`"一二三四五六七"` 在前端有 **4 份**，写法都是 `indexOf(x) + 1` 或 `[i]`：
+
+| 位置 | 用途 |
+| --- | --- |
+| `jianzi-pitch.ts::toWireQuery` | 送核心的音高查询（`stringNumber: 1..7`） |
+| `player.ts::jianziToWire` | 送核心的排期 / MIDI 输入 |
+| `tuning.ts::openStringMidi` | 空弦音高 |
+| `tuning.ts::nearestString` | 调音器认弦的显示文字 |
+| `tuner-panel.tsx` | 调音器七根弦的标签 |
+
+写法一模一样，所以**看不出是重复**——四份都「对」，直到有一处把下标改成 0 起、
+或表里多一个字。后果不是报错：「散挑三」被算成二弦或四弦，音高差一个四度，
+页面照常出声、导出的谱照常能存。
+
+现在 `tuning.ts` 里只有一份 `STRING_TOKENS`，配两个方向的换算：
+
+```ts
+export const STRING_TOKENS = "一二三四五六七";        // 下标 0 = 一弦
+export function parseStringNumber(token): number | null   // 「三」→ 3
+export function formatStringNumber(ordinal): string | null // 3 → 「三」
+```
+
+放在 `tuning.ts` 而不是新开文件：定弦本来就是「七根弦各自的音高」，弦序汉字属于
+同一个域；且该文件当前无 import，不会引入循环（`jianzi-pitch` → `tuning` 是既有方向）。
+
+两个函数都返回 `null` 而不是 0 或 1：调用方要么明确处理「没这根弦」，
+要么用 `?? 0` 显式选择兜底——`openStringMidi("八")` 返回 `null` 而不是
+「默默当成一弦」。
+
+测试（`tuning.test.ts` 新增 4 条）：1..7 双向映射、往返一致、空值 / 空串 /
+不认识的字都返回 null、越界序号（0 / 8 / 1.5 / NaN）返回 null。
+
+变异验证：把 `parseStringNumber` 改成返回 0 起下标 → **19 条测试红**
+（不只是新加的 4 条，`player` 的音高与排期断言也一起红，说明这几处确实被同一条路串着）。
+
+验证：相关 7 个测试文件 128 条全过；全量 **115 文件 / 1538 例**，
+覆盖率 91.35 / 84.07 / 92.55 / 94.27；`tsc --noEmit`、eslint、`pnpm build` 干净。
+未碰 `crates/**`，不需要重建 WASM。

@@ -19,6 +19,7 @@ import {
   setTuning,
   subscribeTuning,
   nearestString,
+  formatStringNumber,
   type TuningId,
 } from "@/lib/tuning";
 import {
@@ -206,7 +207,7 @@ export function TunerPanel() {
               }`}
             >
               <span className="text-[9px] tracking-wider text-stone-500">
-                {"一二三四五六七"[i]}
+                {formatStringNumber(i + 1)}
               </span>
               <span className="text-[11px] font-semibold tracking-wide text-stone-800">{name}</span>
             </div>

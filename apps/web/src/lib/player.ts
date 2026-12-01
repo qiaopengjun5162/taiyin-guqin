@@ -33,7 +33,7 @@
 
 import type { JianziState, NoteColumn, NoteType, PitchSlide } from "./types";
 import { chineseNumToHui, fenToFraction, jianziToFrequency } from "./jianzi-pitch";
-import { DEFAULT_TUNING, type TuningId } from "./tuning";
+import { DEFAULT_TUNING, parseStringNumber, type TuningId } from "./tuning";
 import { CONCERT_PITCH_DEFAULT } from "./concert-pitch";
 import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
@@ -159,12 +159,9 @@ export function jianziToWire(jianzi: JianziState): {
   fenFraction?: number | null;
   slide?: string | null;
 } {
-  const stringIndex = jianzi.stringNumber
-    ? "一二三四五六七".indexOf(jianzi.stringNumber) + 1
-    : 0;
   return {
     toneType: jianzi.toneType ?? null,
-    stringNumber: stringIndex > 0 ? stringIndex : null,
+    stringNumber: parseStringNumber(jianzi.stringNumber),
     hui: jianzi.hui ? chineseNumToHui(jianzi.hui) : null,
     fenFraction: jianzi.fen ? fenToFraction(jianzi.fen) : null,
     slide: jianzi.slide ?? null,

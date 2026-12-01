@@ -113,12 +113,37 @@ export function getTuningById(id: TuningId | string | null | undefined): Tuning 
   return TUNINGS.find((t) => t.id === id) ?? TUNINGS[0];
 }
 
+/**
+ * 弦序汉字。**下标即 0 起的弦序**：`STRING_TOKENS[0]` 是「一」——最粗最低的那根。
+ *
+ * 这几个字以前在四处各抄一份：`jianzi-pitch` 送音高查询、`player` 送排期与 MIDI 导出、
+ * 本文件的 `openStringMidi` / `nearestString`、调音器的弦标签，写的都是
+ * `STRING_TOKENS.indexOf(x) + 1`。写法一致所以看不出是重复，但只要有一处
+ * 改成 0 起、或表里多一个字，「散挑三」就会被算成二弦或四弦——音高差一个四度，
+ * 页面不报错、测试若只断言「能出声」也照样绿。
+ */
+export const STRING_TOKENS = "一二三四五六七";
+
+/** 汉字弦序（一～七）→ 1..7；空值或不认识返回 null。 */
+export function parseStringNumber(token: string | null | undefined): number | null {
+  if (!token) return null;
+  const index = STRING_TOKENS.indexOf(token);
+  return index < 0 ? null : index + 1;
+}
+
+/** 1..7 → 汉字弦序；越界返回 null。 */
+export function formatStringNumber(ordinal: number): string | null {
+  if (!Number.isInteger(ordinal) || ordinal < 1 || ordinal > STRING_TOKENS.length) {
+    return null;
+  }
+  return STRING_TOKENS[ordinal - 1];
+}
+
 /** 弦序（一～七）→ 该定弦下的空弦 MIDI 号；非法弦序返回 null。 */
 export function openStringMidi(stringNumber: string | null, tuning: TuningId): number | null {
-  if (!stringNumber) return null;
-  const index = "一二三四五六七".indexOf(stringNumber);
-  if (index < 0) return null;
-  return getTuningById(tuning).openMidi[index] ?? null;
+  const ordinal = parseStringNumber(stringNumber);
+  if (ordinal === null) return null;
+  return getTuningById(tuning).openMidi[ordinal - 1] ?? null;
 }
 
 /** 弦序 → 空弦频率（Hz）；基准音可调，默认 440。 */
@@ -212,7 +237,12 @@ export function nearestString(
     const target = concertPitch * Math.pow(2, (t.openMidi[i] - 69) / 12);
     const c = centsFrom(freq, target);
     if (best === null || Math.abs(c) < Math.abs(best.cents)) {
-      best = { stringNumber: "一二三四五六七"[i], index: i, target, cents: c };
+      best = {
+        stringNumber: formatStringNumber(i + 1) ?? "",
+        index: i,
+        target,
+        cents: c,
+      };
     }
   }
   return best;

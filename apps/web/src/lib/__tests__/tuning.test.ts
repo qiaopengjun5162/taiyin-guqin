@@ -9,6 +9,9 @@ import {
   getTuningById,
   openStringMidi,
   openStringFrequency,
+  parseStringNumber,
+  formatStringNumber,
+  STRING_TOKENS,
   centsFrom,
   nearestString,
   getTuning,
@@ -276,5 +279,47 @@ describe("定弦存储", () => {
     off();
     setTuning("zhengdiao");
     expect(hits).toBe(1);
+  });
+});
+
+/*
+ * 弦序汉字的换算以前在四个文件里各抄一份 `STRING_TOKENS.indexOf(x) + 1`：
+ * `jianzi-pitch`（送音高查询）、`player`（送排期 / MIDI）、`tuning`（空弦音高、
+ * 最近空弦匹配）、调音器的弦标签。写法一致，所以「重复」看不出来；
+ * 但任何一处改成 0 起、或表里多一个字，「散挑三」就会被算成二弦或四弦——
+ * 音高差一个四度，页面不报错。
+ *
+ * 现在只有 `STRING_TOKENS` 一份，下面钉住它的语义（下标 0 = 一弦）与两个方向的换算。
+ */
+describe("弦序换算", () => {
+  it("一～七 依次映射到 1..7，下标 0 就是「一」", () => {
+    for (let ordinal = 1; ordinal <= 7; ordinal++) {
+      expect(parseStringNumber(STRING_TOKENS[ordinal - 1])).toBe(ordinal);
+      expect(formatStringNumber(ordinal)).toBe(STRING_TOKENS[ordinal - 1]);
+    }
+    expect(STRING_TOKENS).toHaveLength(7);
+    expect(STRING_TOKENS[0]).toBe("一");
+    expect(STRING_TOKENS[6]).toBe("七");
+  });
+
+  it("往返一致", () => {
+    for (let ordinal = 1; ordinal <= 7; ordinal++) {
+      expect(parseStringNumber(formatStringNumber(ordinal))).toBe(ordinal);
+    }
+  });
+
+  it("空值、空串、不认识的字都返回 null（不是 0、不是 1）", () => {
+    expect(parseStringNumber(null)).toBeNull();
+    expect(parseStringNumber(undefined)).toBeNull();
+    expect(parseStringNumber("")).toBeNull();
+    expect(parseStringNumber("八")).toBeNull();
+    expect(parseStringNumber("三 ")).toBeNull();
+  });
+
+  it("越界序号返回 null，不把小提琴式的 0 当一弦", () => {
+    expect(formatStringNumber(0)).toBeNull();
+    expect(formatStringNumber(8)).toBeNull();
+    expect(formatStringNumber(1.5)).toBeNull();
+    expect(formatStringNumber(Number.NaN)).toBeNull();
   });
 });

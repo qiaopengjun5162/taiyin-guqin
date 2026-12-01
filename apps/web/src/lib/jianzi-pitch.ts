@@ -19,7 +19,7 @@
 
 import type { JianziState, JianpuNumber, JianpuOctave } from "./types";
 import { CONCERT_PITCH_DEFAULT } from "./concert-pitch";
-import { DEFAULT_TUNING, type TuningId } from "./tuning";
+import { DEFAULT_TUNING, parseStringNumber, type TuningId } from "./tuning";
 import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 /** 推算用的上下文：用哪种定弦、A4 定到多少。 */
@@ -142,9 +142,7 @@ export function huiFraction(hui: number, fen: string | null): number | null {
 function toWireQuery(state: JianziState) {
   const huiNum = state.hui ? chineseNumToHui(state.hui) : null;
   return {
-    stringNumber: state.stringNumber
-      ? "一二三四五六七".indexOf(state.stringNumber) + 1
-      : 0,
+    stringNumber: parseStringNumber(state.stringNumber) ?? 0,
     toneType: state.toneType ?? "",
     hui: huiNum,
     fenFraction: state.fen ? fenToFraction(state.fen) : null,
