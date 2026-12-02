@@ -75,7 +75,18 @@ describe("SvgJianziBlock", () => {
     const { container } = render(<SvgJianziBlock state={s} fontSize="48px" />);
     const div = container.firstChild as HTMLElement;
     expect(div.style.width).toBe("48px");
-    expect(parseFloat(div.style.height)).toBeCloseTo(67.2, 1);
+    // 1.3em：正文 1em + 泛音顶带/上下留白。2026-12-02 从 1.4em 收到 1.3em，
+    // 目的是让泛音列和散音列同高（旧值比字体块高 8px，一行里能看出参差）。
+    expect(parseFloat(div.style.height)).toBeCloseTo(62.4, 1);
+  });
+
+  it("泛音与非泛音方块总高一致，不因多一条「泛」带而变高", () => {
+    const fan = render(<SvgJianziBlock state={make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: "勹", stringNumber: "六" })} fontSize="40px" />);
+    const plain = render(<SvgJianziBlock state={make({ toneType: "按", leftFinger: "大", hui: "七", rightAction: "勹", stringNumber: "六" })} fontSize="40px" />);
+    const hFan = parseFloat((fan.container.firstChild as HTMLElement).style.height);
+    const hPlain = parseFloat((plain.container.firstChild as HTMLElement).style.height);
+    expect(hFan).toBeCloseTo(hPlain, 5);
+    expect(hFan).toBeCloseTo(52, 5);
   });
 
   it("renders all 7 string numbers", () => {

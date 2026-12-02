@@ -316,10 +316,10 @@ describe("ScoreView", () => {
       // 每节都撑满 grid 列，宽度由列决定 → 各节等宽、右边缘齐
       expect(groups.every((g) => g.style.width === "100%")).toBe(true);
 
-      // 最长节 4 音：4*72 + 3*12 gap + 16 小节线 = 340px 作为列宽下限
+      // 最长节 4 音：4*52 + 3*12 gap + 16 小节线 = 260px 作为列宽下限
       const shell = container.querySelector<HTMLElement>("[data-score-layout]")!;
       expect(shell.style.gridTemplateColumns).toBe(
-        "repeat(auto-fill, minmax(340px, 1fr))",
+        "repeat(auto-fill, minmax(260px, 1fr))",
       );
     });
 

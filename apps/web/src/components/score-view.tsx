@@ -7,6 +7,7 @@ import {
   groupIntoBars,
   equalBarWidth,
   NOTE_COLUMN_WIDTH,
+  SCORE_JIANZI_FONT_PX,
   type Bar,
 } from "@/lib/score-bars";
 import {
@@ -608,16 +609,18 @@ function NoteColumnView({
           }`}
         >
           {/*
-           * 减字字号 24px → 34px（2026-11-18 高清实拍后改）。
+           * 减字字号 24 → 34 → 40（2026-11-18 首次放大；2026-12-02 重定比例）。
            *
-           * 列宽 72px，而减字只占 24px——**比例 1:3，白扔了三分之二空间**。
-           * 3 倍屏放大看：部件之间的笔画糊成一团，「挑六」和一个单独的「勹」
-           * 几乎分不出来。谱面的作用是让人**读**，字小到读不出就是废的。
-           *
-           * 34px 仍留出 2 倍余量给「散」前缀、序号、结构记号与删除按钮，
-           * 不会撑破 72px 列宽（字体本身 1em = 1 个减字方块）。
+           * 34px 时列宽还是 72px，字只占 47%：远看是一排符号漂在白框里，
+           * 字与字之间空了 1.47em；3 倍屏放大看，「大七勾三」的部件也偏小。
+           * 现在字号 40px、列宽 52px，字占列宽 77%，净空 0.3em——先像一行字，
+           * 再谈读谱。列宽与字号必须同改，别只放大字号把列撑开。
            */}
-          <JianziBlock state={jianzi} fontSize="34px" compact={compact} />
+          <JianziBlock
+            state={jianzi}
+            fontSize={`${SCORE_JIANZI_FONT_PX}px`}
+            compact={compact}
+          />
         </div>
 
         {/* ── 谱面结构记号（少息/大息/再作/从头再作/入拍）：减字下方小注释 ── */}

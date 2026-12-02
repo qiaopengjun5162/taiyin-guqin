@@ -14,6 +14,7 @@ import {
   beatsPerBarFromLabel,
   NOTE_COLUMN_WIDTH,
   NOTE_COLUMN_GAP,
+  SCORE_JIANZI_FONT_PX,
 } from "../score-bars";
 import { createEmptyState } from "../jianzi";
 import type { NoteColumn, Duration } from "../types";
@@ -157,6 +158,17 @@ describe("equalBarWidth", () => {
   it("负间距被夹到 0，不会算出比音符还窄的小节", () => {
     const result = groupIntoBars(bars(2).flat(), 2);
     expect(equalBarWidth(result, -50)).toBe(2 * NOTE_COLUMN_WIDTH);
+  });
+});
+
+describe("谱面字距（2026-12-02 实拍后定）", () => {
+  it("减字至少占列宽 70%，不许缩在空框中间", () => {
+    // 旧值 34 / 72 = 47%：远看是一排孤立符号，不是一行谱。
+    expect(SCORE_JIANZI_FONT_PX / NOTE_COLUMN_WIDTH).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it("字与列边至少留 8px 呼吸，放大字号时不挤掉笔画", () => {
+    expect(NOTE_COLUMN_WIDTH - SCORE_JIANZI_FONT_PX).toBeGreaterThanOrEqual(8);
   });
 });
 

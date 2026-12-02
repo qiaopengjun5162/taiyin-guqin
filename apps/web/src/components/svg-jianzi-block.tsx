@@ -180,6 +180,37 @@ export function SvgJianziBlock({
   // fontSize may contain "px" like "36px" or "24px"
   const numPx = parseFloat(fontSize);
 
+  /*
+   * 方块 = 1em 正文 + 上下留白，两种情况的**总高都是 1.3em**。
+   *
+   * 泛音要在正文上方多留一条 0.3em 的「泛」带，否则那个字只能压在「大」的起笔上；
+   * 没有泛音时上下各留 0.15em。总高必须一致——旧实现统一 1.4em，比字体块（1.2em
+   * 行盒）高 8px，同一行里泛音列和散音列一高一低，肉眼能看出参差。
+   */
+  const hasFanBand = topKey === "top_fan";
+  const blockHeight = numPx * 1.3;
+  const bodyTop = numPx * (hasFanBand ? 0.3 : 0.15);
+
+  /*
+   * 部件坐标：单位是「正文 em 的百分比」。方块宽就是 1em，所以 x 直接当百分比用，
+   * y 要加上 bodyTop 再乘 numPx（不能用百分比——方块高 1.3em，百分比会串味）。
+   *
+   * 这些数字不是手调的，是**从字体自带的合成结果里量出来的**（2026-12-02）：
+   * 600px 渲染「大七勾六 / 大九勾五 / 中七挑四 / 散勾六 / 大七六勾三」，
+   * 逐个连通域取包围盒再换成 em 百分比（脚本 .tmp-ink.mjs，临时、未入库）。
+   *
+   * 旧表与字体差得很远，所以远看像「一个框里散着几块零件」，不像一个字：
+   *   · 大 与 七 之间空 26%，字体里只空 1.3%（两块几乎相接）；
+   *   · 右手外壳占满 100% 宽，字体里只有 65%——外壳是字的骨架，不顶格；
+   *   · 大 只有 28% 高、七 只有 27%，字体里是 34.5% / 32%。
+   */
+  const part = (x: number, y: number, w: number, h: number) => ({
+    left: `${x}%`,
+    top: bodyTop + (y / 100) * numPx,
+    width: `${w}%`,
+    height: (h / 100) * numPx,
+  });
+
   // data-jianzi-block 是「这是一个减字方块」的 DOM 锚点：块内文字构件的字号
   // 按方块尺寸等比缩放（如 30px 方块的左手指法只有 8.4px），不是正文小字，
   // 可读性审查脚本据此排除，见 scripts/audit-readability.mjs。
@@ -187,30 +218,49 @@ export function SvgJianziBlock({
     <div
       data-jianzi-block=""
       className="relative inline-flex items-center justify-center select-none"
-      style={{ width: numPx, height: numPx * 1.4 }}
+      style={{ width: numPx, height: blockHeight }}
     >
       {/* ── 顶帽（音色标记） ──
-          原 44%×16% 是 1.96 的扁槽：「散」字形 1.95 撑满(99%)、「泛」1.02 只填 52%，
-          两者视觉大小差一倍。收窄加高到 1.43 后散/泛填充率约 73%/71%，大小趋一致。 */}
-      {topEntry?.bbox && (
-        <div
-          className="absolute left-1/2 -translate-x-1/2"
-          style={{ top: "2%", width: "38%", height: "19%" }}
+          泛音：「泛」用正文字体写，不用字体里的顶帽 path——那个 path 在 40px 方块里
+          只剩 16.8px 宽，三点水糊成一个点，读起来像「反」。它是音色标记、不是谱字主体，
+          宁可换正文字体也要让人认出这个字。0.24em 高，落在上面那条 0.3em 顶带里。
+          散音：字形是一道横贯的「散」，量出来是 x 19.2%~80.5%、y 4.4%~32.6%（em）。
+          以前把它塞进 42% 宽的顶帽里，只有量出来的一半宽。 */}
+      {topKey === "top_fan" ? (
+        <span
+          className="absolute left-1/2 -translate-x-1/2 select-none"
+          style={{
+            // 略微上提：0.3em 的顶带减去 0.24em 的字身，剩下的 0.06em 才是
+            // 「泛」和下面「大」之间真正的净空。顶到 0 会让两点水和「大」的横粘住。
+            top: -0.02 * numPx,
+            fontFamily: "'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
+            fontSize: numPx * 0.24,
+            lineHeight: 1,
+            color: "#1c1b1a",
+          }}
         >
-          <GlyphSVG d={topEntry.d} bbox={topEntry.bbox} />
-        </div>
+          泛
+        </span>
+      ) : (
+        topEntry?.bbox && (
+          <div className="absolute" style={part(19.2, 4.4, 61.3, 28.2)}>
+            <GlyphSVG d={topEntry.d} bbox={topEntry.bbox} />
+          </div>
+        )
       )}
 
       {/* ── 左手指法（左上象限） ──
-          「注」是三点水，字体把它排在谱字左沿、把「大」整体右移让位。
-          SVG 里靠这里让槽：有注时左手指法缩一点、往右挪，给三点水腾出左沿。 */}
+          量出来 x 12.3%~49.5%、y -1.9%~33.7%：几乎顶到方块上沿，右边紧贴「七」。
+          旧槽 34% 宽、从 19% 起，等于把字缩小又推离中线，两块之间空出一大截。
+          「注」是三点水，字体把它排在谱字左沿、把「大」整体右移让位，
+          SVG 里靠这里让槽：缩小一点、往右挪，给三点水腾出左沿。 */}
       {lhEntry?.bbox && (
         <div
           className="absolute"
           style={
             state.slide === "注" && toneType !== "泛"
-              ? { top: "17%", left: "15%", width: "30%", height: "24%" }
-              : { top: "17%", left: "3%", width: "34%", height: "24%" }
+              ? part(17, 0, 33, 31)
+              : part(12.3, -1.9, 37.2, 35.6)
           }
         >
           <GlyphSVG d={lhEntry.d} bbox={lhEntry.bbox} />
@@ -220,8 +270,8 @@ export function SvgJianziBlock({
         <span
           className="absolute"
           style={{
-            top: "28%",
-            left: "18%",
+            top: bodyTop + 0.13 * numPx,
+            left: "20%",
             transform: "translate(-50%, -50%)",
             fontSize: numPx * 0.28,
             fontFamily: "'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
@@ -233,24 +283,22 @@ export function SvgJianziBlock({
         </span>
       )}
 
-      {/* ── 徽位（右上象限） ── */}
+      {/* ── 徽位（右上象限） ──
+          量出来 x 50.8%~87%、y -0.7%~36.3%。下端会探进外壳上沿——
+          字体里本来就咬在一起，不是重叠错误，别为了「不重叠」把它往上推。 */}
       {huiEntry?.bbox && (
-        <div
-          className="absolute"
-          style={{ top: "17%", right: "3%", width: "34%", height: "22%" }}
-        >
+        <div className="absolute" style={part(50.8, -0.7, 36.2, 37)}>
           <GlyphSVG d={huiEntry.d} bbox={huiEntry.bbox} />
         </div>
       )}
 
-      {/* ── 分位（徽位下方） ──
-          槽位宽高比需贴近字形本身（约 0.74 竖长）：原 26%×9% 是 2.06 的扁槽，
-          preserveAspectRatio=meet 等比缩放后填充率仅 38%，分位被压得极小。 */}
+      {/* ── 分位（徽位正下方） ──
+          量「大七六勾三」：分字落在 x 55.8%~81.6%、y 15%~33%，正贴在徽位下沿。
+          旧槽挂在右上角（right 3%、宽 11%），比量出来的小一半、也偏右，
+          远看像徽位旁边的一粒芝麻。槽宽高比贴着字形（约 1.3 宽扁），
+          扁槽会让 preserveAspectRatio=meet 把分位压得更小。 */}
       {fenEntry?.bbox && (
-        <div
-          className="absolute"
-          style={{ top: "38%", right: "3%", width: "11%", height: "12%" }}
-        >
+        <div className="absolute" style={part(56, 15, 25, 19)}>
           <GlyphSVG d={fenEntry.d} bbox={fenEntry.bbox} />
         </div>
       )}
@@ -260,8 +308,8 @@ export function SvgJianziBlock({
         <span
           className="absolute"
           style={{
-            top: "44%",
-            right: "3%",
+            top: bodyTop + 0.2 * numPx,
+            left: "58%",
             fontSize: numPx * 0.2,
             fontFamily: "'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
             color: "#1c1b1a",
@@ -275,16 +323,16 @@ export function SvgJianziBlock({
       {/* ── 内折装饰记号（绰/注/急） ──
           字体把这些笔画用 GPOS 压在谱字块里：绰是夹在「大」和徽位之间的一个短竖，
           注是沿左沿排开的三点水，急是同一位置的横折（与绰同槽）。
-          SVG 没有 GPOS，位置靠这里的槽位给。
-          槽宽高比贴着字形本身（绰 226×213≈1.06、急 274×218≈1.26、注 223×670≈0.33），
+          SVG 没有 GPOS，位置靠这里的槽位给。槽宽高比贴着字形本身
+          （绰 226×213≈1.06、急 274×218≈1.26、注 223×670≈0.33），
           扁槽会让 preserveAspectRatio=meet 把字形缩得很小。 */}
       {slideEntry?.bbox && !isTailSlide && (
         <div
           className="absolute"
           style={
             state.slide === "注"
-              ? { top: "14%", left: "0%", width: "21%", height: "48%" }
-              : { top: "28%", left: "30%", width: "22%", height: "16%" }
+              ? part(0, -6.2, 21, 59.3)
+              : part(30, 11.1, 22, 19.8)
           }
         >
           <GlyphSVG d={slideEntry.d} bbox={slideEntry.bbox} />
@@ -296,25 +344,22 @@ export function SvgJianziBlock({
           「大九六勾四细吟」是 1em 方块 + 右侧小字；塞进内折槽会散成 1.5em）。
           字形本身接近方形（约 320×350），槽也按近方形给，别用扁槽压小。 */}
       {slideEntry?.bbox && isTailSlide && (
-        <div
-          className="absolute"
-          style={{ bottom: "4%", right: "0%", width: "24%", height: "20%" }}
-        >
+        <div className="absolute" style={part(76, 76, 24, 20)}>
           <GlyphSVG d={slideEntry.d} bbox={slideEntry.bbox} />
         </div>
       )}
 
       {/* ── 右手（下半部） ──
+          量出来 x 14.3%~79.5%、y 33.6%~100%：外壳不是画框，左右各留一成半空。
+          旧槽左右顶格（width 100%）、又只给 58% 高，等于把勾放大到满格再压扁，
+          跟上面的大/七完全不是一套比例——「拼装感」主要就来自这里。
           勾/挑/劈/打/摘 是半包围外壳，弦序嵌在壳里；
-          「抹」（木）不是包围结构——字体把木排在中间、弦序排在它**下面**，
-          所以抹要收窄让出底部，否则「四」会被木的撇捺压掉。 */}
+          「抹」（木）不是包围结构——字体把木排在中间、弦序排在它**下面**。 */}
       {actionEntry?.bbox && (
         <div
           className="absolute"
           style={
-            isFlatAction
-              ? { bottom: "19%", left: 0, width: "100%", height: "42%" }
-              : { bottom: "1%", left: 0, width: "100%", height: "56%" }
+            isFlatAction ? part(0, 24.7, 100, 51.9) : part(14.3, 33.6, 65.2, 66.4)
           }
         >
           <GlyphSVG d={actionEntry.d} bbox={actionEntry.bbox} />
@@ -324,21 +369,16 @@ export function SvgJianziBlock({
       {/* ── 弦序（嵌入右手壳内；抹时排在木下方） ── */}
       {strEntry?.bbox && actionEntry && (
         <div
-          className="absolute left-1/2 -translate-x-1/2"
+          className="absolute"
           style={
-            isFlatAction
-              ? { bottom: "0%", width: "32%", height: "17%" }
-              : { bottom: "19%", width: "28%", height: "20%" }
+            isFlatAction ? part(34, 79, 32, 21) : part(29, 45.5, 36, 36)
           }
         >
           <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} />
         </div>
       )}
       {strEntry?.bbox && !actionEntry && (
-        <div
-          className="absolute left-1/2 -translate-x-1/2"
-          style={{ bottom: "22%", width: "38%", height: "28%" }}
-        >
+        <div className="absolute" style={part(31, 38.3, 38, 34.6)}>
           <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} />
         </div>
       )}

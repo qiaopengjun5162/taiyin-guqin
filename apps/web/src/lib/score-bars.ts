@@ -81,11 +81,19 @@ export function groupIntoBars(notes: NoteColumn[], beatsPerBar: number): Bar[] {
 /**
  * 单个音符在谱面上的基准宽度（px）。
  *
- * 与 `ScoreView` 里音符列的 `w-[72px]` 是同一个数——等宽小节的宽度就是
- * 拿它乘出来算的。抽成常量是为了让「排版算宽度」和「渲染定宽度」不会
- * 各写一份然后悄悄漂开（漂了的表现是等宽小节右边缘参差）。
+ * 与 `ScoreView` 里音符列的宽度是同一个数——等宽小节的宽度就是拿它乘出来算的。
+ * 抽成常量是为了让「排版算宽度」和「渲染定宽度」不会各写一份然后悄悄漂开
+ * （漂了的表现是等宽小节右边缘参差）。
+ *
+ * 2026-12-02：72 → 52。旧值按「列里还要放序号/简谱/歌词」定，但减字只有 34px，
+ * 字左右各空 19px，加 12px 列距后字与字之间空了 1.47em——远看是一排孤立的符号，
+ * 不是一行谱。现在列宽 = 1.3em（40px 字 + 12px 呼吸），字间净空 0.3em，
+ * 接近刻本的连续感，又不至于挤到笔画相碰。
  */
-export const NOTE_COLUMN_WIDTH = 72;
+export const NOTE_COLUMN_WIDTH = 52;
+
+/** 谱面减字字号（px）。与列宽一起决定「字在列里占多大」，改一个必须改另一个。 */
+export const SCORE_JIANZI_FONT_PX = 40;
 
 /** 相邻音符列的间距（px），对应 flow / barline 布局里的 `gap-3`。 */
 export const NOTE_COLUMN_GAP = 12;
