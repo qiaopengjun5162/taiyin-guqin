@@ -95,6 +95,20 @@ export const NOTE_COLUMN_WIDTH = 52;
 /** 谱面减字字号（px）。与列宽一起决定「字在列里占多大」，改一个必须改另一个。 */
 export const SCORE_JIANZI_FONT_PX = 40;
 
+/**
+ * 减字方块的行盒高度，单位 em（相对减字字号）。
+ *
+ * 两条渲染路径（字体 GSUB 连字 / SVG 积木）**必须共用这一个数**。
+ * 2026-12-02 之前是各写一份：字体分支 `lineHeight: 1.2`（40px 字 → 48px 行盒），
+ * SVG 分支 `1.3em`（52px）。同一行谱里高音（字体）比泛音（SVG）矮 4px，
+ * 混排时行高参差，像两套字号并排——量列高才看得出来，肉眼看是"这行有点抖"。
+ *
+ * 取 1.3 而不是 1.2：SVG 分支的部件是按 1.3em 排布的（泛音带 0.3em +
+ * 字身 0.85em + 下沿 0.15em），压到 1.2 会把槽位整体挤扁；字体分支放大到 1.3
+ * 只是上下各多 2px 留白，字形大小不变。
+ */
+export const SCORE_JIANZI_BLOCK_EM = 1.3;
+
 /** 相邻音符列的间距（px），对应 flow / barline 布局里的 `gap-3`。 */
 export const NOTE_COLUMN_GAP = 12;
 

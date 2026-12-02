@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { render } from "@testing-library/react";
 import { JianziBlock } from "../jianzi-block";
 import { createEmptyState } from "@/lib/jianzi";
+import { SCORE_JIANZI_BLOCK_EM } from "@/lib/score-bars";
 import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import type { JianziState } from "@/lib/types";
 
@@ -113,5 +114,34 @@ describe("JianziBlock 急（急弹记号）", () => {
     });
     const { container } = render(<JianziBlock state={s} />);
     expect(container.querySelector("svg")).not.toBeNull();
+  });
+});
+
+/*
+ * 两条渲染路径的方块高度必须同源（2026-12-02）。
+ *
+ * 改之前各写一份：字体分支 `lineHeight: 1.2`（40px 字 → 48px 行盒），
+ * SVG 分支 `1.3em`（52px）。同一行谱里散音（字体）比泛音（SVG）矮 4px，
+ * 混排时行高参差——实测列高中位数 145.5 vs 155.5，肉眼看是「这行有点抖」。
+ * 这两条断言锁的是「两边都读同一个常量」，不是某个具体数值；
+ * 常量本身改了也不会红，只有某一侧又被写死才会红。
+ */
+describe("减字方块高度：字体分支与 SVG 分支同源", () => {
+  it("字体分支的行盒倍数取自 SCORE_JIANZI_BLOCK_EM，不是写死的 1.2", () => {
+    const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
+    const { container } = render(<JianziBlock state={s} fontSize="40px" />);
+    const div = container.firstChild as HTMLElement;
+    expect(div.style.lineHeight).toBe(String(SCORE_JIANZI_BLOCK_EM));
+  });
+
+  it("40px 字时两分支块高相等（字体 1.3em 行盒 = SVG 52px）", () => {
+    const fontState = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
+    const svgState = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: "勹", stringNumber: "三" });
+    const a = render(<JianziBlock state={fontState} fontSize="40px" />);
+    const b = render(<JianziBlock state={svgState} fontSize="40px" />);
+    const fontBox =
+      parseFloat((a.container.firstChild as HTMLElement).style.lineHeight) * 40;
+    const svgBox = parseFloat((b.container.firstChild as HTMLElement).style.height);
+    expect(fontBox).toBeCloseTo(svgBox, 5);
   });
 });

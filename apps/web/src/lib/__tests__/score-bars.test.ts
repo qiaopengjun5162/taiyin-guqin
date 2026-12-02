@@ -15,6 +15,7 @@ import {
   NOTE_COLUMN_WIDTH,
   NOTE_COLUMN_GAP,
   SCORE_JIANZI_FONT_PX,
+  SCORE_JIANZI_BLOCK_EM,
 } from "../score-bars";
 import { createEmptyState } from "../jianzi";
 import type { NoteColumn, Duration } from "../types";
@@ -169,6 +170,18 @@ describe("谱面字距（2026-12-02 实拍后定）", () => {
 
   it("字与列边至少留 8px 呼吸，放大字号时不挤掉笔画", () => {
     expect(NOTE_COLUMN_WIDTH - SCORE_JIANZI_FONT_PX).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("减字方块行盒高度（两条渲染路径共用，2026-12-02）", () => {
+  it("不低于 1.3em——SVG 槽位按 1.3em 排布，压小会把泛音带挤扁", () => {
+    // 1.3 = 泛音带 0.3 + 字身 0.85 + 下沿 0.15。低于这个数时 SVG 分支的
+    // 槽位百分比换算会把部件压扁；而且字体分支的行盒也要跟着它，不能各写一份。
+    expect(SCORE_JIANZI_BLOCK_EM).toBeGreaterThanOrEqual(1.3);
+  });
+
+  it("不超过 1.5em——再高就会在字上下堆出可见空白，一行谱散开", () => {
+    expect(SCORE_JIANZI_BLOCK_EM).toBeLessThanOrEqual(1.5);
   });
 });
 

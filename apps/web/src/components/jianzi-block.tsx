@@ -2,6 +2,7 @@
 
 import type { JianziState } from "@/lib/types";
 import { jianziToText } from "@/lib/jianzi";
+import { SCORE_JIANZI_BLOCK_EM } from "@/lib/score-bars";
 import { SvgJianziBlock } from "./svg-jianzi-block";
 
 const JIANZI_FONT = '"WangJiJianZiPuKaiTi", "KaiTi", "STKaiti", "Ma Shan Zheng", "Noto Serif SC", serif';
@@ -64,7 +65,9 @@ export function JianziBlock({
         color: "#1c1b1a",
         fontVariantLigatures: "common-ligatures",
         fontFeatureSettings: '"liga" on, "clig" on',
-        lineHeight: 1.2,
+        // 与 SVG 分支共用同一个行盒高度。写死 1.2 时字体块比 SVG 块矮 4px，
+        // 同一行里散音与泛音一高一低（见 score-bars.ts 的 SCORE_JIANZI_BLOCK_EM）。
+        lineHeight: SCORE_JIANZI_BLOCK_EM,
         textDecoration: "none",
       }}
     >

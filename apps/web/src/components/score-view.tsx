@@ -604,7 +604,13 @@ function NoteColumnView({
         <div
           onMouseEnter={() => setLinkHover("jianzi")}
           onMouseLeave={() => setLinkHover(null)}
-          className={`rounded transition-shadow ${
+          /*
+           * `flex justify-center` 不只是居中：减字块是 inline-flex，放在 block 容器里
+           * 会按基线排，底部留下 6px 的 descent 空白（实测宿主 58px 装 52px 的块）。
+           * 这 6px 全部堆在减字与下方节奏线之间，一行谱看下来字下面像空了一块。
+           * 改成 flex 容器后宿主高就等于块高，两条渲染路径一起收紧。
+           */
+          className={`flex justify-center rounded transition-shadow ${
             linkHover === "jianpu" ? "ring-1 ring-amber-400/60 bg-amber-50/40" : ""
           }`}
         >

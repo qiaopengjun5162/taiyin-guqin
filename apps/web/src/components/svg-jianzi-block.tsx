@@ -3,6 +3,7 @@
 import type { JianziState } from "@/lib/types";
 import { SVG_PATHS } from "@/lib/svg-paths";
 import { fenToGlyph, isInlineMark } from "@/lib/jianzi";
+import { SCORE_JIANZI_BLOCK_EM } from "@/lib/score-bars";
 
 // ── mapped into svg path keys ──────────────────
 
@@ -184,11 +185,12 @@ export function SvgJianziBlock({
    * 方块 = 1em 正文 + 上下留白，两种情况的**总高都是 1.3em**。
    *
    * 泛音要在正文上方多留一条 0.3em 的「泛」带，否则那个字只能压在「大」的起笔上；
-   * 没有泛音时上下各留 0.15em。总高必须一致——旧实现统一 1.4em，比字体块（1.2em
-   * 行盒）高 8px，同一行里泛音列和散音列一高一低，肉眼能看出参差。
+   * 没有泛音时上下各留 0.15em。总高与字体分支共用 `SCORE_JIANZI_BLOCK_EM`
+   * ——各写一份时（这里 1.3 / 字体块 1.2 行盒）同一行里泛音列和散音列差 4px，
+   * 肉眼不看列高也能觉出"这行有点抖"。
    */
   const hasFanBand = topKey === "top_fan";
-  const blockHeight = numPx * 1.3;
+  const blockHeight = numPx * SCORE_JIANZI_BLOCK_EM;
   const bodyTop = numPx * (hasFanBand ? 0.3 : 0.15);
 
   /*
@@ -223,18 +225,25 @@ export function SvgJianziBlock({
       {/* ── 顶帽（音色标记） ──
           泛音：「泛」用正文字体写，不用字体里的顶帽 path——那个 path 在 40px 方块里
           只剩 16.8px 宽，三点水糊成一个点，读起来像「反」。它是音色标记、不是谱字主体，
-          宁可换正文字体也要让人认出这个字。0.24em 高，落在上面那条 0.3em 顶带里。
+          宁可换正文字体也要让人认出这个字。字号 0.3em，正好填满上面那条 0.3em 顶带，
+          底边贴住「大」的上沿（顶带再窄就只能缩字，缩到 0.24em 就与主字脱开）。
           散音：字形是一道横贯的「散」，量出来是 x 19.2%~80.5%、y 4.4%~32.6%（em）。
           以前把它塞进 42% 宽的顶帽里，只有量出来的一半宽。 */}
       {topKey === "top_fan" ? (
         <span
           className="absolute left-1/2 -translate-x-1/2 select-none"
           style={{
-            // 略微上提：0.3em 的顶带减去 0.24em 的字身，剩下的 0.06em 才是
-            // 「泛」和下面「大」之间真正的净空。顶到 0 会让两点水和「大」的横粘住。
-            top: -0.02 * numPx,
+            /*
+             * 0.28em、下移 0.01em。三个约束同时满足才好看：
+             *   ① 底边落在 11.6px，贴住左手槽顶（-1.9% ≈ 11.24px），不压「大」的起笔；
+             *   ② 顶边落在 0.4px，与块顶留 0.4px，加上列内 4px 净空，不与上方简谱数字粘住；
+             *   ③ 字号不小于 0.24em——再小就与主字脱开成两截，放大看像两个字。
+             * 试过 0.3em + 上提 0.02em：字更大，但顶边越过块顶 0.8px，和简谱数字 5 挤成
+             * 「5泛」一坨，整行第一眼的注意力全被这个标记抢走。宁可小一号，也要留出呼吸。
+             */
+            top: 0.01 * numPx,
             fontFamily: "'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
-            fontSize: numPx * 0.24,
+            fontSize: numPx * 0.28,
             lineHeight: 1,
             color: "#1c1b1a",
           }}
