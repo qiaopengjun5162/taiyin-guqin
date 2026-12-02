@@ -64,6 +64,41 @@ describe("SvgJianziBlock", () => {
     expect(container.firstChild).not.toBeNull();
   });
 
+  it("弦序只有「抹」这一处非等比缩放，别的分支不许跟着扁", () => {
+    /*
+     * 字体把弦序**压成横条**排：「大九六抹四」600px 实测，「四」的墨迹是
+     * x 20.2%~80%（59.8% 宽）、y 73%~99.8%（26.8% 高），而字形本身接近方形（0.95）。
+     * 等比缩放塞进扁槽只剩 20% 宽——看起来像木底下的一粒芝麻。
+     * 所以只给 isFlatAction 的弦序开 stretch，同一套槽位在别处必须还是 meet，
+     * 否则打/摘、十三徽带分位的所有字形都会被拉扁。
+     */
+    const flat = render(
+      <SvgJianziBlock
+        state={make({
+          toneType: "按", leftFinger: "大", hui: "九",
+          slide: "绰", rightAction: "木", stringNumber: "四",
+        })}
+      />,
+    );
+    const stretched = [...flat.container.querySelectorAll("svg")].filter(
+      (s) => s.getAttribute("preserveAspectRatio") === "none",
+    );
+    expect(stretched.length, "抹的弦序应非等比").toBe(1);
+
+    const other = render(
+      <SvgJianziBlock
+        state={make({
+          toneType: "按", leftFinger: "大", hui: "十三",
+          fen: "六分", rightAction: "勹", stringNumber: "四",
+        })}
+      />,
+    );
+    const otherStretched = [...other.container.querySelectorAll("svg")].filter(
+      (s) => s.getAttribute("preserveAspectRatio") === "none",
+    );
+    expect(otherStretched.length, "十三徽带分位不该改缩放方式").toBe(0);
+  });
+
   it("compact mode removes top hat (no toneType)", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<SvgJianziBlock state={s} compact />);

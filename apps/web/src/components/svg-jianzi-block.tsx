@@ -104,14 +104,19 @@ interface BBox {
  * 字体提取的 SVG path 使用 font coordinate space（原点在左下），
  * 而 SVG viewBox 的原点在左上，因此需要 y 翻转 + 平移。
  */
-function GlyphSVG({ d, bbox }: { d: string; bbox: BBox }) {
+function GlyphSVG({ d, bbox, stretch = false }: { d: string; bbox: BBox; stretch?: boolean }) {
   const w = bbox.xMax - bbox.xMin;
   const h = bbox.yMax - bbox.yMin;
   if (w <= 0 || h <= 0) return null;
   return (
     <svg
       viewBox={`${bbox.xMin} 0 ${w} ${h}`}
-      preserveAspectRatio="xMidYMid meet"
+      /*
+       * 默认等比（meet）。字体里的弦序是**压扁排**的（「大九六抹四」实测「四」占
+       * 54% 宽 × 20% 高，而字形本身接近方形 0.95），等比缩放塞进扁槽只剩 20% 宽，
+       * 看起来像木底下的一粒芝麻。要追平字体就得非等比缩放，只有弦序这一处这么用。
+       */
+      preserveAspectRatio={stretch ? "none" : "xMidYMid meet"}
       className="w-full h-full"
     >
       <g transform={`scale(1, -1) translate(0, ${-bbox.yMax})`}>
@@ -368,7 +373,17 @@ export function SvgJianziBlock({
         <div
           className="absolute"
           style={
-            isFlatAction ? part(0, 24.7, 100, 51.9) : part(14.3, 33.6, 65.2, 66.4)
+            // 抹（木）的槽按字体自带的合成结果配：「大九六抹四」600px 渲染实测，
+            // 木的墨迹是 x 11.7%~88.2%（76.5% 宽）、y 24%~71%（47% 高）。
+            // 旧值 part(0, 24.7, 100, 51.9) 让木占到 84.8% 宽、下沿伸到 76.6%——
+            // 比字体大一圈、还低 5.6%，正好压在下面那个弦序上（放大看像「四」被木的撇按住了）。
+            // 槽的宽高比要与字形一致（rh_mo 是 768×470 ≈ 1.63），否则 meet 会先按一边缩，
+            // 白占一块地方还显小。
+            //
+            // ⚠ 弦序仍是扁的：字体把弦序压成 54%×20% 的横条，这里是等比缩放（meet），
+            // 方形字形塞进扁槽只能得到 20% 宽。要完全追平得改 GlyphSVG 用非等比缩放，
+            // 那会牵动打/摘、十三徽带分位等所有 SVG 分支，没在这一轮做。
+            isFlatAction ? part(12, 24, 76, 47) : part(14.3, 33.6, 65.2, 66.4)
           }
         >
           <GlyphSVG d={actionEntry.d} bbox={actionEntry.bbox} />
@@ -380,10 +395,14 @@ export function SvgJianziBlock({
         <div
           className="absolute"
           style={
-            isFlatAction ? part(34, 79, 32, 21) : part(29, 45.5, 36, 36)
+            // 抹时弦序排在木的下方。字体里弦序的墨迹是 x 20.2%~80%（59.8% 宽）、
+            // y 73%~99.8%（26.8% 高）——**横条**，比字形本身的 0.95 宽高比扁 2.3 倍，
+            // 所以这一处要 stretch。旧值 part(34,79,32,21) 等比缩放后只剩 20% 宽，
+            // 像木底下的一粒芝麻。
+            isFlatAction ? part(20, 73, 60, 27) : part(29, 45.5, 36, 36)
           }
         >
-          <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} />
+          <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} stretch={isFlatAction} />
         </div>
       )}
       {strEntry?.bbox && !actionEntry && (
