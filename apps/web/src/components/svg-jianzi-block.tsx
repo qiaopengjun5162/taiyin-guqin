@@ -184,6 +184,8 @@ export function SvgJianziBlock({
    * 「注」是竖排三点水，现有左沿位置读起来像偏旁，是实测最清楚的一版，不动。
    */
   const isFlatInline = isFlatAction && Boolean(slideEntry) && !isTailSlide && state.slide !== "注";
+  /** 抹 + 吟猱尾饰：弦序要让位，否则 60% 横条会粘住右下角的尾饰。 */
+  const hasTail = isFlatAction && isTailSlide && Boolean(slideEntry);
 
   // 左手指法 亻 无 svg path -> 用系统楷体回退
   const textFinger: string | null =
@@ -463,10 +465,18 @@ export function SvgJianziBlock({
             // y 73%~99.8%（26.8% 高）——**横条**，比字形本身的 0.95 宽高比扁 2.3 倍，
             // 所以这一处要 stretch。旧值 part(34,79,32,21) 等比缩放后只剩 20% 宽，
             // 像木底下的一粒芝麻。
+            //
+            // 带吟猱尾饰时收窄到 52%：尾饰槽从 x 76% 起，弦序 60% 宽会占到 x 80%，
+            // 两者在 x 76~80% 交叠 4%——放大看「四」的右端直接粘住「吟/猱」的起笔，
+            // 读成一个错字。收窄后右沿 72%，与尾饰留 4% 净空。
+            // 这也更贴字体：字体带尾饰时弦序挪到右侧列、只有 35.7% 宽（见 probe-tail.py）。
+            // 只在 isTailSlide 时收：绰/急是内折记号（在字中间），弦序仍用满宽。
             isFlatInline
               ? part(28, 75, 60, 27)
               : isFlatAction
-                ? part(20, 73, 60, 27)
+                ? hasTail
+                  ? part(20, 73, 52, 27)
+                  : part(20, 73, 60, 27)
                 : part(22.2, 46, 41.6, 39.6)
           }
         >

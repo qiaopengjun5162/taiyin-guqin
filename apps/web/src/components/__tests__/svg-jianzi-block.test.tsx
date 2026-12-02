@@ -145,6 +145,47 @@ describe("SvgJianziBlock", () => {
     expect(gou.action.width).toBe("65.2%");
   });
 
+  it("抹 + 吟猱尾饰：弦序让位，不许粘住右下角记号", () => {
+    /*
+     * 尾饰槽从 x 76% 起；抹的弦序是 60% 横条（x 20~80%），两者交叠 4%。
+     * 放大看「四」的右端直接接上「吟/猱」的起笔，读成一个错字。
+     * 字体带尾饰时弦序挪到右侧、只有 35.7% 宽——收窄反而更贴字体。
+     */
+    const read = (slide: string) => {
+      const { container } = render(
+        <SvgJianziBlock
+          fontSize="40px"
+          state={make({
+            toneType: "按", leftFinger: "大", hui: "九",
+            slide: slide as JianziState["slide"], rightAction: "木", stringNumber: "四",
+          })}
+        />,
+      );
+      const get = (name: string) => {
+        const el = container.querySelector(`[data-part="${name}"]`) as HTMLElement | null;
+        return el?.style;
+      };
+      return { str: get("str")!, tail: get("slide-tail"), action: get("action")! };
+    };
+
+    for (const mark of ["吟", "猱", "细吟", "飞猱"]) {
+      const r = read(mark);
+      expect(r.tail, `${mark} 尾饰缺失`).toBeTruthy();
+      const strRight = parseFloat(r.str.left) + parseFloat(r.str.width);
+      const tailLeft = parseFloat(r.tail!.left);
+      expect(strRight, `${mark}：弦序右沿不能压进尾饰`).toBeLessThanOrEqual(tailLeft);
+      expect(parseFloat(r.str.width), `${mark}：弦序要收窄到 52%`).toBe(52);
+      expect(r.action.width, `${mark}：木不跟着缩`).toBe("76.8%");
+    }
+
+    // 内折记号（绰）与注不走让位：前者在字中间，后者在左沿。
+    const chuo = read("绰");
+    expect(parseFloat(chuo.str.width)).toBe(60);
+    expect(chuo.tail).toBeUndefined();
+    const zhu = read("注");
+    expect(parseFloat(zhu.str.width)).toBe(60);
+  });
+
   it("分位是竖条，槽不许做成横扁框，也不许盖在徽位上", () => {
     /*
      * 2026-12-02 实测：分位字（三分/六分/八分/半）在字体里是**竖长条**，
