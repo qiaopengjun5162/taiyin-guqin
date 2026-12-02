@@ -199,6 +199,18 @@ export function SvgJianziBlock({
   const bodyTop = numPx * (hasFanBand ? 0.3 : 0.15);
 
   /*
+   * 带分位时徽位要让位。
+   *
+   * 字体里「九徽六分」是**一个合体字形**（sm_9.6，268×379）：设计师把「九」重画成
+   * 26.8% 宽的瘦版、把「六分」压扁垫在下面，两者一起塞进一个 em 方块。
+   * SVG 手里只有独立的「九」（36.8% 宽）和独立的分位字（26.6% 宽的竖长条），
+   * 两个都按原尺寸摆必然打架——这就是「分位糊在徽位上」的根。
+   * 所以带分位时徽位按合体的宽度收窄到 27%，分位沿徽位右下竖向排开，
+   * 两块的纵向范围 5%~30.7% 与 28%~50.7% 只交叠 2.7%，读得出是两个字。
+   */
+  const hasFen = Boolean(fen);
+
+  /*
    * 部件坐标：单位是「正文 em 的百分比」。方块宽就是 1em，所以 x 直接当百分比用，
    * y 要加上 bodyTop 再乘 numPx（不能用百分比——方块高 1.3em，百分比会串味）。
    *
@@ -217,6 +229,20 @@ export function SvgJianziBlock({
     width: `${w}%`,
     height: (h / 100) * numPx,
   });
+
+  /*
+   * 槽的宽高比一律贴着字形自身（见下方各部分的注释）。
+   *
+   * `preserveAspectRatio="meet"` 只会按短边缩、长边留白，所以**槽的宽高比
+   * 与字形不一致时字形就被压扁**——分位最典型：字形是 0.74 的竖条
+   * （270×363），旧槽却是 25×19 的横扁框（1.32），一缩宽只剩 13%、还被压成扁饼，
+   * 再叠在徽位上就成了「糊成一团」。
+   *
+   * ⚠ 这里不能像别处那样「由 bbox 反推 em 尺寸」：svg-paths 里的字形来源是混合的
+   * （勾/挑与忘机字体同源，652×663 与字体完全一致；分位、部分徽位来自明代刻本），
+   * 坐标尺度不是 1000 units/em（「大」是 753 而非 374），拿 bbox 当 em 会大一倍。
+   * 所以只能给死宽高，靠上面的比例保证不变形。
+   */
 
   // data-jianzi-block 是「这是一个减字方块」的 DOM 锚点：块内文字构件的字号
   // 按方块尺寸等比缩放（如 30px 方块的左手指法只有 8.4px），不是正文小字，
@@ -257,7 +283,7 @@ export function SvgJianziBlock({
         </span>
       ) : (
         topEntry?.bbox && (
-          <div className="absolute" style={part(19.2, 4.4, 61.3, 28.2)}>
+          <div data-part="top" className="absolute" style={part(19.2, 4.4, 61.3, 28.2)}>
             <GlyphSVG d={topEntry.d} bbox={topEntry.bbox} />
           </div>
         )
@@ -265,16 +291,16 @@ export function SvgJianziBlock({
 
       {/* ── 左手指法（左上象限） ──
           量出来 x 12.3%~49.5%、y -1.9%~33.7%：几乎顶到方块上沿，右边紧贴「七」。
-          旧槽 34% 宽、从 19% 起，等于把字缩小又推离中线，两块之间空出一大截。
           「注」是三点水，字体把它排在谱字左沿、把「大」整体右移让位，
-          SVG 里靠这里让槽：缩小一点、往右挪，给三点水腾出左沿。 */}
+          SVG 里靠这里让槽：缩到 33% 宽、往右挪，给三点水腾出左沿。 */}
       {lhEntry?.bbox && (
         <div
+          data-part="lh"
           className="absolute"
           style={
             state.slide === "注" && toneType !== "泛"
-              ? part(17, 0, 33, 31)
-              : part(12.3, -1.9, 37.2, 35.6)
+              ? part(17, 0, 33, 31.4)
+              : part(12.3, -1.9, 37.4, 35.6)
           }
         >
           <GlyphSVG d={lhEntry.d} bbox={lhEntry.bbox} />
@@ -299,20 +325,27 @@ export function SvgJianziBlock({
 
       {/* ── 徽位（右上象限） ──
           量出来 x 50.8%~87%、y -0.7%~36.3%。下端会探进外壳上沿——
-          字体里本来就咬在一起，不是重叠错误，别为了「不重叠」把它往上推。 */}
+          字体里本来就咬在一起，不是重叠错误，别为了「不重叠」把它往上推。
+          带分位时收窄到 27%（见上方 hasFen 的说明）。 */}
       {huiEntry?.bbox && (
-        <div className="absolute" style={part(50.8, -0.7, 36.2, 37)}>
+        <div
+          data-part="hui"
+          className="absolute"
+          style={hasFen ? part(50.9, -0.7, 27, 27.6) : part(50.9, -0.7, 36.2, 37)}
+        >
           <GlyphSVG d={huiEntry.d} bbox={huiEntry.bbox} />
         </div>
       )}
 
-      {/* ── 分位（徽位正下方） ──
-          量「大七六勾三」：分字落在 x 55.8%~81.6%、y 15%~33%，正贴在徽位下沿。
-          旧槽挂在右上角（right 3%、宽 11%），比量出来的小一半、也偏右，
-          远看像徽位旁边的一粒芝麻。槽宽高比贴着字形（约 1.3 宽扁），
-          扁槽会让 preserveAspectRatio=meet 把分位压得更小。 */}
+      {/* ── 分位（徽位右下，竖向窄条） ──
+          分位字（三分/六分/八分/半）在字体里是**竖长条**（约 26.6%×37.7%），
+          不是横扁的分数写法——它本来就是给「徽位右下角」留的一条窄位。
+          旧槽给的是 25×19 的宽扁框，竖长条塞进去 meet 只按高度缩，
+          宽只剩 13.4%，而且框覆盖了整块徽位区，两者叠在一起糊成一坨。
+          现在按竖向窄槽摆：宽 18%、高 24.3%（与字形 0.74 同比例），落在徽位右侧、
+          外壳上沿之上；横向 78%~96% 与徽位 50.9%~77.9% 只差 0.1%，几乎相接不相压。 */}
       {fenEntry?.bbox && (
-        <div className="absolute" style={part(56, 15, 25, 19)}>
+        <div data-part="fen" className="absolute" style={part(78, 6, 18, 24.3)}>
           <GlyphSVG d={fenEntry.d} bbox={fenEntry.bbox} />
         </div>
       )}
@@ -342,11 +375,12 @@ export function SvgJianziBlock({
           扁槽会让 preserveAspectRatio=meet 把字形缩得很小。 */}
       {slideEntry?.bbox && !isTailSlide && (
         <div
+          data-part="slide-inline"
           className="absolute"
           style={
             state.slide === "注"
-              ? part(0, -6.2, 21, 59.3)
-              : part(30, 11.1, 22, 19.8)
+              ? part(0, -6.2, 21, 63.6)
+              : part(30, 11.1, 22, 20.8)
           }
         >
           <GlyphSVG d={slideEntry.d} bbox={slideEntry.bbox} />
@@ -358,7 +392,7 @@ export function SvgJianziBlock({
           「大九六勾四细吟」是 1em 方块 + 右侧小字；塞进内折槽会散成 1.5em）。
           字形本身接近方形（约 320×350），槽也按近方形给，别用扁槽压小。 */}
       {slideEntry?.bbox && isTailSlide && (
-        <div className="absolute" style={part(76, 76, 24, 20)}>
+        <div data-part="slide-tail" className="absolute" style={part(76, 76, 24, 24)}>
           <GlyphSVG d={slideEntry.d} bbox={slideEntry.bbox} />
         </div>
       )}
@@ -371,19 +405,13 @@ export function SvgJianziBlock({
           「抹」（木）不是包围结构——字体把木排在中间、弦序排在它**下面**。 */}
       {actionEntry?.bbox && (
         <div
+          data-part="action"
           className="absolute"
           style={
-            // 抹（木）的槽按字体自带的合成结果配：「大九六抹四」600px 渲染实测，
-            // 木的墨迹是 x 11.7%~88.2%（76.5% 宽）、y 24%~71%（47% 高）。
-            // 旧值 part(0, 24.7, 100, 51.9) 让木占到 84.8% 宽、下沿伸到 76.6%——
-            // 比字体大一圈、还低 5.6%，正好压在下面那个弦序上（放大看像「四」被木的撇按住了）。
-            // 槽的宽高比要与字形一致（rh_mo 是 768×470 ≈ 1.63），否则 meet 会先按一边缩，
-            // 白占一块地方还显小。
-            //
-            // ⚠ 弦序仍是扁的：字体把弦序压成 54%×20% 的横条，这里是等比缩放（meet），
-            // 方形字形塞进扁槽只能得到 20% 宽。要完全追平得改 GlyphSVG 用非等比缩放，
-            // 那会牵动打/摘、十三徽带分位等所有 SVG 分支，没在这一轮做。
-            isFlatAction ? part(12, 24, 76, 47) : part(14.3, 33.6, 65.2, 66.4)
+            // 抹（木）的锚点单算：「大九六抹四」实测木的墨迹是 x 11.6%、y 44.5%（距 em 顶），
+            // 与勾/挑那套半包围外壳不是一个位置——字体把木排在字的中段、弦序排在它下面。
+            // 宽度交给 bbox（rh_mo 是 76.8% 宽），不再写死 76%。
+            isFlatAction ? part(11.6, 24, 76.8, 47) : part(14.3, 33.6, 65.2, 66.4)
           }
         >
           <GlyphSVG d={actionEntry.d} bbox={actionEntry.bbox} />
@@ -393,20 +421,21 @@ export function SvgJianziBlock({
       {/* ── 弦序（嵌入右手壳内；抹时排在木下方） ── */}
       {strEntry?.bbox && actionEntry && (
         <div
+          data-part="str"
           className="absolute"
           style={
             // 抹时弦序排在木的下方。字体里弦序的墨迹是 x 20.2%~80%（59.8% 宽）、
             // y 73%~99.8%（26.8% 高）——**横条**，比字形本身的 0.95 宽高比扁 2.3 倍，
             // 所以这一处要 stretch。旧值 part(34,79,32,21) 等比缩放后只剩 20% 宽，
             // 像木底下的一粒芝麻。
-            isFlatAction ? part(20, 73, 60, 27) : part(29, 45.5, 36, 36)
+            isFlatAction ? part(20, 73, 60, 27) : part(22.2, 46, 41.6, 39.6)
           }
         >
           <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} stretch={isFlatAction} />
         </div>
       )}
       {strEntry?.bbox && !actionEntry && (
-        <div className="absolute" style={part(31, 38.3, 38, 34.6)}>
+        <div data-part="str" className="absolute" style={part(31, 38.3, 38, 37.6)}>
           <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} />
         </div>
       )}

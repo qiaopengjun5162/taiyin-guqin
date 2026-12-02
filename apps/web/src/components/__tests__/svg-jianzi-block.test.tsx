@@ -99,6 +99,61 @@ describe("SvgJianziBlock", () => {
     expect(otherStretched.length, "十三徽带分位不该改缩放方式").toBe(0);
   });
 
+  it("分位是竖条，槽不许做成横扁框，也不许盖在徽位上", () => {
+    /*
+     * 2026-12-02 实测：分位字（三分/六分/八分/半）在字体里是**竖长条**，
+     * fen_3 的 bbox 是 270×363（比例 0.74）。旧槽给的是 25×19 的横扁框（1.32），
+     * `preserveAspectRatio="meet"` 只按短边缩，竖条被压成扁饼、宽只剩 13%，
+     * 而且那个框整个盖在徽位区上——两字叠在一起，远看就是一坨墨。
+     */
+    const s = make({
+      toneType: "按", leftFinger: "大", hui: "十三",
+      fen: "三分", rightAction: "勹", stringNumber: "三",
+    });
+    const { container } = render(<SvgJianziBlock state={s} fontSize="40px" />);
+    const hui = container.querySelector('[data-part="hui"]') as HTMLElement;
+    const fen = container.querySelector('[data-part="fen"]') as HTMLElement;
+    expect(hui, "徽位容器缺失").toBeTruthy();
+    expect(fen, "分位容器缺失").toBeTruthy();
+
+    const fenW = parseFloat(fen.style.width);                 // 百分比
+    const fenH = (parseFloat(fen.style.height) / 40) * 100;   // 40px = 1em，换回百分比
+    expect(fenH, "分位槽必须是竖条（高 > 宽）").toBeGreaterThan(fenW);
+    expect(fenH / fenW, "槽宽高比要贴着 fen_3 的字形比例").toBeCloseTo(363 / 270, 1);
+
+    const huiRight = parseFloat(hui.style.left) + parseFloat(hui.style.width);
+    expect(
+      parseFloat(fen.style.left),
+      "分位左沿不能压在徽位里（允许 1% 的相接）",
+    ).toBeGreaterThanOrEqual(huiRight - 1);
+  });
+
+  it("带分位时徽位让位收窄——字体里「九徽六分」本来就是瘦版合体", () => {
+    /*
+     * 字体对「徽位 + 分位」给的是**一个合体字形**（sm_9.6，268×379）：
+     * 九被重画成 26.8% 宽的瘦版，六分压扁垫在下面，一起塞进 em 方块。
+     * SVG 手里只有独立的九（36.8% 宽），按满格画就比字体大 34%——
+     * 这正是「大和九一样大、不像一个字」的来源。带分位时必须收窄到 27%。
+     */
+    const withFen = render(
+      <SvgJianziBlock
+        state={make({ toneType: "按", leftFinger: "大", hui: "九", fen: "六分", rightAction: "勹", stringNumber: "四" })}
+        fontSize="40px"
+      />,
+    );
+    const without = render(
+      <SvgJianziBlock
+        state={make({ toneType: "按", leftFinger: "大", hui: "九", rightAction: "勹", stringNumber: "四" })}
+        fontSize="40px"
+      />,
+    );
+    const wFen = parseFloat((withFen.container.querySelector('[data-part="hui"]') as HTMLElement).style.width);
+    const wPlain = parseFloat((without.container.querySelector('[data-part="hui"]') as HTMLElement).style.width);
+    expect(wFen).toBeCloseTo(27, 0);
+    expect(wPlain).toBeCloseTo(36.2, 0);
+    expect(wFen).toBeLessThan(wPlain);
+  });
+
   it("compact mode removes top hat (no toneType)", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<SvgJianziBlock state={s} compact />);
