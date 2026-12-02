@@ -6,14 +6,22 @@ import { SCORE_JIANZI_BLOCK_EM } from "@/lib/score-bars";
 import { SvgJianziBlock } from "./svg-jianzi-block";
 
 const JIANZI_FONT = '"WangJiJianZiPuKaiTi", "KaiTi", "STKaiti", "Ma Shan Zheng", "Noto Serif SC", serif';
+/** 只用来写「泛」这个标记。字体自带的顶帽把三点水糊成一点，见下面的注释。 */
+const MARK_FONT = '"KaiTi", "STKaiti", "Noto Serif SC", serif';
 
 /** 降级到 SVG 渲染的触发条件（字体 GSUB 无法正确处理的情况）。 */
 function needsSvg(state: JianziState): boolean {
   const ra = state.rightAction ?? "";
   const hui = state.hui ?? "";
   return (
-    state.toneType === "泛" ||
-    ["打", "摘", "丁", "倽"].includes(ra) ||
+    // 泛音曾经也在这里：早先字体把「泛」画在 em 上方，超出方块、撞到简谱数字，
+    // 所以整类降级成 SVG 积木。2026-12-02 实测「大七勾六」「大九挑四」「中七勾二」
+    // 用字体都是整整 1em 一个方块，主体笔画相连（「大」的撇直接延伸成「勾」的左竖），
+    // 比积木拼装紧凑得多。现在改成：主体交给字体、只把「泛」用手写体叠在顶部，
+    // 容器给它留 0.3em 的带（见下方 isFan 分支）。
+    // 打/摘：字体拆不开；擘/劈：字体**根本没有**这个连字（实测「大七擘六」渲染成
+    // 6em，也就是一个大字加五个散字，会把整列撑破）。三者都交给 SVG 积木。
+    ["打", "摘", "丁", "倽", "擘", "劈", "尸"].includes(ra) ||
     // 十一～十三徽是两字徽位。字体能把「十三」排进右上象限，但再接一位
     // 分数时会把分数甩到左下角（实测「大十三六勾四」的「六」跑到「大」下方），
     // 记成别的音位。这类组合交给 SVG 积木：位置由槽位决定，不看连字规则。
@@ -29,12 +37,13 @@ function needsSvg(state: JianziState): boolean {
 /**
  * 减字块 —— 渐进式混合渲染引擎。
  *
- * 第一层 FontJianziBlock：纯字体 GSUB 连字方案（80% 常用字）。
+ * 第一层 FontJianziBlock：纯字体 GSUB 连字方案（80% 常用字，含泛音主体）。
  *   - 忘机减字谱楷体本质是 OpenType GSUB 连字引擎
  *   - 输入完整字符串（如"大九勾五"），字体自动完成传统半包围嵌套排版
+ *   - 泛音的「泛」例外：字体把它画在 em 上方、只剩 0.15em 高，改用手写体叠在顶部
  *
  * 第二层 SvgJianziBlock：SVG 积木四象限矩阵（20% 生僻组合）。
- *   - 降级条件：泛音（空格阻断 GSUB 链）| 打/摘（字体拆分问题）
+ *   - 降级条件：打/摘（字体拆分问题）| 两字徽位带分位 | 抹+走手音
  *   - 使用从字体提取的 SVG path 积木手动装配布局
  */
 export function JianziBlock({
@@ -53,24 +62,58 @@ export function JianziBlock({
   }
 
   // 字体 GSUB 分支（默认，处理 80% 常用组合）
-  const text = jianziToText(compact ? { ...state, toneType: null } : state);
+  //
+  // 泛音：主体交给字体（连字完整），但**「泛」不交给字体**——它被画在 em 上方
+  // 只剩 0.15em 高，40px 下是 6px 的一小块，三点水糊成一个点。所以这里把
+  // toneType 拿掉再交给字体，另用楷体写一个 0.28em 的「泛」叠在顶部。
+  const isFan = state.toneType === "泛";
+  const text = jianziToText(compact || isFan ? { ...state, toneType: null } : state);
   if (!text) return null;
+  const px = parseFloat(fontSize) || 36;
 
   return (
     <div
-      className="inline-flex items-center justify-center select-none no-underline"
+      className="inline-flex justify-center select-none no-underline"
       style={{
+        position: "relative",
+        width: fontSize,
+        height: px * SCORE_JIANZI_BLOCK_EM,
+        /*
+         * 主体一律居中（上下各 0.15em）。
+         * 试过泛音单独贴底、给它上方 0.3em 放「泛」——那样泛音字比同行的散音
+         * 低 6px，混排时一眼看出「这一段的字往下掉了」。宁可让「泛」小一点、
+         * 与主体上沿轻微相接（刻本里本来就是这样贴着的），也不动基线。
+         */
+        alignItems: "center",
         fontFamily: JIANZI_FONT,
         fontSize: fontSize,
         color: "#1c1b1a",
         fontVariantLigatures: "common-ligatures",
         fontFeatureSettings: '"liga" on, "clig" on',
-        // 与 SVG 分支共用同一个行盒高度。写死 1.2 时字体块比 SVG 块矮 4px，
-        // 同一行里散音与泛音一高一低（见 score-bars.ts 的 SCORE_JIANZI_BLOCK_EM）。
-        lineHeight: SCORE_JIANZI_BLOCK_EM,
+        // 高度由容器给死，行盒收成 1em，字身才能贴着容器底边排。
+        lineHeight: 1,
         textDecoration: "none",
       }}
     >
+      {isFan && !compact && (
+        <span
+          className="absolute left-1/2 -translate-x-1/2 select-none"
+          style={{
+            /*
+             * 0.24em（40px 下 9.6px）、贴顶放。主体居中后上方只有 0.15em，
+             * 装不下一个 0.28em 的字，所以这里比 SVG 分支小一号：
+             * 底边 9.6px 会压到主体墨迹上沿约 1.6px——刻本的「泛」本来就贴着主字，
+             * 只要不盖住「大」的起笔就成立。宁可小，不要为了大而把基线拽下去。
+             */
+            top: 0,
+            fontFamily: MARK_FONT,
+            fontSize: px * 0.24,
+            lineHeight: 1,
+          }}
+        >
+          泛
+        </span>
+      )}
       <span>{text}</span>
     </div>
   );

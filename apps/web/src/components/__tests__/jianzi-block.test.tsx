@@ -28,10 +28,24 @@ describe("JianziBlock", () => {
     expect(span?.textContent).toBe("散勾五");
   });
 
-  it("renders SVG for 泛音 (needsSvg)", () => {
+  /*
+   * 泛音 2026-12-02 起改走字体：主体「大七勾六」在字体里是整整 1em 一个方块、
+   * 笔画相连，比 SVG 积木紧凑；只有「泛」这个标记仍用楷体手写叠在顶部。
+   */
+  it("泛音走字体主体 + 手写「泛」，不再整块降级成 SVG", () => {
     const s = make({ toneType: "泛", leftFinger: "大", hui: "十", rightAction: "勹", stringNumber: "三" });
     const { container } = render(<JianziBlock state={s} />);
-    expect(container.querySelector("svg")).not.toBeNull();
+    expect(container.querySelector("svg")).toBeNull();
+    // 主体文本里不带「泛」（字体画的那个只有 0.15em，糊成一点）
+    expect(container.querySelector("span:last-child")?.textContent).toBe("大十勾三");
+    // 「泛」是单独的标记
+    expect(container.textContent).toContain("泛");
+  });
+
+  it("紧凑模式不显示「泛」标记", () => {
+    const s = make({ toneType: "泛", leftFinger: "大", hui: "十", rightAction: "勹", stringNumber: "三" });
+    const { container } = render(<JianziBlock state={s} compact />);
+    expect(container.textContent).not.toContain("泛");
   });
 
   it("renders SVG for 打 (丁)", () => {
@@ -46,6 +60,18 @@ describe("JianziBlock", () => {
     expect(container.querySelector("svg")).not.toBeNull();
   });
 
+  /*
+   * 「擘/劈」字体里没有连字：实测「大七擘六」渲染成 6em（一个字 + 五个散字），
+   * 会把整列撑破。这是扫描 840 个泛音组合时发现的——除擘以外全部 1em。
+   */
+  it("擘/劈 走 SVG（字体无连字，实测 6em）", () => {
+    for (const ra of ["擘", "劈"]) {
+      const s = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: ra, stringNumber: "六" });
+      const { container } = render(<JianziBlock state={s} />);
+      expect(container.querySelector("svg"), `${ra} 应走 SVG`).not.toBeNull();
+    }
+  });
+
   it("compact mode hides toneType in GSUB branch", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<JianziBlock state={s} compact />);
@@ -57,10 +83,10 @@ describe("JianziBlock", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("uses SVG branch for 名 finger in 泛音", () => {
-    const s = make({ toneType: "泛", leftFinger: "夕", hui: "九", rightAction: "勹", stringNumber: "四" });
+  it("uses SVG branch for 名 finger in 泛音" + "（两字徽位带分位仍降级）", () => {
+    const s = make({ toneType: "泛", leftFinger: "夕", hui: "十三", fen: "六分", rightAction: "勹", stringNumber: "四" });
     const { container } = render(<JianziBlock state={s} />);
-    expect(container.firstChild).not.toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
   });
 });
 
@@ -127,20 +153,19 @@ describe("JianziBlock 急（急弹记号）", () => {
  * 常量本身改了也不会红，只有某一侧又被写死才会红。
  */
 describe("减字方块高度：字体分支与 SVG 分支同源", () => {
-  it("字体分支的行盒倍数取自 SCORE_JIANZI_BLOCK_EM，不是写死的 1.2", () => {
+  it("字体分支的块高取自 SCORE_JIANZI_BLOCK_EM，不是写死的 1.2 行盒", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<JianziBlock state={s} fontSize="40px" />);
     const div = container.firstChild as HTMLElement;
-    expect(div.style.lineHeight).toBe(String(SCORE_JIANZI_BLOCK_EM));
+    expect(parseFloat(div.style.height)).toBeCloseTo(40 * SCORE_JIANZI_BLOCK_EM, 5);
   });
 
-  it("40px 字时两分支块高相等（字体 1.3em 行盒 = SVG 52px）", () => {
+  it("40px 字时两分支块高相等（字体 1.3em = SVG 52px）", () => {
     const fontState = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
-    const svgState = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: "勹", stringNumber: "三" });
+    const svgState = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: "丁", stringNumber: "三" });
     const a = render(<JianziBlock state={fontState} fontSize="40px" />);
     const b = render(<JianziBlock state={svgState} fontSize="40px" />);
-    const fontBox =
-      parseFloat((a.container.firstChild as HTMLElement).style.lineHeight) * 40;
+    const fontBox = parseFloat((a.container.firstChild as HTMLElement).style.height);
     const svgBox = parseFloat((b.container.firstChild as HTMLElement).style.height);
     expect(fontBox).toBeCloseTo(svgBox, 5);
   });
