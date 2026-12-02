@@ -117,7 +117,10 @@ describe("JianziBlock 走手音分支", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("「抹」+ 走手音走 SVG（字体没有这个连字，实测会散成 1.5em）", () => {
+  it("「抹」+ 走手音走 SVG（字体渲染是坏图，不是「宽一点」）", () => {
+    // 实测：大九六抹四 1.00em，大九六绰抹四 1.50em，而绰接勾/挑/剔/托都还是 1.00em。
+    // 把 1.50em 那版按字体渲染出来看，「大九」被顶到 em 框上方、和「抹四」断开成两截，
+    // 上半截还会压到上一行的简谱数字——所以这条降级不是保守，是必需。
     const s = make({
       toneType: "按", leftFinger: "大", hui: "九",
       slide: "绰", rightAction: "木", stringNumber: "四",
@@ -149,7 +152,7 @@ describe("JianziBlock 急（急弹记号）", () => {
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("「抹」+ 急 也走 SVG（与绰/注 同一条降级规则，实测 1.5em）", () => {
+  it("「抹」+ 急 也走 SVG（与绰/注 同一条降级规则）", () => {
     const s = make({
       toneType: "按", leftFinger: "大", hui: "九",
       slide: "急", rightAction: "木", stringNumber: "四",
