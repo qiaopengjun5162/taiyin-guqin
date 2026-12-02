@@ -99,6 +99,52 @@ describe("SvgJianziBlock", () => {
     expect(otherStretched.length, "十三徽带分位不该改缩放方式").toBe(0);
   });
 
+  it("抹 + 绰/急：记号落在大与木之间，木缩到 2/3；注保持左偏旁", () => {
+    /*
+     * 字体对「大九六绰抹四」给的是 1.5em：大/徽位上移、记号塞在它们下面、
+     * 木整体右移半格。谱列固定 1em 装不下，折中按 1em 的「勾+内折」版式排上半部，
+     * 木缩到 2/3 并下移——宁可木小一号，也不能让绰压在「大」的右下角。
+     * 注是竖排三点水，左沿位置读起来像偏旁，实测比挪位清楚，保持原样。
+     */
+    const read = (slide: "绰" | "急" | "注", action: string) => {
+      const { container } = render(
+        <SvgJianziBlock
+          fontSize="40px"
+          state={make({
+            toneType: "按", leftFinger: "大", hui: "九",
+            slide, rightAction: action, stringNumber: "四",
+          })}
+        />,
+      );
+      const get = (name: string) =>
+        (container.querySelector(`[data-part="${name}"]`) as HTMLElement).style;
+      return { lh: get("lh"), slide: get("slide-inline"), action: get("action") };
+    };
+
+    const chuo = read("绰", "木");
+    expect(parseFloat(chuo.lh.top)).toBeCloseTo(1.68, 2); // y=-10.8%：字体 1em 连字里「大」的顶点
+    expect(chuo.slide.left).toBe("41.7%");
+    expect(parseFloat(chuo.slide.top)).toBeCloseTo(15.36, 2); // y=23.4%，距 em 顶 38.4%
+    expect(chuo.action.left).toBe("32.3%");
+    expect(chuo.action.width).toBe("51.5%");
+    // 记号下沿与木的上沿相接不相压（误差 ≤1px）
+    expect(parseFloat(chuo.action.top)).toBeGreaterThanOrEqual(
+      parseFloat(chuo.slide.top) + parseFloat(chuo.slide.height) - 1,
+    );
+
+    const ji = read("急", "木");
+    expect(ji.slide.left).toBe("32.3%"); // 急是横折，比绰宽 5%
+    expect(ji.action.width).toBe("51.5%");
+
+    const zhu = read("注", "木");
+    expect(zhu.slide.left).toBe("0%");
+    expect(zhu.action.width).toBe("76.8%"); // 注走原版，木不缩
+
+    const gou = read("绰", "勹");
+    expect(gou.slide.left).toBe("30%"); // 勾走字体 1em 版式，不套抹的排法
+    expect(gou.action.width).toBe("65.2%");
+  });
+
   it("分位是竖条，槽不许做成横扁框，也不许盖在徽位上", () => {
     /*
      * 2026-12-02 实测：分位字（三分/六分/八分/半）在字体里是**竖长条**，

@@ -175,6 +175,16 @@ export function SvgJianziBlock({
   const actionEntry = actionKey ? SVG_PATHS[actionKey] : null;
   const strEntry = strKey ? SVG_PATHS[strKey] : null;
 
+  /**
+   * 抹 + 绰/急 要另排一套。
+   *
+   * 字体对这组给的是 1.5em（把大/徽位上移、记号压在它们下面、木整体右移半格），
+   * 我们的谱列固定 1em，装不下。折中：照 1em 的「勾+内折」版式把上半部上移，
+   * 记号落在字体给的槽，木缩到 2/3 并下移——宁可木小一号，也不能让记号糊在大上。
+   * 「注」是竖排三点水，现有左沿位置读起来像偏旁，是实测最清楚的一版，不动。
+   */
+  const isFlatInline = isFlatAction && Boolean(slideEntry) && !isTailSlide && state.slide !== "注";
+
   // 左手指法 亻 无 svg path -> 用系统楷体回退
   const textFinger: string | null =
     leftFinger && !lhEntry ? (leftFinger === "亻" ? "食" : leftFinger) : null;
@@ -300,7 +310,9 @@ export function SvgJianziBlock({
           style={
             state.slide === "注" && toneType !== "泛"
               ? part(17, 0, 33, 31.4)
-              : part(12.3, -1.9, 37.4, 35.6)
+              : isFlatInline
+                ? part(12.3, -10.8, 37.4, 35.6)
+                : part(12.3, -1.9, 37.4, 35.6)
           }
         >
           <GlyphSVG d={lhEntry.d} bbox={lhEntry.bbox} />
@@ -331,7 +343,11 @@ export function SvgJianziBlock({
         <div
           data-part="hui"
           className="absolute"
-          style={hasFen ? part(50.9, -0.7, 27, 27.6) : part(50.9, -0.7, 36.2, 37)}
+          style={
+            hasFen
+              ? isFlatInline ? part(50.9, -13.5, 27, 27.6) : part(50.9, -0.7, 27, 27.6)
+              : isFlatInline ? part(50.9, -13.5, 36.2, 37) : part(50.9, -0.7, 36.2, 37)
+          }
         >
           <GlyphSVG d={huiEntry.d} bbox={huiEntry.bbox} />
         </div>
@@ -345,7 +361,11 @@ export function SvgJianziBlock({
           现在按竖向窄槽摆：宽 18%、高 24.3%（与字形 0.74 同比例），落在徽位右侧、
           外壳上沿之上；横向 78%~96% 与徽位 50.9%~77.9% 只差 0.1%，几乎相接不相压。 */}
       {fenEntry?.bbox && (
-        <div data-part="fen" className="absolute" style={part(78, 6, 18, 24.3)}>
+        <div
+          data-part="fen"
+          className="absolute"
+          style={isFlatInline ? part(78, -9, 18, 24.3) : part(78, 6, 18, 24.3)}
+        >
           <GlyphSVG d={fenEntry.d} bbox={fenEntry.bbox} />
         </div>
       )}
@@ -375,7 +395,9 @@ export function SvgJianziBlock({
           注是沿左沿排开的三点水，急是同一位置的横折（与绰同槽）。
           SVG 没有 GPOS，位置靠这里的槽位给。槽宽高比贴着字形本身
           （绰 226×213≈1.06、急 274×218≈1.26、注 223×670≈0.33），
-          扁槽会让 preserveAspectRatio=meet 把字形缩得很小。 */}
+          扁槽会让 preserveAspectRatio=meet 把字形缩得很小。
+          抹 + 绰/急 走 isFlatInline 那套：上半部上移、木缩到 2/3 下移，
+          记号才不压在「大」右下角；注走左沿原版。 */}
       {slideEntry?.bbox && !isTailSlide && (
         <div
           data-part="slide-inline"
@@ -383,7 +405,11 @@ export function SvgJianziBlock({
           style={
             state.slide === "注"
               ? part(0, -6.2, 21, 63.6)
-              : part(30, 11.1, 22, 20.8)
+              : isFlatInline
+                ? state.slide === "急"
+                  ? part(32.3, 22.3, 27.4, 22)
+                  : part(41.7, 23.4, 22.6, 21.5)
+                : part(30, 11.1, 22, 20.8)
           }
         >
           <GlyphSVG d={slideEntry.d} bbox={slideEntry.bbox} />
@@ -413,8 +439,14 @@ export function SvgJianziBlock({
           style={
             // 抹（木）的锚点单算：「大九六抹四」实测木的墨迹是 x 11.6%、y 44.5%（距 em 顶），
             // 与勾/挑那套半包围外壳不是一个位置——字体把木排在字的中段、弦序排在它下面。
-            // 宽度交给 bbox（rh_mo 是 76.8% 宽），不再写死 76%。
-            isFlatAction ? part(11.6, 24, 76.8, 47) : part(14.3, 33.6, 65.2, 66.4)
+            // 带绰/急时木缩到 2/3（51.5×31.6，宽高比仍是 1.63）并下移到 em 顶 59.9%，
+            // 让字体给的记号槽（距 em 顶 38.4%~59.9%）有地方落。木和弦序再右移 8%：
+            // 字体是把木整体右移半格来错开竖笔，1em 里只移得动 8%，但足够让绰的竖笔不接上木的竖笔。
+            isFlatInline
+              ? part(32.3, 44.9, 51.5, 31.6)
+              : isFlatAction
+                ? part(11.6, 24, 76.8, 47)
+                : part(14.3, 33.6, 65.2, 66.4)
           }
         >
           <GlyphSVG d={actionEntry.d} bbox={actionEntry.bbox} />
@@ -431,7 +463,11 @@ export function SvgJianziBlock({
             // y 73%~99.8%（26.8% 高）——**横条**，比字形本身的 0.95 宽高比扁 2.3 倍，
             // 所以这一处要 stretch。旧值 part(34,79,32,21) 等比缩放后只剩 20% 宽，
             // 像木底下的一粒芝麻。
-            isFlatAction ? part(20, 73, 60, 27) : part(22.2, 46, 41.6, 39.6)
+            isFlatInline
+              ? part(28, 75, 60, 27)
+              : isFlatAction
+                ? part(20, 73, 60, 27)
+                : part(22.2, 46, 41.6, 39.6)
           }
         >
           <GlyphSVG d={strEntry.d} bbox={strEntry.bbox} stretch={isFlatAction} />
