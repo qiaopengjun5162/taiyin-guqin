@@ -76,7 +76,15 @@ export function JianziBlock({
       className="inline-flex justify-center select-none no-underline"
       style={{
         position: "relative",
-        width: fontSize,
+        /*
+         * 用 minWidth 而不是 width。
+         *
+         * 字体连字在个别平台会漏掉某些组合：CI 的 Linux Chromium 上
+         * 「大九六绰挑四」是 1.5em（本地 macOS 是 1em），写死 40px 会把字裁掉 20px
+         * ——几何闸门当场报「span 被 div 裁掉 20px」。宁可让块撑宽一点，
+         * 也不能把字吃掉；列宽 52px 时最多溢出到相邻列，看得见、能读。
+         */
+        minWidth: fontSize,
         height: px * SCORE_JIANZI_BLOCK_EM,
         /*
          * 主体一律居中（上下各 0.15em）。

@@ -153,6 +153,19 @@ describe("JianziBlock 急（急弹记号）", () => {
  * 常量本身改了也不会红，只有某一侧又被写死才会红。
  */
 describe("减字方块高度：字体分支与 SVG 分支同源", () => {
+  /*
+   * 宽度不能用固定 width：字体连字在个别平台会漏掉某些组合
+   * （CI 的 Linux Chromium 上「大九六绰挑四」是 1.5em，本地 macOS 是 1em）。
+   * 写死 40px 会把字裁掉，几何闸门当场报「span 被 div 裁掉 20px」。
+   */
+  it("字体分支用 minWidth 兜底，不写死 width", () => {
+    const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
+    const { container } = render(<JianziBlock state={s} fontSize="40px" />);
+    const div = container.firstChild as HTMLElement;
+    expect(div.style.minWidth).toBe("40px");
+    expect(div.style.width).toBe("");
+  });
+
   it("字体分支的块高取自 SCORE_JIANZI_BLOCK_EM，不是写死的 1.2 行盒", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<JianziBlock state={s} fontSize="40px" />);
