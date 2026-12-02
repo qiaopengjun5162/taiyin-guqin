@@ -519,6 +519,10 @@ async function selfTest() {
 
     // 基线必须先干净，否则「抓到」可能只是原本就红
     const baseline = await page.evaluate(collectBreakage);
+    // 基线不干净时打印明细：只报「1 处」无法定位，CI 上又复现不了（字体/平台差异）。
+    if (countProblems(baseline) > 0) {
+      console.log("基线明细:", JSON.stringify(baseline, null, 1));
+    }
     expect(countProblems(baseline) === 0, `基线干净（当前 ${countProblems(baseline)} 处）`);
 
     // ① 横向溢出
