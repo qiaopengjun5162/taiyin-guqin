@@ -154,6 +154,26 @@ describe("SvgJianziBlock", () => {
     expect(wFen).toBeLessThan(wPlain);
   });
 
+  it("没有字形的微分（一分）用文字兜底时，也不能压在徽位上", () => {
+    /*
+     * 一分/二分/四分/五分/七分/九分没有对应的 SVG 字形，走文字兜底。
+     * 旧值 left:58% 正好落在徽位框（50.9%~87.1%）中间，兜底的字直接盖在徽位上——
+     * 和分位字形那条是同一个错位，只是更隐蔽（只有这几个微分才看得到）。
+     */
+    const s = make({
+      toneType: "按", leftFinger: "大", hui: "七",
+      fen: "一分", rightAction: "勹", stringNumber: "四",
+    });
+    const { container } = render(<SvgJianziBlock state={s} fontSize="40px" />);
+    const hui = container.querySelector('[data-part="hui"]') as HTMLElement;
+    const fen = container.querySelector('[data-part="fen"]') as HTMLElement;
+    expect(fen, "兜底没有渲染出来").toBeTruthy();
+    expect(fen.tagName).toBe("SPAN");
+    expect(fen.textContent).toBe("一");
+    const huiRight = parseFloat(hui.style.left) + parseFloat(hui.style.width);
+    expect(parseFloat(fen.style.left)).toBeGreaterThanOrEqual(huiRight - 1);
+  });
+
   it("compact mode removes top hat (no toneType)", () => {
     const s = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
     const { container } = render(<SvgJianziBlock state={s} compact />);

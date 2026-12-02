@@ -350,13 +350,16 @@ export function SvgJianziBlock({
         </div>
       )}
       {/* 有分位但没抽到对应字形（一分/二分/四分/五分/七分/九分）时用文字兜底，
-          否则这些微分在泛音/打摘分支会静默丢掉分数，谱面记错音位。 */}
+          否则这些微分在泛音/打摘分支会静默丢掉分数，谱面记错音位。
+          ⚠ 位置要跟着字形分位走（见上一条）：旧值 left 58% 落在徽位框正中间，
+          兜底的字直接压在徽位上——和分位字形那条是同一个错，只是没人注意。 */}
       {fen && !fenEntry && (
         <span
+          data-part="fen"
           className="absolute"
           style={{
-            top: bodyTop + 0.2 * numPx,
-            left: "58%",
+            top: bodyTop + 0.06 * numPx,
+            left: "78%",
             fontSize: numPx * 0.2,
             fontFamily: "'KaiTi', 'STKaiti', 'Noto Serif SC', serif",
             color: "#1c1b1a",
