@@ -37,7 +37,7 @@ import {
   subscribeScores,
 } from "@/lib/local-score-store";
 import { explainJianzi } from "@/lib/jianzi-explain";
-import { SvgJianziBlock } from "./svg-jianzi-block";
+import { JianziBlock } from "./jianzi-block";
 import { usePitchContext } from "@/lib/use-pitch-context";
 import { useNotePreview } from "@/lib/use-note-preview";
 
@@ -90,7 +90,7 @@ function FreqRowView({ row }: { row: JianziFreqRow }) {
         className="flex w-full items-center gap-2 rounded border border-amber-700/15 bg-[var(--paper)]/60 px-2 py-1.5 text-left transition-colors hover:border-amber-600/40 hover:bg-amber-800/10"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center font-calligraphy text-[var(--ink)]">
-          <SvgJianziBlock state={state} fontSize="22px" />
+          <JianziBlock state={state} fontSize="22px" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">

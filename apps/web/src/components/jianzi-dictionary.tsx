@@ -35,7 +35,7 @@ import {
   saveJianzi,
   subscribeSaved,
 } from "@/lib/custom-jianzi";
-import { SvgJianziBlock } from "./svg-jianzi-block";
+import { JianziBlock } from "./jianzi-block";
 import { usePitchContext } from "@/lib/use-pitch-context";
 import { useNotePreview } from "@/lib/use-note-preview";
 
@@ -87,9 +87,14 @@ function DictCard({
          * 放大到 38px 后三个部件才组成一个可辨识的方块字。
          *
          * 字典页的任务就是**认字**——字看不清，这一页就白做。
+         *
+         * 2026-12-02：这里原先把 SvgJianziBlock 写死，绕过了 JianziBlock 的分支判断。
+         * 结果是**最该展示字形的一页全部走积木拼装**，连字体支持的常见字（散勾三、
+         * 大七挑六）也被拆成四块零件。改用 JianziBlock 后与谱面同一条路径：
+         * 字体能合成的走整字，只有「十三徽带分位」和「抹 + 走手音」仍拼装。
          */}
         <span className="flex h-14 items-center justify-center font-calligraphy text-[var(--ink)]">
-          <SvgJianziBlock state={entry.state} fontSize="38px" />
+          <JianziBlock state={entry.state} fontSize="38px" />
         </span>
         <span className="text-[11px] leading-tight tracking-wide text-stone-800">{label}</span>
         {/* 音高提示（变灰小字），与释义里的 pitchHint 同源 */}

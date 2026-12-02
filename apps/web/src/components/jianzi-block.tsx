@@ -9,7 +9,7 @@ const JIANZI_FONT = '"WangJiJianZiPuKaiTi", "KaiTi", "STKaiti", "Ma Shan Zheng",
 /** 只用来写「泛」这个标记。字体自带的顶帽把三点水糊成一点，见下面的注释。 */
 const MARK_FONT = '"KaiTi", "STKaiti", "Noto Serif SC", serif';
 
-/** 降级到 SVG 渲染的触发条件（字体 GSUB 无法正确处理的情况）。 */
+/** 降级到 SVG 渲染的触发条件（字体 GSUB 确实做不到的情况）。 */
 function needsSvg(state: JianziState): boolean {
   const ra = state.rightAction ?? "";
   const hui = state.hui ?? "";
@@ -19,13 +19,15 @@ function needsSvg(state: JianziState): boolean {
     // 用字体都是整整 1em 一个方块，主体笔画相连（「大」的撇直接延伸成「勾」的左竖），
     // 比积木拼装紧凑得多。现在改成：主体交给字体、只把「泛」用手写体叠在顶部，
     // 容器给它留 0.3em 的带（见下方 isFan 分支）。
-    // 打/摘：字体拆不开；擘/劈：字体**根本没有**这个连字（实测「大七擘六」渲染成
-    // 6em，也就是一个大字加五个散字，会把整列撑破）。三者都交给 SVG 积木。
-    ["打", "摘", "丁", "倽", "擘", "劈", "尸"].includes(ra) ||
-    // 十一～十三徽是两字徽位。字体能把「十三」排进右上象限，但再接一位
-    // 分数时会把分数甩到左下角（实测「大十三六勾四」的「六」跑到「大」下方），
-    // 记成别的音位。这类组合交给 SVG 积木：位置由槽位决定，不看连字规则。
-    (hui.length > 1 && state.fen !== null) ||
+    //
+    // ⚠ 「打 / 摘 / 擘」曾经也在这里，理由是「实测散成 6em」。那是一次**测错对象**：
+    // 量的是映射前的字符（丁 / 倽 / 擘），而 right_action_glyph() 会先把它们换成
+    // 打 / 摘 / 劈 再交给字体。换成映射后的字符重测，全部 1em（5 手 × 6 徽 × 3 指 × 2 弦
+    // 共 180 条抽样，无一条溢出）。这类字原本被无谓地拆成积木，现在回到字体整字。
+    //
+    // 两字徽位同理只有「十三」有问题：十一、十二接分数都是 1em，十三接分数是 2em
+    // （分数被甩到主字下方，记成别的音位），所以条件收窄到 hui === "十三"。
+    (hui === "十三" && state.fen !== null) ||
     // 「抹」+ 装饰记号字体没有对应连字（实测「大九六绰抹四」「大九六急抹四」
     // 都散成 1.5em），而「抹」单独用是好的——所以只在这个组合下降级，别一刀切。
     // 注意用 Boolean()：旧存档里 slide 字段整个不存在（undefined），
@@ -37,13 +39,14 @@ function needsSvg(state: JianziState): boolean {
 /**
  * 减字块 —— 渐进式混合渲染引擎。
  *
- * 第一层 FontJianziBlock：纯字体 GSUB 连字方案（80% 常用字，含泛音主体）。
- *   - 忘机减字谱楷体本质是 OpenType GSUB 连字引擎
+ * 第一层 FontJianziBlock：纯字体 GSUB 连字方案（绝大多数组合，含泛音主体）。
+ *   - 忘机减字谱楷体本质是 OpenType GSUB 引擎：按上下文把每个字替换成部件字形，
+ *     再用 GPOS 把部件摆到位（所以字形数不变、advance 收进 1em）
  *   - 输入完整字符串（如"大九勾五"），字体自动完成传统半包围嵌套排版
  *   - 泛音的「泛」例外：字体把它画在 em 上方、只剩 0.15em 高，改用手写体叠在顶部
  *
- * 第二层 SvgJianziBlock：SVG 积木四象限矩阵（20% 生僻组合）。
- *   - 降级条件：打/摘（字体拆分问题）| 两字徽位带分位 | 抹+走手音
+ * 第二层 SvgJianziBlock：SVG 积木四象限矩阵（只有字体确实做不到的两类）。
+ *   - 降级条件见 needsSvg()，全表枚举过，不是估的
  *   - 使用从字体提取的 SVG path 积木手动装配布局
  */
 export function JianziBlock({
@@ -73,6 +76,10 @@ export function JianziBlock({
 
   return (
     <div
+      // 与 SVG 分支同一个锚点：块内文字按方块等比缩放，不是正文小字。
+      // 缺了它，可读性审查会把「泛」那个 0.24em 的标记（40px 下 9.6px）当成
+      // 「正文小于 10px」告警；按方块定位的脚本也抓不到字体分支。
+      data-jianzi-block=""
       className="inline-flex justify-center select-none no-underline"
       style={{
         position: "relative",

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { JianziState, NoteColumn } from "@/lib/types";
 import { parseJianziText } from "@/lib/jianzi";
-import { SvgJianziBlock } from "@/components/svg-jianzi-block";
+import { JianziBlock } from "@/components/jianzi-block";
 import { api } from "@/lib/client";
 import { schedulePluck } from "@/lib/audio-synth";
 import { jianziToFrequency, jianziToJianpu } from "@/lib/jianzi-pitch";
@@ -270,7 +270,7 @@ export function JianziSheetRecognizer({
                     } transition-all`}
                   >
                     {parsed ? (
-                      <SvgJianziBlock state={parsed} fontSize="30px" />
+                      <JianziBlock state={parsed} fontSize="30px" />
                     ) : needsFix ? (
                       <span className="text-[9px] tracking-wider text-amber-300/80">
                         无法解析

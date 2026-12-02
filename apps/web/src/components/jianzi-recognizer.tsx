@@ -3,7 +3,7 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { JianziState } from "@/lib/types";
 import { parseJianziText } from "@/lib/jianzi";
-import { SvgJianziBlock } from "@/components/svg-jianzi-block";
+import { JianziBlock } from "@/components/jianzi-block";
 import { api } from "@/lib/client";
 import {
   loadTemplateIndex,
@@ -207,7 +207,7 @@ export function JianziRecognizer() {
           <div className="flex flex-col items-center gap-1">
             <div className="w-16 h-20 flex items-center justify-center rounded border border-amber-700/20 bg-[var(--paper)]">
               {state ? (
-                <SvgJianziBlock state={state} fontSize="40px" />
+                <JianziBlock state={state} fontSize="40px" />
               ) : (
                 // 识别成功但拼不成完整演奏谱字（如「大指」「四弦」这类部件）时，
                 // 显示识别出的原文，别让用户误以为没识别出来

@@ -48,27 +48,30 @@ describe("JianziBlock", () => {
     expect(container.textContent).not.toContain("泛");
   });
 
-  it("renders SVG for 打 (丁)", () => {
-    const s = make({ toneType: "散", rightAction: "丁", stringNumber: "一" });
-    const { container } = render(<JianziBlock state={s} />);
-    expect(container.querySelector("svg")).not.toBeNull();
-  });
-
-  it("renders SVG for 摘 (倽)", () => {
-    const s = make({ toneType: "散", rightAction: "倽", stringNumber: "一" });
-    const { container } = render(<JianziBlock state={s} />);
-    expect(container.querySelector("svg")).not.toBeNull();
-  });
-
   /*
-   * 「擘/劈」字体里没有连字：实测「大七擘六」渲染成 6em（一个字 + 五个散字），
-   * 会把整列撑破。这是扫描 840 个泛音组合时发现的——除擘以外全部 1em。
+   * 打 / 摘 / 擘 曾经整类降级成 SVG，理由是「实测散成 6em」。
+   * 那次量的是**映射前的字符**（丁 / 倽 / 擘），而 right_action_glyph() 会先把它们
+   * 换成打 / 摘 / 劈 再交给字体。换成映射后的字符重测全是 1em
+   * （5 手 × 6 徽 × 3 指 × 2 弦 = 180 条抽样无一条溢出）。
+   *
+   * 两种写法都要测：存档里既可能存键盘符号（丁 / 倽 / 尸），也可能存显示字
+   * （打 / 摘 / 劈）——RIGHT_ACTION_MAP 两套都认。只测一种会让守卫形同虚设。
    */
-  it("擘/劈 走 SVG（字体无连字，实测 6em）", () => {
-    for (const ra of ["擘", "劈"]) {
-      const s = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: ra, stringNumber: "六" });
+  it("打 / 摘 走字体（映射后是「打 / 摘」，字体能合成整字）", () => {
+    for (const [ra, glyph] of [["丁", "打"], ["打", "打"], ["倽", "摘"], ["摘", "摘"]] as const) {
+      const s = make({ toneType: "散", rightAction: ra, stringNumber: "一" });
       const { container } = render(<JianziBlock state={s} />);
-      expect(container.querySelector("svg"), `${ra} 应走 SVG`).not.toBeNull();
+      expect(container.querySelector("svg"), `${ra} 不该再降级成积木`).toBeNull();
+      expect(container.querySelector("span")?.textContent).toBe(`散${glyph}一`);
+    }
+  });
+
+  it("擘 / 劈 / 尸 走字体（right_action_glyph 把它们都映射成「劈」）", () => {
+    for (const ra of ["擘", "劈", "尸"]) {
+      const s = make({ toneType: "按", leftFinger: "大", hui: "七", rightAction: ra, stringNumber: "六" });
+      const { container } = render(<JianziBlock state={s} />);
+      expect(container.querySelector("svg"), `${ra} 不该再降级成积木`).toBeNull();
+      expect(container.querySelector("span")?.textContent, `${ra} 应映射成「劈」`).toBe("大七劈六");
     }
   });
 
@@ -83,10 +86,23 @@ describe("JianziBlock", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("uses SVG branch for 名 finger in 泛音" + "（两字徽位带分位仍降级）", () => {
+  /*
+   * 两字徽位只有「十三」接分数会散（实测 2em，分数被甩到主字下方，记成别的音位）；
+   * 十一、十二接分数都是 1em。旧条件写的是 hui.length > 1，把这三者一锅端了。
+   */
+  it("十三徽 + 分位走 SVG（唯一真正散的两字徽位组合）", () => {
     const s = make({ toneType: "泛", leftFinger: "夕", hui: "十三", fen: "六分", rightAction: "勹", stringNumber: "四" });
     const { container } = render(<JianziBlock state={s} />);
     expect(container.querySelector("svg")).not.toBeNull();
+  });
+
+  it("十一 / 十二徽 + 分位走字体（实测 1em，不该陪着十三一起降级）", () => {
+    for (const hui of ["十一", "十二"]) {
+      const s = make({ toneType: "按", leftFinger: "大", hui, fen: "六分", rightAction: "勹", stringNumber: "四" });
+      const { container } = render(<JianziBlock state={s} />);
+      expect(container.querySelector("svg"), `${hui} 不该降级`).toBeNull();
+      expect(container.querySelector("span")?.textContent).toBe(`大${hui}六勾四`);
+    }
   });
 });
 
@@ -175,7 +191,8 @@ describe("减字方块高度：字体分支与 SVG 分支同源", () => {
 
   it("40px 字时两分支块高相等（字体 1.3em = SVG 52px）", () => {
     const fontState = make({ toneType: "散", rightAction: "勹", stringNumber: "五" });
-    const svgState = make({ toneType: "泛", leftFinger: "大", hui: "七", rightAction: "丁", stringNumber: "三" });
+    // 走 SVG 的必须是真的会降级的状态：右手的「丁」现在走字体了，用「抹 + 绰」
+    const svgState = make({ toneType: "按", leftFinger: "大", hui: "九", slide: "绰", rightAction: "木", stringNumber: "四" });
     const a = render(<JianziBlock state={fontState} fontSize="40px" />);
     const b = render(<JianziBlock state={svgState} fontSize="40px" />);
     const fontBox = parseFloat((a.container.firstChild as HTMLElement).style.height);
