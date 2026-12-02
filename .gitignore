@@ -46,3 +46,6 @@ deploy/pgdata/
 
 # 会话工具的本地配置（与 .claude 同理，不入库）
 .commandcode/
+
+# 本地临时脚本（对比截图 / 量尺寸用，一律不入库）
+.tmp-*
