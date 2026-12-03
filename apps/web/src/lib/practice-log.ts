@@ -13,6 +13,8 @@
  * 不假装已经存住。
  */
 
+import { getWasmSync } from "./taiyin-wasm";
+
 /** 一条练习记录。 */
 export interface PracticeEntry {
   id: string;
@@ -49,11 +51,84 @@ export interface RangeSummary {
   byScore: { title: string; seconds: number }[];
 }
 
-const UNTITLED = "未记曲目";
+/** 一段闭区间的日期范围。 */
+export interface DateRange {
+  from: string;
+  to: string;
+}
+
+/**
+ * 引擎未就绪时的空窗口。
+ *
+ * 空串做区间端点不是随手选的：`"" <= "2026-12-03"` 永远为真、`"2026-12-03" <= ""`
+ * 永远为假，所以空区间会匹配到**零条**记录。换成 `0000-01-01` / `9999-12-31`
+ * 反而会把全部记录算进来——那就是一个假读数。
+ */
+export const EMPTY_RANGE: DateRange = { from: "", to: "" };
+
+/** 空汇总。只在引擎未就绪时用（那时记录也读不到）。 */
+export const EMPTY_SUMMARY: RangeSummary = {
+  seconds: 0,
+  days: 0,
+  entryCount: 0,
+  byScore: [],
+};
 
 // ──────────────────────────────────────────────
-// 纯函数：日期与汇总（可单测，不碰存储）
+// 纯函数：日历与汇总 —— **口径在 Rust**，这里只做调用
 // ──────────────────────────────────────────────
+//
+// 2026-12-03 迁入 `crates/taiyin-core/src/practice_log.rs`。迁的理由不是
+// 「行数少点」，而是这一组函数**没有一个会报错，只会算错**：
+// 周从周日还是周一起、连续天数在跨年时断在哪、逐日条带缺一天不占位——
+// 页面上全成立，数字都在、颜色都对，只是不对。
+//
+// 现在核心是唯一实现，两端（网页 / 将来的 App、小程序）问同一份代码。
+// 这里剩下三件事：
+//   1. 把「今天」换成**本地**日期键（时区是浏览器事实，核心拿不到也不该拿）；
+//   2. 把整条记录压成核心只认的三个字段（date / seconds / scoreTitle）；
+//   3. 引擎未就绪时的降级。
+//
+// 降级说明：`WASM` 在 SSR（静态导出预渲染）时一定不可用，但那时 `entries`
+// 也一定是空的（记录在 IndexedDB 里，服务端读不到）。所以「返回空结果」在 SSR
+// 是**真值**；浏览器里引擎挂了是全局故障，页面另有报错，不靠这里假装有数。
+
+/** 核心导出的类型化门面：名字写错会直接 `tsc` 红（不要退化成字符串索引）。 */
+const CORE = {
+  week: (json: string) => getWasmSync().practice_week_range(json),
+  month: (json: string) => getWasmSync().practice_month_range(json),
+  summarize: (json: string) => getWasmSync().practice_summarize(json),
+  streak: (json: string) => getWasmSync().practice_streak_days(json),
+  recent: (json: string) => getWasmSync().practice_recent_days(json),
+  lastGap: (json: string) => getWasmSync().practice_last_gap_days(json),
+};
+
+/**
+ * 调一次核心。引擎未就绪、核心返回 `{"error":…}`、载荷不对，一律 `null`。
+ *
+ * 不再额外加 `isWasmReady()` 早退：`getWasmSync()` 本来就会抛，多一层判断
+ * 只会让变异测试无法区分「哪一层在起作用」。
+ */
+function callCore<T>(fn: (json: string) => string, payload: unknown): T | null {
+  try {
+    const parsed = JSON.parse(fn(JSON.stringify(payload))) as {
+      error?: string;
+    } & T;
+    return parsed.error ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** 只发核心用得上的三个字段。整条记录里有 `id` / `note` / `createdAt`，
+ *  一张 200 条的记录表多传这些字段等于每次多搬一倍 JSON。 */
+function wireEntries(entries: PracticeEntry[]) {
+  return entries.map((e) => ({
+    date: e.date,
+    seconds: e.seconds,
+    scoreTitle: e.scoreTitle,
+  }));
+}
 
 /** 本地日期键。`toISOString()` 是 UTC，晚上八点之后在东八区会退一天。 */
 export function localDateKey(d: Date): string {
@@ -65,81 +140,57 @@ export function localDateKey(d: Date): string {
 
 /** 本周范围，周一起算（琴课/练习周报都以周一开始，符合中文习惯）。 */
 export function weekRange(today: Date): { from: string; to: string } {
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const offset = (start.getDay() + 6) % 7; // 周一 = 0
-  start.setDate(start.getDate() - offset);
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  return { from: localDateKey(start), to: localDateKey(end) };
+  const out = callCore<DateRange>(CORE.week, { date: localDateKey(today) });
+  return out ? { from: out.from, to: out.to } : EMPTY_RANGE;
 }
 
 /** 本月范围。 */
 export function monthRange(today: Date): { from: string; to: string } {
-  const start = new Date(today.getFullYear(), today.getMonth(), 1);
-  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  return { from: localDateKey(start), to: localDateKey(end) };
+  const out = callCore<DateRange>(CORE.month, { date: localDateKey(today) });
+  return out ? { from: out.from, to: out.to } : EMPTY_RANGE;
 }
 
 /**
  * 汇总 `[from, to]` 闭区间内的条目。
  *
- * 日期键是 `YYYY-MM-DD` 定长格式，故字符串比较即日期比较，不必解析成 Date
- * （解析还会被时区再坑一次）。
+ * 区间是空串（引擎未就绪 / 上层无法算窗口）时返回空的汇总：空区间配上
+ * 字符串比较本来就不匹配任何日期，与核心的行为一致。
  */
 export function summarize(entries: PracticeEntry[], from: string, to: string): RangeSummary {
-  const byScore = new Map<string, number>();
-  const days = new Set<string>();
-  let seconds = 0;
-  let entryCount = 0;
-
-  for (const e of entries) {
-    if (e.date < from || e.date > to) continue;
-    seconds += e.seconds;
-    entryCount += 1;
-    days.add(e.date);
-    const title = e.scoreTitle.trim() || UNTITLED;
-    byScore.set(title, (byScore.get(title) ?? 0) + e.seconds);
-  }
-
-  return {
-    seconds,
-    days: days.size,
-    entryCount,
-    byScore: [...byScore.entries()]
-      .map(([title, s]) => ({ title, seconds: s }))
-      .sort((a, b) => b.seconds - a.seconds),
-  };
+  const out = callCore<RangeSummary>(CORE.summarize, {
+    entries: wireEntries(entries),
+    from,
+    to,
+  });
+  return out ?? EMPTY_SUMMARY;
 }
 
 /**
  * 连续练习天数。
  *
  * 今天还没练时从昨天往回数——早上打开 App 看到「连续 0 天」会把昨天之前的
- * 坚持一并抹掉，那是个假读数。
+ * 坚持一并抹掉，那是个假读数。规则细节（跨年、断点）在核心。
  */
 export function streakDays(entries: PracticeEntry[], today: Date): number {
-  const dates = new Set(entries.map((e) => e.date));
-  if (dates.size === 0) return 0;
-  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  if (!dates.has(localDateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
-  let n = 0;
-  while (dates.has(localDateKey(cursor))) {
-    n += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return n;
+  const out = callCore<{ days: number }>(CORE.streak, {
+    entries: wireEntries(entries),
+    today: localDateKey(today),
+  });
+  return out?.days ?? 0;
 }
 
-/** 人话时长：45 秒 / 12 分 30 秒 / 1 小时 5 分。 */
-export function formatDuration(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s} 秒`;
-  const totalMinutes = Math.floor(s / 60);
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  const rest = s % 60;
-  if (h === 0) return rest === 0 ? `${m} 分钟` : `${m} 分 ${rest} 秒`;
-  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
+/**
+ * 上一次有练习是几天前：`0` = 今天练过，`null` = 还没练过。
+ *
+ * 迁之前这段日期算术写在 `practice-log-panel.tsx` 里（用毫秒差除以 86400000），
+ * 是这一层唯一没被单测盖到的口径——面板只管画，不该负责算「几天前」。
+ */
+export function lastPracticeGapDays(entries: PracticeEntry[], today: Date): number | null {
+  const out = callCore<{ days: number | null }>(CORE.lastGap, {
+    entries: wireEntries(entries),
+    today: localDateKey(today),
+  });
+  return out?.days ?? null;
 }
 
 /** 逐日格子：一天一格，用来看出「哪天断了」。 */
@@ -152,48 +203,42 @@ export interface DayCell {
 }
 
 /**
+ * 人话时长：45 秒 / 12 分 30 秒 / 1 小时 5 分。
+ *
+ * **这条故意不迁**：它是中文文案，不是口径。什么时候练琴统计要做英文，
+ * 它得跟着 i18n 走；塞进核心只会把中文字符串焊死在 Rust 里（与定弦提示
+ * 文案同一个理由）。而且它在明细列表里逐行调用，过一趟 JSON 边界只为
+ * 拼一个字符串，不值得。
+ */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} 秒`;
+  const totalMinutes = Math.floor(s / 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  const rest = s % 60;
+  if (h === 0) return rest === 0 ? `${m} 分钟` : `${m} 分 ${rest} 秒`;
+  return m === 0 ? `${h} 小时` : `${h} 小时 ${m} 分`;
+}
+
+/**
  * 最近 `days` 天的逐日汇总，**从最早排到今天**。
  *
  * 为什么不复用 `summarize`：「练习天数 5 天」回答不了「上一次练是几天前」。
  * 断没断这件事必须看得见连续的空格，而不是一个总数——这是「日课」和
  * 「本周小结」的区别。
  *
- * 没有记录的日子也要占位（`seconds: 0`），否则空格会被挤掉，
+ * 空记录的日子也占位（`seconds: 0`，由核心保证），否则空格会被挤掉，
  * 补出来的条带看起来像「天天练」。
  */
-export function recentDays(
-  entries: PracticeEntry[],
-  today: Date,
-  days = 14,
-): DayCell[] {
-  const n = Math.max(1, Math.floor(days));
-  const byDate = new Map<string, { seconds: number; entries: number }>();
-  for (const e of entries) {
-    const hit = byDate.get(e.date);
-    if (hit) {
-      hit.seconds += e.seconds;
-      hit.entries += 1;
-    } else {
-      byDate.set(e.date, { seconds: e.seconds, entries: 1 });
-    }
-  }
-
-  const todayKey = localDateKey(today);
-  const out: DayCell[] = [];
-  for (let back = n - 1; back >= 0; back -= 1) {
-    // 用本地年月日构造，而不是 `today - back*86400e3`：
-    // 后者在夏令时切换的那一天会漂掉一小时，进而算错日期键。
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
-    const key = localDateKey(d);
-    const hit = byDate.get(key);
-    out.push({
-      date: key,
-      seconds: hit?.seconds ?? 0,
-      entries: hit?.entries ?? 0,
-      isToday: key === todayKey,
-    });
-  }
-  return out;
+export function recentDays(entries: PracticeEntry[], today: Date, days = 14): DayCell[] {
+  const span = Math.max(1, Math.floor(days));
+  const out = callCore<{ cells: DayCell[] }>(CORE.recent, {
+    entries: wireEntries(entries),
+    today: localDateKey(today),
+    days: span,
+  });
+  return out?.cells ?? [];
 }
 
 // ──────────────────────────────────────────────
@@ -376,10 +421,8 @@ export async function listRecordings(): Promise<RecordingMeta[]> {
 }
 
 export async function getRecordingBlob(id: string): Promise<Blob | null> {
-  const row = await tx<{ id: string; blob: Blob } | undefined>(
-    BLOB_STORE,
-    "readonly",
-    (s) => s.get(id),
+  const row = await tx<{ id: string; blob: Blob } | undefined>(BLOB_STORE, "readonly", (s) =>
+    s.get(id),
   );
   if (row) return row.blob;
   return memoryBlobs.get(id) ?? null;

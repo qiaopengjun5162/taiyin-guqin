@@ -10,10 +10,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWasmInit } from "@/lib/client";
 import {
+  EMPTY_SUMMARY,
   addEntry,
   deleteEntry,
   formatDuration,
+  lastPracticeGapDays,
   listEntries,
   localDateKey,
   monthRange,
@@ -30,6 +33,16 @@ const MIN_TIMER_SECONDS = 10;
 
 /** 条带显示多少天。两周：够看出一周里固定断在哪天，又不至于挤成一排竖线。 */
 const STRIP_DAYS = 14;
+
+/**
+ * 挂载前的占位格子（只有长度有用）。
+ *
+ * 为什么需要它们：条带的内容依赖「今天是哪天」+ 核心算出的逐日汇总，两者在
+ * 服务端都不存在（静态导出的 HTML 里既没有本地时区，也没有 WASM 引擎）。
+ * 直接渲染空容器会让条带从 0 高突变成 40 高——那不是数据，是闪烁。
+ * 中性占位条既不闪，也不会把「还没算」画成「一天都没练」。
+ */
+const PLACEHOLDER_CELLS = Array.from({ length: STRIP_DAYS }, (_, i) => i);
 
 export function PracticeLogPanel({
   scoreTitle = "",
@@ -84,33 +97,43 @@ export function PracticeLogPanel({
     };
   }, [timer]);
 
+  /**
+   * 统计全部依赖「今天是哪天」+ 核心算出的口径，两者都只在浏览器里成立：
+   * 静态导出在构建时就预渲染了这一页，服务端既没有本地时区、也没有 WASM 引擎。
+   *
+   * 所以 `ready` 只认引擎就绪。引擎不可能在服务端就绪（`initWasmSync` 碰到
+   * `window === undefined` 直接返回），于是它顺带就是「已挂载」——服务端与客户端
+   * 首帧都按未就绪渲染，水合不会错位，也不会把构建当天的日期烘进静态 HTML
+   * （迁之前真这么干：用户三天后打开，条带还停在打包那天）。
+   *
+   * **不能只判「挂载了没」**：`initWasmSync` 是异步的，挂载那一刻引擎通常还没编译完。
+   * 那时算一遍只会拿到空结果，而 `useMemo` 的依赖没变就不会再算——条带会永远停在
+   * 占位条上（2026-12-03 在 :3100 实测正好是这个显示：14 根 3px 空条，一个格子都没有）。
+   * 订阅加载状态才有第二次机会。
+   */
+  const { state: wasmState, error: wasmError } = useWasmInit();
+  const ready = wasmState === "ready";
+
   const today = useMemo(() => new Date(), []);
   const summary = useMemo(() => {
+    if (!ready) return EMPTY_SUMMARY;
     const range = tab === "week" ? weekRange(today) : monthRange(today);
     return summarize(entries, range.from, range.to);
-  }, [entries, tab, today]);
-  const streak = useMemo(() => streakDays(entries, today), [entries, today]);
+  }, [entries, tab, today, ready]);
+  const streak = useMemo(() => (ready ? streakDays(entries, today) : 0), [entries, today, ready]);
   const maxScoreSeconds = summary.byScore[0]?.seconds ?? 0;
 
   // 逐日条带：回答「上一次练是几天前」，这是周/月汇总答不了的
-  const strip = useMemo(() => recentDays(entries, today, STRIP_DAYS), [entries, today]);
-  const stripMax = useMemo(
-    () => Math.max(1, ...strip.map((d) => d.seconds)),
-    [strip],
+  const strip = useMemo(
+    () => (ready ? recentDays(entries, today, STRIP_DAYS) : []),
+    [entries, today, ready],
   );
-  /** 上一次练习（不含今天）距今天数；今天练过则显示「今天」。 */
-  const lastGap = useMemo(() => {
-    const todayKey = localDateKey(today);
-    if (entries.some((e) => e.date === todayKey)) return 0;
-    const past = entries
-      .map((e) => e.date)
-      .filter((d) => d < todayKey)
-      .sort();
-    if (past.length === 0) return null;
-    const last = new Date(`${past[past.length - 1]}T00:00:00`);
-    const ms = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - last.getTime();
-    return Math.max(1, Math.round(ms / 86400000));
-  }, [entries, today]);
+  const stripMax = useMemo(() => Math.max(1, ...strip.map((d) => d.seconds)), [strip]);
+  /** 上一次练习距今天数；`0` = 今天练过，`null` = 还没练过。日期算术在核心。 */
+  const lastGap = useMemo(
+    () => (ready ? lastPracticeGapDays(entries, today) : null),
+    [entries, today, ready],
+  );
 
   async function handleManualAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -120,7 +143,12 @@ export function PracticeLogPanel({
       return;
     }
     setError(null);
-    await addEntry({ scoreTitle: title, seconds: mins * 60, note, source: "manual" });
+    await addEntry({
+      scoreTitle: title,
+      seconds: mins * 60,
+      note,
+      source: "manual",
+    });
     setNote("");
     await refresh();
     setNotice(`记下了 ${formatDuration(mins * 60)}${title.trim() ? ` · ${title.trim()}` : ""}。`);
@@ -168,9 +196,17 @@ export function PracticeLogPanel({
             </button>
           ))}
           <span className="ml-auto text-[10px] tracking-wider text-stone-500">
-            {tab === "week" ? "周一起算" : `${today.getMonth() + 1} 月`}
+            {/* 月份是客户端事实：烘进静态 HTML 就老了，跳月时还会水合错位 */}
+            {tab === "week" ? "周一起算" : ready ? `${today.getMonth() + 1} 月` : ""}
           </span>
         </div>
+
+        {wasmState === "error" && (
+          <p className="mb-1.5 text-center text-[11px] tracking-wider text-red-700/90">
+            引擎加载失败：{wasmError?.message ?? "未知错误"}
+            ，统计暂时算不出来，请刷新页面重试
+          </p>
+        )}
 
         <div className="grid grid-cols-3 gap-1.5">
           {[
@@ -193,9 +229,7 @@ export function PracticeLogPanel({
         {/* 逐日条带：空格子才是信息——它说明哪一天断了，而「练习天数 5 天」看不出来 */}
         <div className="mt-3 rounded border border-stone-300/70 bg-white/35 px-2 py-2">
           <div className="mb-1 flex items-baseline justify-between">
-            <span className="text-[10px] tracking-wider text-stone-500">
-              近 {STRIP_DAYS} 天
-            </span>
+            <span className="text-[10px] tracking-wider text-stone-500">近 {STRIP_DAYS} 天</span>
             <span className="text-[10px] tracking-wider text-stone-500" data-testid="last-practice">
               {lastGap === null
                 ? "还没练过"
@@ -205,6 +239,21 @@ export function PracticeLogPanel({
             </span>
           </div>
           <div className="flex h-10 items-end gap-[3px]">
+            {/* 挂载前（含 SSR）：条带还没算。用 14 根空条占位，
+                既不闪也不把「还没算」画成「一天都没练」。 */}
+            {strip.length === 0 &&
+              PLACEHOLDER_CELLS.map((_, i) => (
+                <div
+                  key={`ph-${i}`}
+                  aria-hidden
+                  className="flex h-full flex-1 flex-col justify-end"
+                >
+                  <span
+                    className="block w-full rounded-sm bg-stone-400/10"
+                    style={{ height: "3px" }}
+                  />
+                </div>
+              ))}
             {strip.map((d) => {
               const pct = d.seconds > 0 ? Math.max(8, Math.round((d.seconds / stripMax) * 100)) : 0;
               return (
@@ -292,7 +341,10 @@ export function PracticeLogPanel({
       <div className="rounded border border-stone-300/70 bg-white/35 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] tracking-wider text-amber-800/80">专注计时</span>
-          <span className="font-mono text-base tabular-nums text-stone-800" data-testid="timer-clock">
+          <span
+            className="font-mono text-base tabular-nums text-stone-800"
+            data-testid="timer-clock"
+          >
             {timerClock}
           </span>
           {timer === "idle" ? (

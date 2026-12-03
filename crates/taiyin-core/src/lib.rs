@@ -42,6 +42,7 @@ pub mod pitch;
 pub mod pitch_detect;
 pub mod play_along;
 pub mod playback;
+pub mod practice_log;
 pub mod puzi;
 pub mod score_text;
 pub mod sheet;

@@ -213,6 +213,24 @@ export function describe_phrases(input_json: string): string;
  */
 export function structure_marks(): string;
 /**
+ * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+ * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
+ */
+export function practice_summarize(input_json: string): string;
+/**
+ * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+ */
+export function practice_streak_days(input_json: string): string;
+/**
+ * 逐日条带（缺记录的日子也占位）。
+ * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+ */
+export function practice_recent_days(input_json: string): string;
+/**
+ * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+ */
+export function practice_last_gap_days(input_json: string): string;
+/**
  * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
  */
 export function translate_jianpu_to_jianzi(input_json: string): string;
@@ -276,7 +294,11 @@ export function encode_midi(input_json: string): Uint8Array;
  * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
  * 用户只会看到「打不开」。
  */
-export function encode_wav(samples: Float32Array, channels: number, sample_rate: number): Uint8Array;
+export function encode_wav(
+  samples: Float32Array,
+  channels: number,
+  sample_rate: number,
+): Uint8Array;
 /**
  * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
  *
@@ -290,6 +312,16 @@ export function encode_wav(samples: Float32Array, channels: number, sample_rate:
  * 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
  */
 export function format_score_text(input_json: string): string;
+/**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ */
+export function practice_week_range(input_json: string): string;
+/**
+ * 本月范围。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ */
+export function practice_month_range(input_json: string): string;
 /**
  * 将一串简谱音符批量翻译为候选减字。
  *
@@ -474,7 +506,12 @@ export interface InitOutput {
   readonly duration_to_beats: (a: number, b: number) => [number, number];
   readonly encode_jianzi_batch: (a: number, b: number) => [number, number];
   readonly encode_midi: (a: number, b: number) => [number, number, number, number];
-  readonly encode_wav: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+  readonly encode_wav: (
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+  ) => [number, number, number, number];
   readonly explain_jianzi: (a: number, b: number) => [number, number];
   readonly find_concordance: (a: number, b: number) => [number, number];
   readonly format_score_text: (a: number, b: number) => [number, number, number, number];
@@ -498,6 +535,12 @@ export interface InitOutput {
   readonly parse_jianpu: (a: number, b: number) => [number, number];
   readonly parse_jianzi_text: (a: number, b: number) => [number, number];
   readonly parse_rapid_input: (a: number, b: number) => [number, number];
+  readonly practice_last_gap_days: (a: number, b: number) => [number, number];
+  readonly practice_month_range: (a: number, b: number) => [number, number];
+  readonly practice_recent_days: (a: number, b: number) => [number, number];
+  readonly practice_streak_days: (a: number, b: number) => [number, number];
+  readonly practice_summarize: (a: number, b: number) => [number, number];
+  readonly practice_week_range: (a: number, b: number) => [number, number];
   readonly puzi_to_note: (a: number, b: number) => [number, number];
   readonly recognize_sheet: (a: number, b: number) => [number, number];
   readonly recognize_single: (a: number, b: number) => [number, number];
@@ -520,21 +563,26 @@ export interface InitOutput {
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
 /**
-* Instantiates the given `module`, which can either be bytes or
-* a precompiled `WebAssembly.Module`.
-*
-* @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
-*
-* @returns {InitOutput}
-*/
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
 export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
 
 /**
-* If `module_or_path` is {RequestInfo} or {URL}, makes a request and
-* for everything else, calls `WebAssembly.instantiate` directly.
-*
-* @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
-*
-* @returns {Promise<InitOutput>}
-*/
-export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init(
+  module_or_path?:
+    | { module_or_path: InitInput | Promise<InitInput> }
+    | InitInput
+    | Promise<InitInput>,
+): Promise<InitOutput>;

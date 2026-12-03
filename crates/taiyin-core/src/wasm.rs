@@ -786,3 +786,73 @@ pub fn encode_wav(samples: &[f32], channels: u32, sample_rate: u32) -> Result<Ve
 pub fn format_score_text(input_json: &str) -> Result<String, JsError> {
     crate::score_text::format_json(input_json).map_err(|e| JsError::new(&e))
 }
+
+// ──────────────────────────────────────────────
+// 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
+// ──────────────────────────────────────────────
+//
+// 五个小小的独立导出，而不是一个大而全的 `practice_overview`：
+// 前端页面本来就分周/月两个 tab，还要单独要「连续天数」与「逐日条带」，
+// 包成一包会让调用方每次多拿它不用的东西，也会把「要不要算逐日条带」
+// 这种展示决策挪进核心。
+//
+// 日期一律传 `YYYY-MM-DD`（**本地**日期键），不传时间戳：核心拿不到
+// 浏览器时区，收时间戳就得在核心里再实现一遍时区规则，而那永远做不全。
+
+/// 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+/// 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+#[wasm_bindgen]
+pub fn practice_week_range(input_json: &str) -> String {
+    match crate::practice_log::week_range_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 本月范围。输入 `{"date":"2026-12-03"}`，
+/// 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+#[wasm_bindgen]
+pub fn practice_month_range(input_json: &str) -> String {
+    match crate::practice_log::month_range_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+/// 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
+#[wasm_bindgen]
+pub fn practice_summarize(input_json: &str) -> String {
+    match crate::practice_log::summarize_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+#[wasm_bindgen]
+pub fn practice_streak_days(input_json: &str) -> String {
+    match crate::practice_log::streak_days_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 逐日条带（缺记录的日子也占位）。
+/// 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+#[wasm_bindgen]
+pub fn practice_recent_days(input_json: &str) -> String {
+    match crate::practice_log::recent_days_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+#[wasm_bindgen]
+pub fn practice_last_gap_days(input_json: &str) -> String {
+    match crate::practice_log::last_practice_gap_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
