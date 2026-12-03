@@ -16,7 +16,7 @@ const INTRO: string[] = [
   "它将古琴文字谱中的指法、术语，截取其较具特点的部分组合而成，故名「减字谱」。",
   "减字谱由唐代琴家曹柔创立，由文字谱简化而来；只记录指法与音高，不记录音名、节奏，特点是「字简而义尽，文约而音赅」。",
   "它是对文字谱记谱法的一次重大改革，沿用至今而未被取代。",
-  "为什么非减不可：明《太音大全集》记赵耶利的文字谱「其文极繁，动越两行，未成一句」，曹柔作减字法后「尤为易晓」——减字首先是为了写得下，难认是这份设计的代价。现存唯一的文字谱《碣石调·幽兰》（唐人手抄）把每个音的指法写成一大串，一首曲子动辄连篇累牍。现存最早的减字谱实例是南宋姜夔的《古怨》——唐代实物没有留传下来，今天见到的样子是宋以后逐步定型的。",
+  "为什么非减不可：明《太音大全集》记赵耶利的文字谱「其文极繁，动越两行，未成一句」，曹柔作减字法后「尤为易晓」——减字首先是为了写得下，难认是这份设计的代价。现存唯一的文字谱《碣石调·幽兰》（唐人手抄）把每个音的指法写成一大串，一首曲子动辄连篇累牍。减字谱的成型不是一步到位的：隋末唐初的赵耶利先编出两帙谱，把「用指法记谱」这条路定下来；唐代曹柔再把文字谱简化成减字；到北宋末期，减字谱大体定型。现存最早的减字谱实例是南宋姜夔的《古怨》——唐代实物没有留传下来。",
 ];
 
 const GLYPHS: { label: string; pos: string; meaning: string }[] = [
@@ -138,11 +138,18 @@ export default function JianzipuPage() {
                   来与其他乐器有所分别。
                 </p>
                 <p>
-                  <b className="text-amber-900">因为它有七条弦，所以就叫「七弦琴」</b>；
-                  <b className="text-amber-900">又因为它有着很古老的历史，也被人叫做「古琴」</b>。
-                  两个名字，说的都是那件本来只叫「琴」的乐器。
+                  <b className="text-amber-900">
+                    因为它有七条弦，所以就叫「七弦琴」
+                  </b>
+                  ；
+                  <b className="text-amber-900">
+                    又因为它有着很古老的历史，也被人叫做「古琴」
+                  </b>
+                  。 两个名字，说的都是那件本来只叫「琴」的乐器。
                 </p>
-                <p className="text-amber-800/70">本站在说「古琴」时，指的就是这件七弦的琴。</p>
+                <p className="text-amber-800/70">
+                  本站在说「古琴」时，指的就是这件七弦的琴。
+                </p>
               </div>
             </div>
           </section>
@@ -151,7 +158,9 @@ export default function JianzipuPage() {
           <section className="mt-4 w-full max-w-md xl:max-w-none break-inside-avoid rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
             <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
             <div className="p-5">
-              <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">什么是减字谱</h2>
+              <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
+                什么是减字谱
+              </h2>
               <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
                 {INTRO.map((p, i) => (
                   <p key={i}>{p}</p>
@@ -185,7 +194,9 @@ export default function JianzipuPage() {
                   左手在琴面按弦，右手在岳山一侧拨弦。
                 </p>
                 <p>
-                  <b className="text-amber-900">早期琴的形式和琴弦的多少，是没有一定的。</b>
+                  <b className="text-amber-900">
+                    早期琴的形式和琴弦的多少，是没有一定的。
+                  </b>
                   我们今天熟悉的「七弦十三徽」，是长期演变后才定下来的样子，不是它的起点。
                 </p>
                 <ul className="ml-4 list-disc space-y-1 text-[11px] text-[var(--ink-light)]">
@@ -201,11 +212,13 @@ export default function JianzipuPage() {
                   </li>
                   <li>
                     <b>至迟在汉代末年，琴已逐步完备定型</b>
-                    ，形制与今天留存下来的琴式基本一致—— 从那以后，「七弦十三徽」才成了稳定的样子。
+                    ，形制与今天留存下来的琴式基本一致——
+                    从那以后，「七弦十三徽」才成了稳定的样子。
                   </li>
                 </ul>
                 <p className="text-amber-800/70">
-                  本站以七弦为标准，因为减字谱成熟于七弦定型之后—— 谱面上的「几弦」指的是那七根。
+                  本站以七弦为标准，因为减字谱成熟于七弦定型之后——
+                  谱面上的「几弦」指的是那七根。
                 </p>
                 {/*
                  * 这一段是「为什么古谱今天还能弹」的答案，也是本工具成立的前提。
@@ -217,9 +230,12 @@ export default function JianzipuPage() {
                  * 如果这条不成立，把老谱数字化就没有意义了。
                  */}
                 <p>
-                  <b className="text-amber-900">今琴的结构和发音原则，与古代没有很大的区别</b>
+                  <b className="text-amber-900">
+                    今琴的结构和发音原则，与古代没有很大的区别
+                  </b>
                   ——同样是七弦十三徽、同样靠按弦长短与轻触取音。
-                  正因如此，一张千年前写下的谱，今天照着弹仍然是那个音； 把老谱数字化才有意义。
+                  正因如此，一张千年前写下的谱，今天照着弹仍然是那个音；
+                  把老谱数字化才有意义。
                 </p>
               </div>
             </div>
@@ -256,8 +272,12 @@ export default function JianzipuPage() {
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-3">
                     {HUI_TABLE.map((h) => (
                       <div key={h.hui} className="flex gap-1.5">
-                        <span className="shrink-0 w-8 text-amber-700/60">{h.hui}</span>
-                        <span className="text-[var(--ink-light)]">{h.ratio}</span>
+                        <span className="shrink-0 w-8 text-amber-700/60">
+                          {h.hui}
+                        </span>
+                        <span className="text-[var(--ink-light)]">
+                          {h.ratio}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -327,11 +347,12 @@ export default function JianzipuPage() {
                 打字即打谱 · 键盘速录
               </h2>
               <p className="mb-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
-                按减字的书写顺序打「音色 + 左手 + 徽位数字 + 分数 + 走手音 + 右手 + 弦数」，
-                打满自动成字，不必碰鼠标。例：大九勾四 →{" "}
+                按减字的书写顺序打「音色 + 左手 + 徽位数字 + 分数 + 走手音 +
+                右手 + 弦数」， 打满自动成字，不必碰鼠标。例：大九勾四 →{" "}
                 <code className="text-[var(--vermillion)]">d9g4</code>；散勾三 →{" "}
                 <code className="text-[var(--vermillion)]">sg3</code>
-                ；大九六分绰勾四 → <code className="text-[var(--vermillion)]">ad9f6cg4</code>。
+                ；大九六分绰勾四 →{" "}
+                <code className="text-[var(--vermillion)]">ad9f6cg4</code>。
               </p>
               <div className="space-y-1.5">
                 {RAPID_CHEATSHEET.map((row) => (
@@ -349,12 +370,15 @@ export default function JianzipuPage() {
               <p className="mt-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
                 反过来也通：把码整段粘回编辑器「减字码入谱」，就能还原成可播放、可导出的曲谱。
                 同一串码，既是给眼睛看的注释，也是一份能搬运的存档。粘回时记得带上音色前缀——
-                同一个「大九勾四」，按音是 <code className="text-[var(--vermillion)]">ad9g4</code>
+                同一个「大九勾四」，按音是{" "}
+                <code className="text-[var(--vermillion)]">ad9g4</code>
                 ，泛音是 <code className="text-[var(--vermillion)]">fd9g4</code>
                 ；少了开头那个字母， 按音与泛音就分不开了。节奏也一起搬：码后加{" "}
-                <code className="text-[var(--vermillion)]">:8</code> 是八分音符，附点再加{" "}
+                <code className="text-[var(--vermillion)]">:8</code>{" "}
+                是八分音符，附点再加{" "}
                 <code className="text-[var(--vermillion)]">.</code>，
-                <code className="text-[var(--vermillion)]">r:4</code> 是四分休止。
+                <code className="text-[var(--vermillion)]">r:4</code>{" "}
+                是四分休止。
               </p>
             </div>
           </section>
@@ -363,16 +387,21 @@ export default function JianzipuPage() {
           <section className="mt-4 w-full max-w-md xl:max-w-none break-inside-avoid rounded-lg border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30">
             <div className="h-[3px] rounded-t-lg bg-gradient-to-r from-amber-700/40 via-[var(--vermillion)] to-amber-700/40" />
             <div className="p-5">
-              <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">减字谱 × 太音</h2>
+              <h2 className="mb-3 text-[10px] tracking-[0.3em] text-amber-700/60">
+                减字谱 × 太音
+              </h2>
               <div className="space-y-3 text-[12px] leading-[1.9] text-[var(--ink-light)]">
                 <p>
                   减字谱把「怎么弹」凝成一个方块字，是古琴传承千年的「规范」——恰如《乐论》所言「先王立乐之术」。
                 </p>
                 <p>
                   但一个减字由十几个部件拼成，手写、录入门槛都不低。太音做的，是把这套拆字逻辑反过来：你选音色（散
-                  / 泛 / 按）、点指法、点弦徽，编辑器实时拼出规范减字，并播放对应声音。
+                  / 泛 /
+                  按）、点指法、点弦徽，编辑器实时拼出规范减字，并播放对应声音。
                 </p>
-                <p>学谱、记谱、演奏三步合一，让「字简而义尽」的千年智慧，在浏览器里活起来。</p>
+                <p>
+                  学谱、记谱、演奏三步合一，让「字简而义尽」的千年智慧，在浏览器里活起来。
+                </p>
               </div>
             </div>
           </section>
