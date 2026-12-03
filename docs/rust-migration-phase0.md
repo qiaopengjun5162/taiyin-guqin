@@ -137,6 +137,7 @@
 | `verify-domain-contracts.mjs` | 徽位音高表 10 项（含 2 条防抄表）+ 减字记号表 8 项 + UI 枚举 ↔ ts-rs 生成 ↔ 默认键盘 5 项 | 23 项 / 21 条变异 |
 
 `scripts/verify-domain-contracts.mjs` 覆盖的两组：
+
 - **徽位音高**：Rust `HUI_RATIOS` / `HUI_HARMONIC` / `DEGREE_SEMITONES` ↔ TS `HUI_FRACTION` / `HUI_HARMONIC`，外加「比例约分后的分母 == 泛音谐波次数」这条物理一致性（一徽 1/8→8 次、六徽 2/5→5 次、九徽 2/3→3 次）。它专门能抓住**两端一起改、集合仍然对齐、但物理上已经错了**的情况。另守 `HUI_TICKS` 必须由 `huiFraction` 派生，不许再抄一份表。`DEGREE_SEMITONES` 现在与前端唯一来源 `JIANPU_DEGREES` 逐项比，并额外静态检查 `player.ts::SEMITONES` 与示例谱测试都是「派生 / 导入」而非硬编码。
 - **减字记号**：Rust `TONE/SLIDE/HUI/FEN/STRING_TOKENS` ↔ `jianzi-rapid.ts` 的连打表 ↔ `jianzi.ts` 的 `SLIDE_MARKS` / `STRUCTURE_MARKS` ↔ `types.ts` 联合 ↔ Rust `StructureMark` 枚举，字母、汉字、顺序都逐项比。
 - **UI 枚举**（11-25 新增）：`types.ts` 手写的 `NoteType` / `RhythmMode` / `StructureMark` 联合 ↔ `generated/` 的 ts-rs 产物；另查 `DEFAULT_KEYBOARD` 的 `toneTypes` / `rhythmModes` 是否把枚举里每个值都摆上了键盘。`generated/` 与 Rust 是否同步已由 CI 的 `gen_types` + `git diff --exit-code` 管住，这一组补的是它管不到的一环——**生成文件对了，手抄的那份仍可以是错的**。
@@ -663,7 +664,7 @@ JS 算 2）就少补一格、上下错开。所以 `pad_cell` 按 `encode_utf16(
 
 - `if (!number) return "-"` —— 简谱号是 `""` 时要写 `-`，不是写空；
 - `const head = ...; if (!head) return "-"` —— 减字码是 `""` 时同理；
-- `if (title || tuning)` —— 标题传空串时不该输出一行 `# `。
+- `if (title || tuning)` —— 标题传空串时不该输出一行 `#`。
 
 Rust 里 `Option<String>` 只区分 `Some("")` 与 `None`，直接照搬会多出三种行为差异。
 统一用 `.filter(|s| !s.is_empty())` 收敛成「空串 = 没有」。
@@ -885,7 +886,7 @@ type WasmModule = Omit<typeof import("@/wasm/taiyin_core"), "default" | "initSyn
 独立域名。这些都不是「再迁一个模块」能解决的。
 
 代码侧还剩两件小的、值得做的：第 19 节的弦序单一来源（已做）；
-以及 §18.3 留的 `practice-log` 口径待办。
+以及 §18.3 留的 `practice-log` 口径待办（2026-12-03 已做，见第 20 节）。
 
 ---
 
@@ -929,3 +930,120 @@ export function formatStringNumber(ordinal): string | null // 3 → 「三」
 验证：相关 7 个测试文件 128 条全过；全量 **115 文件 / 1538 例**，
 覆盖率 91.35 / 84.07 / 92.55 / 94.27；`tsc --noEmit`、eslint、`pnpm build` 干净。
 未碰 `crates/**`，不需要重建 WASM。
+
+---
+
+## 20. 批 3 收尾：`practice-log` 口径归位核心（2026-12-03）
+
+§18.3 把这一组判成「不迁」，给了两条理由：只有前端一端读这份记录；迁它要么引
+`chrono`（WASM 体积 +），要么把「今天是周几」从前端传进去（那等于一半逻辑还留在前端）。
+
+**第二条是个假二选一。** 第三个选项是把公历换算本身写下来：Howard Hinnant 的
+`days_from_civil` / `civil_from_days` 是四十行纯整数除法，无依赖、无分配、不碰时区。
+
+### 20.1 为什么改判
+
+1. **口径真的漂过一次。** 迁之前面板里算「上次练是几天前」写的是
+   `(today - last) / 86400e3`。本机不实行夏令时，所以它「一直是对的」——但在实行夏令时
+   的时区，换季那天的差是 23 或 25 小时，`Math.floor` 会少算一天；记录里带时分秒时更直接。
+   这种 bug 不抛异常、只是某个数差一，靠人眼发现不了。**口径只能有一处实现。**
+2. **它不是工具，是口径。** 周起始、跨月、连续天数断在哪、日条带的窗口——
+   任何一端读同一份记录都得给同一答案。这类东西留在前端，等于把「同义」的保证
+   交给「各端自觉」。
+3. **时区仍然在 JS。** `localDateKey` 不迁：`Date` → 本地年月日是**浏览器的事实**
+   （东八区晚上八点，UTC 已经算第二天）。核心只吃 `YYYY-MM-DD` 字符串，永不知道
+   时区是什么。这条边界比「全迁」更值钱——迁了它就得把时区数据库带进 WASM。
+
+### 20.2 迁走的东西
+
+新模块 `crates/taiyin-core/src/practice_log.rs`（704 行，其中 17 个单测）：
+
+| 核心函数 | 顶掉的 TS | 口径要点 |
+| --- | --- | --- |
+| `parse_date_key` | — | 严格校验 `2026-02-30`：`new Date()` 会把它悄悄滚成 3 月 2 日，**那是另一个日期** |
+| `week_range` | `weekRange` | 周一起算（琴课/练习周报的中文习惯） |
+| `month_range` | `monthRange` | 首末日本身，闰年二月 29 天 |
+| `summarize` | `summarize` | 闭区间；空串端点 `""` 与任何日期比较都不匹配 → 零条 |
+| `streak_days` | `streakDays` | 今天还没练时从**昨天**往回数（否则早上打开看到「连续 0 天」，把之前全抹掉） |
+| `recent_days` | `recentDays` | 逐日条带，没有记录的日子也要占位 `seconds: 0` |
+| `last_practice_gap_days` | 面板内联的毫秒差 | `0` = 今天练过，`null` = 还没练过 |
+
+桥接：`wasm.rs` 加 6 个 `practice_*_json` 导出（`practice_week_range` /
+`practice_month_range` / `practice_summarize` / `practice_streak_days` /
+`practice_recent_days` / `practice_last_gap_days`），`lib.rs` 加 `pub mod practice_log;`。
+
+`apps/web/src/lib/practice-log.ts` 从 416 行变成 458 行（**反而长了一点**：
+口径那 90 行换成了一道 `CORE` 类型化门面 + 三个字段的 wire，`tsc` 能拦住名字写错；
+剩下的仍是 IndexedDB 存储层，那部分一行没动）。
+
+### 20.3 有意留守的东西
+
+| 留着的 | 为什么 |
+| --- | --- |
+| `localDateKey` | 时区是浏览器的事实，不是领域规则（见 20.1 第 3 条） |
+| `formatDuration` | 中文文案 + 每行渲染都调一次；跨一次 JSON 边界比拼字符串慢两个数量级（§18.3 标准 2） |
+| IndexedDB 存储 | 本机私有数据，没有跨端消费者（§18.3 标准 1 依然成立） |
+| `callCore` 的降级 | 引擎没起来 / 核心回 `{"error":…}` / 载荷不对，一律 `null` 再回落成空窗口。面板在静态导出的 HTML 里也会渲染，它不该在那一刻炸 |
+
+### 20.4 等价性怎么证明的（先证明，再删旧码）
+
+写了一个**临时**对拍脚本：拿旧 TS 实现当预言机，对 Rust 逐字节比。
+
+- `localDateKey` / `weekRange` / `monthRange`：**1,461 天 × 2 种窗口**（2023-01-01 起的
+  四年，含两个闰年、多个跨年周），全等；
+- `streakDays` / `recentDays` / `lastPracticeGapDays` / `summarize`：4 组种子记录
+  （空表、只有今天、昨天断、跨月连续 9 天）× 每天一个「今天」，全等。
+
+证明完之后**删掉了那个对拍文件**：它的预言机已经不存在了，留着只会变成一份永远
+照着自己实现的镜子（参照 §18 的教训：留着的「刻意副本」和「忘记删的重复」长得一样）。
+
+### 20.5 迁移顺手抓到的真 bug（本次最值钱的部分）
+
+浏览器实测：`/practice-log` 水合后**一个格子都没有**，14 根 3px 空条永远停在那里。
+
+根因不在 Rust，在新写的门控。原来的写法是「挂载了就算」：
+
+```tsx
+const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+const summary = useMemo(() => mounted ? summarize(...) : EMPTY_SUMMARY, [entries, tab, today, mounted]);
+```
+
+`initWasmSync()` 是异步的，挂载那一刻引擎通常还在编译。于是：首帧算出 `EMPTY_SUMMARY`，
+而 `mounted` 之后再没变过 → `useMemo` 的依赖没变 → **不会重算**。UI 忠实地显示了一次
+「没算」并把它缓存到了永远。
+
+**测试为什么没拦**：`beforeAll(loadRealWasm)` 是 `await initWasmSync()`，测试里引擎在
+**第一次渲染之前**就已经 ready——那个异步窗口在 jsdom 里根本不存在。这条只能靠真浏览器。
+
+修法：门控改成订阅引擎状态，`ready = wasmState === "ready"`。引擎不可能在服务端就绪
+（`initWasmSync` 碰到 `window === undefined` 直接返回），所以它顺带就是「已挂载」。
+顺带修掉第二个：月份标签原来把 `today.getMonth()` 烘进了静态 HTML——静态导出（`output: "export"`）
+在构建时就预渲染了这一页，用户三天后打开看到的是**打包那个月**。现在 `month` 只在
+ready 之后渲染，条带则先铺 14 根中性占位条（`PLACEHOLDER_CELLS`）：既不闪，也不把
+「还没算」画成「一天都没练」。
+
+护栏：`practice-log-panel-states.test.tsx` 替身 `useWasmInit`，钉住 idle / error 两个
+降级外观（14 根占位条、月份留空、「引擎加载失败：…请刷新页面重试」）。
+
+### 20.6 验收
+
+| 项 | 结果 |
+| --- | --- |
+| Rust 单测 | `cargo test --lib practice_log` **17 passed** |
+| WASM | 重建三份产物（`apps/web/wasm`、`apps/web/public/wasm`、`crates/taiyin-core/pkg`）+ `wasm-manifest.json`；探针胶水 **57 个导出** |
+| 前端单测 | 全量 **125 文件 / 1645 例** |
+| 覆盖率 | **91.6 / 84.26 / 92.82 / 94.41**（阈值 91/84/92/94） |
+| 静态导出抽查 | `/practice-log` 的 HTML 里 `data-day` **0 个**、3px 占位条 **14 根**、没有烘进去的 `MM-DD`、没有月份标签 |
+| 真浏览器 | 14 个格子，末日 `2026-12-03`；填表点「记一笔」→ 当日格 `data-seconds="600"` 高亮、「今天练过」、汇总 `10 分钟 / 1 天 / 1 天` |
+| 其它闸门 | `just verify-contracts`、`verify-visual`（`--url`）、`audit-readability --base`（20/20，最低 4.66）、`verify-layout-budget/geometry --url`、`rebuild-probe-wasm`、`verify-probe`、`check-types-fresh` 全绿 |
+
+**顺带还的债（诚实记账）**：这一批的覆盖率一度从 91.5 掉到 91.24 / 83.66 / 92.33 / 94.09——
+不是 `practice-log` 的锅，是前一轮动效层新增的 `layout.tsx`（0%）、`ink-tap-layer.tsx`（0%）、
+`runtime-boot.tsx`（0%）、`reveal.tsx`（56%）、`feedback-dialog.tsx`（41%）从没被测过。
+按 `CLAUDE.md`「阈值不许降」补了 5 个测试文件（`layout` / `ink-tap-layer` / `runtime-boot` /
+`reveal` / `jianzi-anatomy` + 反馈弹窗扩到 18 条），关键护栏逐条用变异验证过会红
+（触屏不跟动、未布局不跟动、悬停与键盘焦点、错误提示、月份留空、`callCore` 的错误拦截）。
+
+**还剩什么**：到这一节为止，`docs/rust-migration-phase0.md` 里记录的代码侧待办**清零**。
+下一批如果还要往核心搬，得先回答「它有没有跨端消费者 / 在不在每帧路径上 / 风险在不在
+实现语言里」（§18.3 三条），而不是按「前端越薄越好」硬推。
