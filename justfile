@@ -126,6 +126,11 @@ ts-check:
 verify-wasm:
     node scripts/verify-wasm.mjs
 
+# WASM 导出面契约：声明（crates/taiyin-core/wasm-exports.json）必须与真实产物一致。
+# 前置：just build-wasm。新增/删除导出后跑 `node scripts/verify-wasm-exports.mjs --update`。
+verify-wasm-exports:
+    node scripts/verify-wasm-exports.mjs
+
 # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互，断言「能用」而不只是「不报错」。
 # 前置：另开终端跑 `just dev`（或在 SMOKE_URL 指定已部署地址）。
 #
@@ -212,7 +217,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers
+verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry

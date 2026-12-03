@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### 增：WASM 导出面从「行为验证」补成「声明对账」（2026-12-03）
+
+`verify-wasm.mjs` 一直验的是**行为**：翻译返回什么、`tuning` 是否真的改变候选。它从不看**面**——
+新增一个导出、删掉一个导出、改掉一个签名，它全都照旧全绿；`wasm-manifest.json` 只记整包哈希，
+review 里看到的是 `696df0ca… → 8a71c3…`，看不出「多了哪个函数」。
+
+而这份 ABI 有两个运行时消费者（Web 应用、小程序探针）。探针那边的发现方式很尴尬：
+`workers/wasm-api.js` 是在**调用时**才报「wasm 没有导出 X」，出问题的时刻已经是用户手上那一刻。
+
+- 新增 `crates/taiyin-core/wasm-exports.json`：68 个对外函数名的声明（wasm-bindgen 的 `__` 管道不在内）。
+- 新增 `scripts/verify-wasm-exports.mjs`：用 `WebAssembly.Module.exports()` 读**真实产物**对账，
+  不是读源码猜。新增/删除导出必须显式 `--update`，于是它出现在 diff 里，而不是躲在哈希后面。
+- 自带 5 条 `--self-test`；变异实测：删掉声明里任意一项 → 红，多写一个不存在的 → 红，恢复 → 绿。
+- 接入 `just verify-contracts`、`just verify-wasm-exports` 与 CI 的 rust job（两行分开写，
+  因为 `bash -e` 对 `A && B` 里的 A 失败不生效）。
+
+出处与取舍（拿什么、三条为什么不拿、哪一条要反着用）记在
+`docs/architecture/borrowings.md` 的「四之三」：GreptimeDB 那套存储布局一条都不适用，
+能拿的只有「声明要参与执行」这一条方法论。
+
 ### 改：首屏摆成品，不摆空纸（2026-12-03）
 
 上一轮把首屏削干净了，但削完还剩一句「这张谱还是空的」。**纸说它很空，用户就真的觉得它空。**

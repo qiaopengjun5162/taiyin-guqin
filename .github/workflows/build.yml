@@ -199,6 +199,19 @@ jobs:
         # tuning 参数确实改变候选。前置条件由上一 Build WASM 步骤满足（apps/web/wasm 已生成）。
         # 见 scripts/verify-wasm.mjs 与 just verify-wasm。
         run: node scripts/verify-wasm.mjs
+      - name: Verify WASM export surface
+        # 上面那条验的是**行为**，这条验的是**面**：导出函数名单必须与
+        # crates/taiyin-core/wasm-exports.json 一致（--self-test 先用 5 条变异
+        # 证明闸门自己不会假绿）。
+        #
+        # 2026-12-03：此前新增/删除导出只改 wasm 哈希，review 里看不出 ABI 变了；
+        # 而 /translate、小程序探针、后端集成测试三个消费者共用这份 ABI。
+        # 见 scripts/verify-wasm-exports.mjs 与 just verify-wasm-exports。
+        #
+        # ⚠ 两行分开写：`bash -e` 对 `A && B` 里的 A 失败不生效。
+        run: |
+          node scripts/verify-wasm-exports.mjs --self-test
+          node scripts/verify-wasm-exports.mjs
       - name: Verify pending article copy
         # 待群发物料口径闸门：docs/articles/drafts/*.md 全扫 + fail-closed
         # （草稿不写进台账就判红，防止「改了仓库口径、忘了改待发稿」）。
