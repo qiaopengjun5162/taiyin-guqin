@@ -1405,38 +1405,26 @@ export default function Home() {
           {/*
            * 页面主标题。品牌顶栏是导航，不是标题——它每个页面都一样，
            * 读屏与 SEO 需要一个说明「这一页是什么」的 h1。
+           *
+           * # 为什么这里只剩两行（2026-12-03）
+           *
+           * 之前 H1 下面还有一段 56 字的解释：「古琴一个音在琴上有多处落点……
+           * 所以古琴谱记的不是音高，是动作。」那句话是对的，位置是错的——
+           * 它讲的那件事，右下 200px 处的减字标本正用一个字 + 四行标注在讲。
+           * 文字先解释一遍、图再解释一遍，读者两边的注意力各付一次。
+           *
+           * 现在把它移到标本上方、贴着那张图说（见空谱引导）。首屏只留
+           * 名字与一句话——对标站的首屏都是这样：udywang 首屏是三组词，
+           * 古琴大师首屏是一句「静下心，听懂一张琴」。首屏不是摘要，是门。
            */}
           <header className="mb-5">
             <h1 className="font-serif text-[26px] font-bold tracking-[0.06em] text-[#f3e9d6] sm:text-[30px]">
               太音 · 古琴打谱
             </h1>
-            <p className="mt-1.5 text-[15px] tracking-[0.08em] text-[var(--jade)]/80">
+            <p className="mt-1.5 text-[15px] tracking-[0.08em] text-[#c9a96e]/85">
               把看不懂的老谱，变成能弹的曲子
             </p>
-            {/*
-             * 第二句：回答「为什么这件事难，跟我有什么关系」。
-             *
-             * 2026-11-29 实测：只读 H1 + 第一句，得到的信息是
-             * 「一个把老谱变成曲子的古琴工具」——**为什么难、难在哪**没有，
-             * 用户不会觉得这跟自己有关。
-             *
-             * 这句给一个具体事实：一个音有好几处落点。它同时解释了
-             * 「古琴谱为什么长得像天书」和「写谱为什么是苦活」——
-             * 也就是这个产品存在的理由。
-             *
-             * 「7」是实测数字：正调下 `translate_jianpu(number=1, octave=0)`
-             * 返回 7 个**同八度**的弦×徽位组合。这个数改过两次，每次都因为
-             * 筛选口径变了：134 是不按音高筛的全部物理位置；34 是按音级筛
-             * （八度不算）；7 才是按音高（音级 + 八度）筛的结果。
-             * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核，别再手改。
-             */}
-            <p className="mt-2 max-w-xl text-[13px] leading-relaxed tracking-wider text-stone-400">
-              古琴一个音在琴上有多处落点——敲一个「1」，同一个八度里就有 7 处能弹出它。
-              所以古琴谱记的不是音高，是
-              <strong className="text-stone-300">动作</strong>。
-            </p>
           </header>
-
           {/*
            * ── 首屏：一句话 + 两个按钮（2026-11-18 按「一句话原则」重写） ──
            *
@@ -1639,25 +1627,33 @@ export default function Home() {
                   <p className="text-[16px] leading-relaxed tracking-wider text-stone-600">
                     这张谱还是空的
                   </p>
-                  <p className="mt-1.5 text-[14px] tracking-wider text-stone-400">
-                    先听一首找找感觉，或者直接在下面的键盘上敲
-                  </p>
-
                   {/*
-                   * 首屏必须有「减字」本身（2026-11-29）。
+                   * 首屏必须有「减字」本身，并且「为什么」要贴着它说（2026-12-03）。
                    *
-                   * 实测：此前整页从上到下没有任何一个减字——用户打开一个古琴打谱工具，
-                   * 看到的是「这张谱还是空的」和三个按钮，看不出这是做什么的。
-                   * 这个方块是这个产品唯一的独特产物，必须让它在第一屏被看见，
-                   * 而且要被**拆开讲**：不拆，用户只会觉得「这字体挺好看」。
+                   * 这句「记的不是音高，是动作」原先在 H1 下面，离标本 200px，
+                   * 两边各解释一遍。移到这里之后：图上写「大·九·绰·挑四」，
+                   * 字上就跟着一句「所以一个音要写清四个部件」——看图的人在
+                   * 同一个视点里拿到「是什么」与「为什么」。
+                   *
+                   * 「7」是实测数字：正调下 `translate_jianpu(number=1, octave=0)`
+                   * 返回 7 个**同八度**的弦×徽位组合。这个数改过两次，每次都因为
+                   * 筛选口径变了：134 是不按音高筛的全部物理位置；34 是按音级筛
+                   * （八度不算）；7 才是按音高（音级 + 八度）筛的结果。
+                   * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核，别再手改。
                    */}
-                  <div className="mt-5 border-y border-stone-200/80 py-3 text-left sm:mt-6 sm:py-5">
+                  <div className="mt-4 border-y border-stone-200/80 py-3 text-left sm:mt-5 sm:py-5">
+                    <p className="mb-3 text-[13px] leading-relaxed tracking-wider text-stone-500">
+                      古琴谱记的不是音高，是
+                      <strong className="font-semibold text-stone-700">
+                        动作
+                      </strong>
+                      ——同一个八度里，敲一个「1」就有 7
+                      处能弹出它。一个音写四个部件：
+                    </p>
                     <JianziAnatomy />
                   </div>
-
                   {/* 两个按钮在手机上并排：竖着排要多吃 54px，而这两个字都短 */}
-                  <div className="mx-auto mt-5 flex max-w-md flex-row gap-2">
-                    <button
+                  <div className="mx-auto mt-4 flex max-w-md flex-row gap-2">                    <button
                       type="button"
                       onClick={handleListenExample}
                       className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
@@ -1674,25 +1670,14 @@ export default function Home() {
                   </div>
 
                   {/*
-                   * 示例入口在手机上只留下面工具栏里那个下拉（2026-12-03）。
-                   * 同一张卡片上两份示例入口，隔 100px 重复一遍：手机上一整行 64px
-                   * 全用在重复上，而键盘还在屏幕外面。下拉里例曲更多，功能不丢。
+                   * 「示例」一行三个按钮已删（2026-12-03）。
+                   *
+                   * 屏幕下 100px 处工具栏里就有一个「示例」下拉，里面例曲更多；
+                   * 同一张纸上两份示例入口，是「同一功能两个入口」的教科书案例。
+                   * 而且它紧跟在两个主按钮后面，把「先听一首」的优势稀释成
+                   * 「四个入口里挑一个」。现在示例只在工具栏那一个地方。
                    */}
-                  <div className="mt-5 hidden flex-wrap items-center justify-center gap-1.5 sm:flex">
-                    <span className="text-[13px] tracking-wider text-stone-400">示例</span>
-                    {EXAMPLE_SCORES.slice(0, 3).map((ex) => (
-                      <button
-                        key={ex.id}
-                        onClick={() => handleLoadExample(ex.id)}
-                        className="min-h-[34px] rounded-md border border-stone-300/80 px-2.5 text-[13px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
-                      >
-                        {ex.title.replace("（片段）", "")}
-                      </button>
-                    ))}
-                  </div>
-
-                  <details className="mx-auto mt-5 max-w-md text-left">
-                    <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
+                  <details className="mx-auto mt-4 max-w-md text-left">                    <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
                       第一次用？看这几行
                     </summary>
                     <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
@@ -1863,14 +1848,27 @@ export default function Home() {
                * 录入在独立页做完后经 `workbench-bridge` 带回（该链路早已存在）。
                */}
               {/*
-               * 指路收成一行细字，不再是一块带边框的提示条。
+               * key 随 editingIndex 变化强制键盘组件完全重建，确保 useState 初始值携带新数据。
+               * defaultNote 为 undefined 时键盘表现正常（追加模式）。
+               */}
+              <JianzipuKeyboard
+                key={editingIndex ?? "default"}
+                defaultNote={editingIndex !== null ? score[editingIndex] : undefined}
+                onAppend={handleAppend}
+              />
+
+              {/*
+               * 指路从卡顶搬到卡底（2026-12-03）。
                *
-               * 键盘是这一页的主工作区，它上面每一块 40px 的横条都是从键盘抢走的
-               * 高度。这条信息（"整段简谱去另一页录"）只需要被看到一次，用一行
-               * 小字贴着键盘顶边即可，不值得单独占一个区块。
+               * 原先这行小字在输入框**上面**：打开主工作区，第一行字是「整段简谱
+               * 可以在另一页录完带回」——把人往别处赶，再才轮到「音色」与输入框。
+               * 它讲的是另一条路，就不该挡在主路门口。
+               *
+               * 现在放到键盘组件之后：先把该做的做完，再告诉你还有一条捷径。
+               * `editingIndex === null` 时才显示——正在改某一个音时，不推另一条流水线。
                */}
               {editingIndex === null && (
-                <p className="mb-3 text-[13px] leading-relaxed tracking-wider text-stone-500">
+                <p className="mt-3 border-t border-stone-200/70 pt-3 text-[12px] leading-relaxed tracking-wider text-stone-500">
                   整段简谱可以在{" "}
                   <Link
                     href="/translate"
@@ -1880,18 +1878,7 @@ export default function Home() {
                   </Link>{" "}
                   页录完带回
                 </p>
-              )}
-
-              {/*
-               * key 随 editingIndex 变化强制键盘组件完全重建，确保 useState 初始值携带新数据。
-               * defaultNote 为 undefined 时键盘表现正常（追加模式）。
-               */}
-              <JianzipuKeyboard
-                key={editingIndex ?? "default"}
-                defaultNote={editingIndex !== null ? score[editingIndex] : undefined}
-                onAppend={handleAppend}
-              />
-            </div>
+              )}            </div>
           </div>
 
           <div className="w-full min-w-0 flex flex-col items-stretch">

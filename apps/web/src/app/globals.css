@@ -72,30 +72,18 @@ body {
   min-height: 100dvh;
 }
 
-/* ── 科技感装饰层 ①：极淡青碧网格（固定，置于内容之下） ── */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(87, 227, 212, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(87, 227, 212, 0.045) 1px, transparent 1px);
-  background-size: 42px 42px;
-  -webkit-mask-image: radial-gradient(
-    ellipse 75% 55% at 50% 32%,
-    #000 25%,
-    transparent 82%
-  );
-  mask-image: radial-gradient(
-    ellipse 75% 55% at 50% 32%,
-    #000 25%,
-    transparent 82%
-  );
-}
+/*
+ * 全屏青碧网格已删除（2026-12-03）。
+ *
+ * 它来自早先「国风科技」那一版视觉：42px 的青碧网格铺满全屏，配三色渐变描边
+ * 与 HUD 角标。作为一个古琴工具，这套装饰在说另一件事——打开页面第一眼
+ * 像一块仪表盘，纸上的减字反而成了背景。
+ *
+ * 背景里真正属于古琴的是 body 上那七道暗弦纹与左侧的岳山暗示，它们已经在
+ * 了，网格是多余的第三层。删掉之后页面安静下来，宣纸卡片才成为主体。
+ */
 
-/* ── 科技感装饰层 ②：流动辉光晕（青碧 + 金 + 朱砂，缓慢漂移） ── */
+/* ── 流动辉光晕（金 + 朱砂，缓慢漂移） ── */
 body::after {
   content: "";
   position: fixed;
@@ -105,12 +93,12 @@ body::after {
   background:
     radial-gradient(
       38% 30% at 14% 18%,
-      rgba(87, 227, 212, 0.13),
+      rgba(201, 169, 110, 0.11),
       transparent 70%
     ),
     radial-gradient(
       34% 28% at 86% 24%,
-      rgba(201, 169, 110, 0.13),
+      rgba(139, 131, 120, 0.09),
       transparent 70%
     ),
     radial-gradient(46% 36% at 50% 98%, rgba(194, 59, 34, 0.1), transparent 70%);
@@ -129,9 +117,9 @@ body::after {
   }
 }
 
-/* ── 选择文本颜色 ── */
+/* ── 选择文本颜色（琥珀，与纸面同一套色） ── */
 ::selection {
-  background: rgba(87, 227, 212, 0.28);
+  background: rgba(201, 169, 110, 0.34);
   color: var(--paper);
 }
 
@@ -143,11 +131,11 @@ body::after {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(87, 227, 212, 0.22);
+  background: rgba(201, 169, 110, 0.24);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(87, 227, 212, 0.42);
+  background: rgba(201, 169, 110, 0.45);
 }
 
 /* ── 楷书字体工具类（品牌印章使用） ── */
@@ -198,55 +186,32 @@ body::after {
    太音 · 国风科技设计系统（页面级组件样式）
    ============================================================ */
 
-/* 卡片：宣纸底 + 青碧·金·朱砂渐变描边 + 柔光 + HUD 角标 + 入场 */
+/*
+ * 卡片：宣纸底 + 一道细金边 + 一层纸影 + 入场。
+ *
+ * 2026-12-03 之前这里是「青碧→金→朱砂」三段渐变描边，加两个 16px 的 HUD 角标。
+ * 那套写法的问题不是好不好看，是**它在说另一种话**：角括号是仪表盘、科幻界面的
+ * 语法，放在一张宣纸上，读者先看到的是框，再看到字。
+ *
+ * 对标站（udywang / 古琴大师）在纸面上只用一根 1px 细线，靠留白与字号建立秩序。
+ * 这里就照做：一个边框、一层影子，卡片边界交给明度差去说。
+ */
 .ty-panel {
   position: relative;
-  border: 1px solid transparent;
-  border-image: linear-gradient(
-      135deg,
-      rgba(87, 227, 212, 0.55),
-      rgba(201, 169, 110, 0.5) 50%,
-      rgba(194, 59, 34, 0.5)
-    )
-    1;
-  box-shadow:
-    0 12px 34px -14px rgba(0, 0, 0, 0.55),
-    0 0 26px -10px rgba(87, 227, 212, 0.18);
+  border: 1px solid rgba(201, 169, 110, 0.22);
+  box-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.6);
   animation: ty-rise 0.5s ease both;
 }
-.ty-panel::before,
-.ty-panel::after {
-  content: "";
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  pointer-events: none;
-  border: 1.5px solid rgba(87, 227, 212, 0.5);
-}
-.ty-panel::before {
-  top: 7px;
-  left: 7px;
-  border-right: none;
-  border-bottom: none;
-  border-top-left-radius: 5px;
-}
-.ty-panel::after {
-  bottom: 7px;
-  right: 7px;
-  border-left: none;
-  border-top: none;
-  border-bottom-right-radius: 5px;
-}
 
-/* 卡片顶部装饰线（朱砂→青碧→金） */
+/* 卡片顶部装饰线：一道朱砂，向右淡出——像书口上的一条红边，不是彩虹 */
 .ty-panel-accent {
-  height: 3px;
+  height: 2px;
   border-radius: 0.75rem 0.75rem 0 0;
   background: linear-gradient(
     90deg,
-    rgba(87, 227, 212, 0.6),
-    var(--vermillion) 50%,
-    rgba(201, 169, 110, 0.6)
+    rgba(194, 59, 34, 0.85),
+    rgba(194, 59, 34, 0.18) 42%,
+    transparent
   );
 }
 
@@ -770,63 +735,22 @@ html[data-motion="ready"] .ty-reveal {
    → 右手（怎么弹），正好是琴人读一个减字时眼睛走的路径。
    ══════════════════════════════════════════════════════════ */
 
-/* 标本框：HUD 双角 + 呼吸辉光。
-   全部用伪元素与 box-shadow 画，**不加 border/padding**——
-   一加就会把首屏 docHeight 基线顶掉。
+/* 标本框：一道细边。
 
-   这个类挂在**外层**（未裁切的）容器上，不是那个 overflow-hidden 的方框：
-   角标画在里面会被圆角裁掉半截，看起来像画歪了。 */
+   2026-12-03 之前这里是「青碧双角标 + 6.5s 呼吸辉光」。两个问题：
+   一是那对 15px 的角括号与四个带编号的角标**位置完全重合**，同一个四角
+   被标了两遍；二是呼吸辉光一直在动，而页面其余部分都是静的。
+   留角号，去括号，去呼吸。这个方块不需要发光也能被看见——
+   它是黑白宣纸上唯一一块墨。
+
+   注意：只用 box-shadow 不用 border——一加 border 就会改盒子尺寸，
+   把首屏 docHeight 基线顶掉。 */
 .ty-anatomy-frame {
   position: relative;
   isolation: isolate;
-  box-shadow:
-    0 0 0 1px rgba(11, 114, 104, 0.14),
-    0 0 30px -14px rgba(11, 114, 104, 0.55);
+  box-shadow: 0 0 0 1px rgba(28, 27, 26, 0.1);
   transition: box-shadow var(--ty-dur-move) var(--ty-ease);
 }
-.ty-anatomy-frame::before,
-.ty-anatomy-frame::after {
-  content: "";
-  position: absolute;
-  width: 15px;
-  height: 15px;
-  pointer-events: none;
-  border: 1.5px solid rgba(11, 114, 104, 0.5);
-  border-radius: 2px;
-}
-.ty-anatomy-frame::before {
-  left: -4px;
-  top: -4px;
-  border-right: none;
-  border-bottom: none;
-}
-.ty-anatomy-frame::after {
-  right: -4px;
-  bottom: -4px;
-  border-left: none;
-  border-top: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ty-anatomy-frame {
-    animation: ty-breathe 6.5s ease-in-out infinite;
-  }
-}
-
-@keyframes ty-breathe {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(11, 114, 104, 0.12),
-      0 0 24px -16px rgba(11, 114, 104, 0.45);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px rgba(11, 114, 104, 0.24),
-      0 0 30px -10px rgba(11, 114, 104, 0.62);
-  }
-}
-
 /* 一次性的扫描线：入场时从上到下过一遍，像在「读」这个字。
    只跑一次、1.4s 结束，不做循环——循环的扫描线是监控大屏的语汇，不是书法的。
 
@@ -947,28 +871,11 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   will-change: transform;
 }
 
-/* 指针在标本上时，两个 HUD 角微微张开一点，像掀开盖子。 */
-.ty-anatomy-frame[data-live]::before {
-  left: -7px;
-  top: -7px;
-}
-.ty-anatomy-frame[data-live]::after {
-  right: -7px;
-  bottom: -7px;
-}
-.ty-anatomy-frame::before,
-.ty-anatomy-frame::after {
-  transition:
-    left var(--ty-dur-move) var(--ty-ease),
-    top var(--ty-dur-move) var(--ty-ease),
-    right var(--ty-dur-move) var(--ty-ease),
-    bottom var(--ty-dur-move) var(--ty-ease),
-    border-color var(--ty-dur-move) linear;
-}
+/* 指针在标本上时：边线加深一点，告诉人「这块可指」。 */
 .ty-anatomy-frame[data-live] {
   box-shadow:
-    0 0 0 1px rgba(11, 114, 104, 0.3),
-    0 0 34px -10px rgba(11, 114, 104, 0.7);
+    0 0 0 1px rgba(28, 27, 26, 0.18),
+    0 0 0 4px rgba(184, 134, 11, 0.1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -999,9 +906,9 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   border-radius: 2px;
   background: linear-gradient(
     90deg,
-    rgba(87, 227, 212, 0) 0%,
-    rgba(87, 227, 212, 0.9) 50%,
-    rgba(87, 227, 212, 0) 100%
+    rgba(201, 169, 110, 0) 0%,
+    rgba(201, 169, 110, 0.9) 50%,
+    rgba(201, 169, 110, 0) 100%
   );
   opacity: 0;
   transition:
@@ -1014,6 +921,23 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   left: 18%;
   right: 18%;
   opacity: 1;
+}
+
+/* 当前页：一条**长在**标题下的朱砂，而不是文字后面跟一颗小圆点。
+ *
+ * 2026-12-03 实测：「打谱」+ 紧跟的 4px 圆点，在 14px 字号下看起来
+ * 就是「打谱•」——像一个标点漏了出来。用底线表达同一件事，
+ * 位置固定、不参与文字排版，也不需要 aria-hidden 去遮蔽一个假字符。 */
+.ty-nav-pill[data-active="true"]::after {
+  left: 26%;
+  right: 26%;
+  opacity: 1;
+  background: linear-gradient(
+    90deg,
+    rgba(194, 59, 34, 0) 0%,
+    rgba(194, 59, 34, 0.9) 50%,
+    rgba(194, 59, 34, 0) 100%
+  );
 }
 @media (prefers-reduced-motion: reduce) {
   .ty-nav-pill::after {
@@ -1040,8 +964,8 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
     box-shadow: 0 0 0 rgba(0, 0, 0, 0);
   }
   to {
-    border-bottom-color: rgba(87, 227, 212, 0.34);
-    box-shadow: 0 10px 30px -22px rgba(87, 227, 212, 0.8);
+    border-bottom-color: rgba(184, 134, 11, 0.34);
+    box-shadow: 0 10px 30px -22px rgba(184, 134, 11, 0.8);
   }
 }
 

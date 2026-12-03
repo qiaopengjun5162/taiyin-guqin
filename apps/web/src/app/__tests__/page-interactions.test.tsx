@@ -230,16 +230,24 @@ function noteColumns(container: HTMLElement): NodeListOf<Element> {
   return container.querySelectorAll("[data-note-column]");
 }
 
-/** 加载一首示例曲谱，返回容器。 */
+/**
+ * 加载一首示例曲谱，返回容器。
+ *
+ * 2026-12-03：空态卡片上那行三个示例按钮删了（同一张纸上两份示例入口），
+ * 所以这里改成走工具栏的下拉——与真人现在唯一的那条路一致。
+ * 顺带一个好处：`fireEvent.change` 触发的路径就是生产路径，
+ * 不需要再假设「卡片上应该有一个叫某某的按钮」。
+ */
 async function loadExample() {
   const utils = render(<Home />);
-  fireEvent.click(screen.getByRole("button", { name: EXAMPLE }));
+  fireEvent.change(screen.getByLabelText("加载示例"), {
+    target: { value: "canghaixiaoxiao" },
+  });
   await waitFor(() => {
     expect(noteColumns(utils.container).length).toBeGreaterThan(0);
   });
   return utils;
 }
-
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
   practiceEnd.current = null;
@@ -280,10 +288,13 @@ describe("Home · 空谱与示例", () => {
     expect(container.textContent).toContain("这张谱还是空的");
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
-    // 空态给出两个示例快捷入口（标题去掉「（片段）」）
-    expect(screen.getByRole("button", { name: EXAMPLE })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "仙翁操" })).toBeTruthy();
-  });
+    // 空态只有**一个**示例入口：工具栏里的下拉。
+    // 2026-12-03 删掉了卡片上那行三个示例按钮——同一张纸上两份示例入口，
+    // 而且它紧跟在「先听一首」后面，把主按钮的优势稀释成「四个里挑一个」。
+    // 这条断言现在反向守：那两个按钮不许回来。
+    expect(screen.getByLabelText("加载示例")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: EXAMPLE })).toBeNull();
+    expect(screen.queryByRole("button", { name: "仙翁操" })).toBeNull();  });
 
   it("加载示例后出现音符列与导出入口", async () => {
     const { container } = await loadExample();

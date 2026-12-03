@@ -77,8 +77,10 @@ describe("Home（主页面冒烟）", () => {
     // 冷启动是空谱：这是当前的真实行为（不是 bug），先把它钉住。
     expect(container.querySelectorAll("[data-note-column]").length).toBe(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "沧海一声笑" }));
-
+    // 示例的唯一入口是工具栏下拉（2026-12-03 删掉了卡片上那行示例按钮）。
+    fireEvent.change(screen.getByLabelText("加载示例"), {
+      target: { value: "canghaixiaoxiao" },
+    });
     await waitFor(() => {
       expect(container.querySelectorAll("[data-note-column]").length).toBeGreaterThan(0);
     });
@@ -90,8 +92,9 @@ describe("Home（主页面冒烟）", () => {
     // 空谱时导出选项隐藏（避免导出空文件）
     expect(screen.queryByLabelText("导出音频时包含 2 小节预备拍")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "沧海一声笑" }));
-
+    fireEvent.change(screen.getByLabelText("加载示例"), {
+      target: { value: "canghaixiaoxiao" },
+    });
     const prepend = await waitFor(() => {
       const el = screen.getByLabelText("导出音频时包含 2 小节预备拍") as HTMLInputElement;
       expect(el).not.toBeNull();

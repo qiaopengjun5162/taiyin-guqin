@@ -710,11 +710,19 @@ function NoteInput({
               正在装载引擎…
             </span>
           ) : !rapid || rapid.tokens.length === 0 ? (
-            /* 上手引导刻意只有一句话 + 一条消歧（两个例子在 placeholder 里）。
-               完整规则折在下面的速查表，别一上来就摆七行表吓人。 */
+            /*
+             * 空闲态只说「打什么」，不讲规则（2026-12-03）。
+             *
+             * 原先这句是「按书写顺序打，打满自动成字（音色可写 s/f/a）。分位要带 f，
+             * 如 f6；裸数字是徽位。」——一句提示里出现「书写顺序」「自动成字」
+             * 「s/f/a」「分位」「裸数字」五个仅内部人才词的术语。它不是给新手的提示，
+             * 是已经会用的人的备忘。
+             *
+             * 现在这一行只给一个例子，与 placeholder 里的三个例子互相印证；
+             * 规则全部折到下面的「写法速查」——那里才是讲规则的地方。
+             */
             <span className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-stone-500">
-              按书写顺序打，打满自动成字（音色可写 s/f/a）。分位要带 f，如
-              f6；裸数字是徽位。
+              汉字或缩写都行：大九勾四，也可以打 djg4
             </span>
           ) : (
             rapid.tokens.map((t, i) => (
@@ -753,11 +761,18 @@ function NoteInput({
         </div>
       </div>
 
-      <details className="w-full rounded border border-stone-700/10 bg-stone-700/[0.03]">
-        <summary className="px-3 py-2 text-[11px] tracking-[0.15em] text-stone-500 cursor-pointer select-none">
+      {/*
+       * 写法速查做成「一行字」，不做一个灰框（2026-12-03）。
+       *
+       * 它下面还有一个同款的灰框（按部件点选）。两个一模一样的圆角灰条
+       * 堆在一起，用户无法判断哪个是「说明书」、哪个是「另一套键盘」。
+       * 现在：这里是参考，所以长成一链接；下面那个能真的改值，所以保留按键形。
+       */}
+      <details className="w-full">
+        <summary className="cursor-pointer select-none text-left text-[11px] leading-relaxed tracking-[0.15em] text-stone-500 underline-offset-4 transition-colors hover:text-stone-700 hover:underline">
           写法速查（徽位打数字，音色可写 s/f/a）
         </summary>
-        <ul className="px-3 pb-3 space-y-1.5">
+        <ul className="mt-2 rounded bg-stone-700/[0.03] px-3 py-2 space-y-1.5">
           {RAPID_CHEATSHEET.map((row) => (
             <li
               key={row.title}

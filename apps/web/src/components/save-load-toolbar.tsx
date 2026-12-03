@@ -167,29 +167,40 @@ export function SaveLoadToolbar({
     <div className="no-print w-full">
       {/* ── 常驻行：改标题、存取 ── */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            aria-label="撤销"
-            title={canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")}
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            ← {t("toolbar.undo")}
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            aria-label="重做"
-            title={canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")}
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t("toolbar.redo")} →
-          </button>
-        </div>
-
+        {/*
+         * 撤销 / 重做只在**有历史可走**时出现（2026-12-03）。
+         *
+         * 刚打开页面时这两颗是灰的：一支按钮画在那里却按不动，等于告诉用户
+         * 「你还没资格用」——它只占位与抢注意力。首屏本来就没几步路，
+         * 不能交给两颗死按钮。
+         *
+         * 判据用 `canUndo || canRedo` 而不是 `hasNotes`：把新加的音全部撤掉
+         * 之后谱是空的、但**重做可用**，那时按钮必须还在，否则用户回不去了。
+         */}
+        {(canUndo || canRedo) && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="撤销"
+              title={canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")}
+              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ← {t("toolbar.undo")}
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="重做"
+              title={canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")}
+              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t("toolbar.redo")} →
+            </button>
+          </div>
+        )}
         <div className="relative min-w-[160px] flex-1">
           <input
             type="text"
@@ -310,33 +321,36 @@ export function SaveLoadToolbar({
       </div>
 
       {/*
-       * 存储去向单独一行。
+       * 存储去向单独一行，**只在有谱时**出现（2026-12-03）。
        *
-       * 原先它缩在标题输入框下面，宽度受输入框约束，桌面被截成
-       * 「存即公开 · 保存即发布到…」、手机直接看不见后半句——
-       * 而这句话讲的正是「点保存会发生什么」，截断在那里等于没说。
-       * 现在横跨整行，永远读得全。
+       * 原先它随工具栏常驻：一张空谱上先把「存即公开 · 保存即发布到社区共享池」
+       * 读一遍，而此刻根本没有可存的东西。对一个刚打开页面的人，这是整屏
+       * 最后一句，也是唯一一句带「公开」二字的话——第一印象就变成了免责声明。
+       *
+       * 可它确实是必须说的：点保存到底会发生什么，不能不说。所以留到
+       * 「说过才成立」的那一刻：有谱了，保存才存在，这句话才出现在保存键旁边。
        */}
-      <p className="mt-2 text-[13px] leading-relaxed tracking-wider text-stone-500">
-        {storageMode === "server" ? (
-          canShare ? (
-            <>
-              <span className="text-[#b4402a]">{t("toolbar.storage.published")}</span>
-              {t("toolbar.storage.publishedTail")}
-            </>
+      {hasNotes && (
+        <p className="mt-2 text-[13px] leading-relaxed tracking-wider text-stone-500">
+          {storageMode === "server" ? (
+            canShare ? (
+              <>
+                <span className="text-[#b4402a]">{t("toolbar.storage.published")}</span>
+                {t("toolbar.storage.publishedTail")}
+              </>
+            ) : (
+              <>
+                <span>{t("toolbar.storage.server")}</span>
+                {t("toolbar.storage.serverTail")}
+              </>
+            )
           ) : (
             <>
-              <span>{t("toolbar.storage.server")}</span>
-              {t("toolbar.storage.serverTail")}
+              <span>{t("toolbar.storage.browser")}</span>
+              {t("toolbar.storage.browserTail")}
             </>
-          )
-        ) : (
-          <>
-            <span>{t("toolbar.storage.browser")}</span>
-            {t("toolbar.storage.browserTail")}
-          </>
-        )}
-      </p>
-    </div>
+          )}
+        </p>
+      )}    </div>
   );
 }

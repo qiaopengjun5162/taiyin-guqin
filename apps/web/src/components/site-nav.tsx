@@ -180,14 +180,15 @@ export function SiteNav() {
             return (
               <details key={group.label} className="group relative">
                 <summary
-                  className={`ty-nav-pill flex cursor-pointer list-none items-center gap-1 rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
+                  aria-current={active ? "true" : undefined}
+                  data-active={active ? "true" : undefined}
+                  className={`ty-nav-pill flex cursor-pointer list-none items-center rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
                     active
                       ? "text-amber-100"
                       : "text-amber-200/60 hover:bg-white/5 hover:text-amber-100"
                   }`}
                 >
                   {t(group.label)}
-                  {active && <span aria-hidden className="h-1 w-1 rounded-full bg-amber-400" />}
                 </summary>
                 <div
                   className={`absolute top-full mt-1.5 w-56 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60 ${
@@ -225,6 +226,7 @@ export function SiteNav() {
           <Link
             href={DIRECT_LINK.href}
             aria-current={pathname === DIRECT_LINK.href ? "page" : undefined}
+            data-active={pathname === DIRECT_LINK.href ? "true" : undefined}
             className={`ty-nav-pill rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
               pathname === DIRECT_LINK.href
                 ? "text-amber-100"

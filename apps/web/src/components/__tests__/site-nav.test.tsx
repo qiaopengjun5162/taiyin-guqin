@@ -40,12 +40,28 @@ describe("SiteNav · 分组开合", () => {
     h.pathname = "/translate";
   });
 
-  it("当前分组有高亮圆点，其他分组没有", () => {
+  it("当前分组有「当前页」标记，其他分组没有", () => {
     const { container } = render(<SiteNav />);
-    const active = container.querySelectorAll("summary");
-    const dots = container.querySelectorAll("summary span[aria-hidden]");
-    expect(active.length).toBeGreaterThan(0);
-    expect(dots).toHaveLength(1);
+
+    /*
+     * 2026-12-03：标记从「文字后面跟一颗 4px 圆点」换成「标题下一条朱砂」，
+     * 因为 14px 字号下「打谱•」看起来就是标点漏了出来。
+     *
+     * 断言跟着换，并且比原来严：原先只数 `summary span[aria-hidden]` 的个数，
+     * 数对了也不证明「那颗点就该在这个分组上」。现在直接查**哪个** summary
+     * 拿到了 `aria-current` 与 `data-active`——两者都是真实语义，
+     * 不是靠形状倒推。
+     */
+    const summaries = [...container.querySelectorAll("summary")];
+    expect(summaries.length).toBeGreaterThan(1);
+
+    const marked = summaries.filter(
+      (s) => s.getAttribute("aria-current") === "true",
+    );
+    expect(marked).toHaveLength(1);
+    expect(marked[0].getAttribute("data-active")).toBe("true");
+    // 而且落在「打谱」这一组上——/translate 是它的子页
+    expect(marked[0].textContent).toContain("打谱");
   });
 
   it("点空白处收起已展开的分组", () => {

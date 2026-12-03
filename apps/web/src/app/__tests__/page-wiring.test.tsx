@@ -275,16 +275,16 @@ function makeNote(id: string): NoteColumn {
   };
 }
 
-const EXAMPLE = "沧海一声笑";
-
 function noteColumns(container: HTMLElement): NodeListOf<Element> {
   return container.querySelectorAll("[data-note-column]");
 }
 
 async function loadExample() {
   const utils = render(<Home />);
-  fireEvent.click(screen.getByRole("button", { name: EXAMPLE }));
-  await waitFor(() => {
+  // 示例的唯一入口是工具栏下拉（2026-12-03 删掉了卡片上那行示例按钮）。
+  fireEvent.change(screen.getByLabelText("加载示例"), {
+    target: { value: "canghaixiaoxiao" },
+  });  await waitFor(() => {
     expect(noteColumns(utils.container).length).toBeGreaterThan(0);
   });
   return utils;

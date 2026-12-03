@@ -52,13 +52,14 @@ describe("SaveLoadToolbar", () => {
         onLoad={vi.fn()}
         hasNotes
         saveStatus="idle"
+        canUndo
         storageMode="browser"
       />,
     );
     const input = container.querySelector("input[type='text']") as HTMLInputElement;
     expect(input.value).toBe("测试曲谱");
-    expect(container.textContent).toContain("撤销");
-    expect(container.textContent).toContain("重做");
+    // 撤销/重做已改成「有历史才渲染」，这里得给 canUndo 才会出现。
+    expect(container.textContent).toContain("撤销");    expect(container.textContent).toContain("重做");
     expect(container.textContent).toContain("保存");
     expect(container.textContent).toContain("加载");
     expect(container.textContent).toContain("存本机");
@@ -87,8 +88,8 @@ describe("SaveLoadToolbar", () => {
     expect(onRedo).toHaveBeenCalledTimes(1);
   });
 
-  it("disables undo/redo buttons when unavailable", () => {
-    const { getByText } = render(
+  it("没有历史可走时不渲染撤销/重做（不留按不动的按钮）", () => {
+    const { queryByText, getByText } = render(
       <SaveLoadToolbar
         title=""
         onTitleChange={vi.fn()}
@@ -102,10 +103,36 @@ describe("SaveLoadToolbar", () => {
         onRedo={vi.fn()}
       />,
     );
-    expect(getByText("← 撤销")).toBeDisabled();
-    expect(getByText("重做 →")).toBeDisabled();
+    /*
+     * 2026-12-03：原先这里是「渲染但置灰」。两支灰按钮让首屏多两格死控件，
+     * 而它们此刻确实做不了任何事。现在直接不渲染。
+     * 但「加载」必须还在——首次用户可能就是来取一首存过的谱的。
+     */
+    expect(queryByText("← 撤销")).toBeNull();
+    expect(queryByText("重做 →")).toBeNull();
+    expect(getByText("加载")).toBeTruthy();
   });
 
+  it("重做可用时（即使谱已撤空）撤销/重做必须还在", () => {
+    // 判据是 canUndo || canRedo，不是 hasNotes。
+    // 反例：把新加的音全部撤掉后谱是空的，这时若按 hasNotes 隐藏，用户回不去。
+    const { getByText } = render(
+      <SaveLoadToolbar
+        title=""
+        onTitleChange={vi.fn()}
+        onSave={vi.fn()}
+        onLoad={vi.fn()}
+        hasNotes={false}
+        saveStatus="idle"
+        canUndo={false}
+        canRedo
+        onUndo={vi.fn()}
+        onRedo={vi.fn()}
+      />,
+    );
+    expect(getByText("← 撤销")).toBeDisabled();
+    expect(getByText("重做 →")).not.toBeDisabled();
+  });
   it("calls onTitleChange when typing in title input", () => {
     const onTitleChange = vi.fn();
     const { container } = render(

@@ -572,11 +572,20 @@ describe("JianzipuKeyboard · 存图闭环", () => {
     expect(screen.getByRole("button", { name: /存为矢量图/ })).toBeTruthy();
   });
 
-  it("上手引导只有一句话 + 两个例子 + 一条消歧，不摆七行表", () => {
+  it("上手引导只有一句示例，不摆术语表", () => {
     render(<JianzipuKeyboard />);
 
-    expect(screen.getByText(/按书写顺序打，打满自动成字/)).toBeTruthy();
-    expect(screen.getByText(/分位要带 f/)).toBeTruthy();
+    /*
+     * 这条闸门守的是「空闲态只许说一句话」。2026-12-03 把这句话换掉之后，
+     * 断言跟着换，并且**加严**：旧文案里的五个术语（书写顺序 / 自动成字 /
+     * s·f·a / 分位 / 裸数字）现在必须一个都不在空闲态出现，只能在折起的速查里。
+     */
+    expect(
+      screen.getByText(/汉字或缩写都行：大九勾四，也可以打 djg4/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/按书写顺序打/)).toBeNull();
+    expect(screen.queryByText(/分位要带 f/)).toBeNull();
+    expect(screen.queryByText(/裸数字是徽位/)).toBeNull();
     // 两个例子就在占位符里：缩写与汉字各一个，不会歧义「到底用哪个」
     expect(
       screen.getByPlaceholderText("例：g4 · d9g4 · 大九勾四"),
