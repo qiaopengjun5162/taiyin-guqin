@@ -12,12 +12,15 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 
 echo "→ 检查合并冲突标记与行尾空白"
+# `-I` 跳过二进制：本仓库把 wasm 产物纳入版本控制，二进制里随机出现 0x20 行尾
+# 是常态。不加 `-I` 时，一次 rebuild 就会把整批产物判成「行尾空白」，
+# 逼人用 --no-verify 绕过——那等于把真正的文本检查也一起关掉。
 git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
-  if grep -nE '^(<<<<<<<|>>>>>>>|=======$)' "$ROOT/$f" 2>/dev/null; then
+  if grep -InE '^(<<<<<<<|>>>>>>>|=======$)' "$ROOT/$f" 2>/dev/null; then
     echo "✗ 提交中包含合并冲突标记：$f"
     exit 1
   fi
-  if grep -nE ' +$' "$ROOT/$f" 2>/dev/null; then
+  if grep -InE ' +$' "$ROOT/$f" 2>/dev/null; then
     echo "✗ 提交中包含行尾空白：$f"
     exit 1
   fi
