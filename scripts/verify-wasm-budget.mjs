@@ -1,0 +1,234 @@
+/**
+ * WASM 体积预算：产物可以变大，但不能**悄悄**变大一个数量级。
+ *
+ * 用法：
+ *   node scripts/verify-wasm-budget.mjs            # 对账（超预算即红）
+ *   node scripts/verify-wasm-budget.mjs --update   # 重新测量并写基线
+ *   node scripts/verify-wasm-budget.mjs --self-test
+ *
+ * # 为什么需要这道闸门（2026-12-03）
+ *
+ * 现有闸门全是「通过 / 失败」：测试过没过、契约一不一致。**没有一条管性能。**
+ * 于是「某次重构把 wasm 从 637KB 拖到 3MB」这件事，CI 会一路绿灯放行。
+ *
+ * 而这份 wasm 是首屏最大的一个下载项，也是唯一一个用户必须等它下完才能弹琴的东西。
+ * 实测（2026-12-03，`apps/web/wasm/taiyin_core_bg.wasm`）：
+ *
+ *   raw      651,892 B
+ *   gzip -9  253,578 B
+ *   brotli  196,544 B
+ *   过 wasm-opt 后实际发布 614,279 B
+ *
+ * 也就是说手机用户要下 ~192–248KB 才开始用。翻三倍就是雪崩，而 diff 里只会看到
+ * 一个二进制文件的哈希变了——和 `wasm-manifest.json` 当初的问题一模一样。
+ *
+ * 这里量的是**磁盘字节**，不是压缩后字节：不引入 gzip/brotli 版本差异，
+ * 结果可重现。压缩比在 wasm 上足够稳定，盯住 raw 就等于盯住了传输量。
+ *
+ * 出处：vLLM 赵梓淇《把 Rust 带进 vLLM》第五节——性能要「同核数对比 + 真实负载
+ * 看尾延迟」，而不是只报一个「跑完了」。我们这里的等价物不是计时（CI 上必然抖），
+ * 而是**可重现的体积基线**。见 `docs/architecture/borrowings.md` 的「四之四」。
+ *
+ * # 为什么是「基线 + 余量」而不是「精确数字」
+ *
+ * rustc / wasm-opt / wasm-bindgen 版本微升都会让体积浮动几个百分点。
+ * 所以基线记实测值，闸门比的是 `bytes × 1.1`。它挡的是**数量级**回归，
+ * 不是「多了 2KB」。要收紧就把 headroomPct 调小，再跑一次 --update。
+ */
+import { readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const BUDGET_PATH = join(ROOT, "scripts/wasm-budget.json");
+
+/** 提交进 git 的 wasm 产物。`crates/taiyin-core/pkg/` 被 gitignore，不在预算内。 */
+export const ARTIFACTS = [
+  "apps/web/wasm/taiyin_core_bg.wasm",
+  "apps/web/public/wasm/taiyin_core_bg.wasm",
+  "apps/miniprogram-wasm-probe/wasm/taiyin_core_bg.wasm",
+];
+
+/** 基线之上允许多少余量（百分比）。 */
+export const HEADROOM_PCT = 10;
+
+/** 上限 = 基线 × (1 + 余量)。向上取整，避免浮点尾巴。 */
+export function ceilingFor(bytes, headroomPct = HEADROOM_PCT) {
+  return Math.ceil((bytes * (100 + headroomPct)) / 100);
+}
+
+/**
+ * 纯函数对账：拿「预算声明」和「当前实际字节」比，返回该红的地方。
+ *
+ * 三种失败分开报，因为修法完全不同：
+ *   oversize   —— 产物长大了：要么优化，要么确认接受后 --update
+ *   missing    —— 预算里写了、磁盘上没有：产物被删了或没构建
+ *   unbudgeted —— 磁盘上有、预算里没有：新增了一份拷贝没人管
+ */
+export function evaluate(budget, sizes) {
+  const oversize = [];
+  const missing = [];
+  const unbudgeted = [];
+
+  for (const [path, entry] of Object.entries(budget.artifacts ?? {})) {
+    const bytes = sizes[path];
+    if (bytes === undefined) {
+      missing.push(path);
+      continue;
+    }
+    if (bytes > entry.ceiling) {
+      oversize.push({
+        path,
+        bytes,
+        ceiling: entry.ceiling,
+        baseline: entry.bytes,
+      });
+    }
+  }
+
+  for (const path of Object.keys(sizes)) {
+    if (!(path in (budget.artifacts ?? {}))) unbudgeted.push(path);
+  }
+
+  return { oversize, missing, unbudgeted };
+}
+
+function selfTest() {
+  let bad = 0;
+  const assert = (name, cond, extra = "") => {
+    if (cond) console.log(`ok   self-test: ${name}`);
+    else {
+      bad++;
+      console.error(`FAIL self-test: ${name}${extra ? ` — ${extra}` : ""}`);
+    }
+  };
+
+  const budget = {
+    artifacts: { "a.wasm": { bytes: 1000, ceiling: 1100 } },
+  };
+
+  // 1. 未超预算 → 不能误报
+  const okCase = evaluate(budget, { "a.wasm": 1000 });
+  assert("未超预算不误报", okCase.oversize.length === 0);
+
+  // 2. 超预算 → 必须报
+  const over = evaluate(budget, { "a.wasm": 1101 });
+  assert("超预算被识别", over.oversize.length === 1);
+
+  // 3. 正好等于上限 → 不算超（边界不能抖）
+  const edge = evaluate(budget, { "a.wasm": 1100 });
+  assert("等于上限不算超", edge.oversize.length === 0);
+
+  // 4. 产物缺失 → 必须报（删掉一份拷贝不能被当成「省了体积」）
+  const gone = evaluate(budget, {});
+  assert("产物缺失被识别", gone.missing.length === 1);
+
+  // 5. 新增未登记产物 → 必须报（多一份拷贝没人管）
+  const extra = evaluate(budget, { "a.wasm": 1000, "b.wasm": 10 });
+  assert("未登记产物被识别", extra.unbudgeted.join() === "b.wasm");
+
+  // 6. 上限计算：1000 × 1.1 = 1100
+  assert("上限按百分比计算", ceilingFor(1000) === 1100);
+  // 7. 上限向上取整：651892 × 1.1 = 717081.2 → 717082
+  assert("上限向上取整", ceilingFor(651892) === 717082);
+
+  if (bad) {
+    console.error(`\n✗ self-test ${bad} 项失败——闸门自己不可信`);
+    process.exit(1);
+  }
+  console.log("\n✓ self-test 7 项全过");
+}
+
+function measure() {
+  const sizes = {};
+  for (const path of ARTIFACTS) {
+    const full = join(ROOT, path);
+    if (existsSync(full)) sizes[path] = statSync(full).size;
+  }
+  return sizes;
+}
+
+if (process.argv.includes("--self-test")) {
+  selfTest();
+  process.exit(0);
+}
+
+const sizes = measure();
+
+if (process.argv.includes("--update")) {
+  const artifacts = {};
+  for (const path of ARTIFACTS) {
+    if (sizes[path] === undefined) {
+      console.error(
+        `⚠ 跳过（不存在）：${path}  先跑 just build-wasm / rebuild-probe-wasm`,
+      );
+      continue;
+    }
+    artifacts[path] = {
+      bytes: sizes[path],
+      ceiling: ceilingFor(sizes[path]),
+    };
+  }
+  const payload = {
+    _comment:
+      "WASM 体积基线。由 scripts/verify-wasm-budget.mjs --update 生成；" +
+      `闸门比的是 bytes × ${1 + HEADROOM_PCT / 100}，挡的是数量级回归，不是几百字节浮动。` +
+      "实测 raw 651,892B ≈ gzip 248KB / brotli 192KB——这是首屏必须等它下完的东西。" +
+      "要让体积上涨，先问「这一屏是不是又多背了一门数据」，再决定优化还是调基线。",
+    generatedBy: "scripts/verify-wasm-budget.mjs",
+    headroomPct: HEADROOM_PCT,
+    artifacts,
+  };
+  writeFileSync(BUDGET_PATH, JSON.stringify(payload, null, 2) + "\n");
+  console.log(
+    `✓ 已写入基线 → scripts/wasm-budget.json（${Object.keys(artifacts).length} 个产物）`,
+  );
+  process.exit(0);
+}
+
+let budget;
+try {
+  budget = JSON.parse(readFileSync(BUDGET_PATH, "utf8"));
+} catch {
+  console.error(
+    `✗ 找不到 ${BUDGET_PATH}\n  先跑 node scripts/verify-wasm-budget.mjs --update 建立基线`,
+  );
+  process.exit(1);
+}
+
+const { oversize, missing, unbudgeted } = evaluate(budget, sizes);
+let failures = 0;
+
+for (const m of missing) {
+  failures++;
+  console.error(`FAIL 预算里有、磁盘上没有：${m}`);
+}
+
+for (const u of unbudgeted) {
+  failures++;
+  console.error(
+    `FAIL 磁盘上有、预算里没有：${u}\n     新增一份 wasm 拷贝就要进基线，否则它会静默长大。`,
+  );
+}
+
+for (const o of oversize) {
+  failures++;
+  const pct = ((o.bytes / o.baseline - 1) * 100).toFixed(1);
+  console.error(
+    `FAIL 超出体积预算：${o.path}\n` +
+      `     基线 ${o.baseline} B → 现在 ${o.bytes} B（+${pct}%，上限 ${o.ceiling} B）`,
+  );
+}
+
+if (failures) {
+  console.error(
+    "\n✗ WASM 体积预算未通过。先查为什么变大的（多带了一门数据？依赖没裁？wasm-opt 没跑？），" +
+      "确实该变大再 --update，让新基线出现在 diff 里。",
+  );
+  process.exit(1);
+}
+
+const total = Object.values(budget.artifacts).reduce((s, e) => s + e.bytes, 0);
+console.log(
+  `ok   WASM 体积在预算内（${Object.keys(budget.artifacts).length} 个产物，基线合计 ${total} B）`,
+);

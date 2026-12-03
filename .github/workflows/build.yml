@@ -205,13 +205,32 @@ jobs:
         # 证明闸门自己不会假绿）。
         #
         # 2026-12-03：此前新增/删除导出只改 wasm 哈希，review 里看不出 ABI 变了；
-        # 而 /translate、小程序探针、后端集成测试三个消费者共用这份 ABI。
+        # 而 Web 应用与小程序探针两个运行时消费者共用这份 ABI
+        # （后端集成测试直接调 Rust core，不走 ABI——别把三个消费者写成三个）。
         # 见 scripts/verify-wasm-exports.mjs 与 just verify-wasm-exports。
         #
         # ⚠ 两行分开写：`bash -e` 对 `A && B` 里的 A 失败不生效。
         run: |
           node scripts/verify-wasm-exports.mjs --self-test
           node scripts/verify-wasm-exports.mjs
+      - name: Verify WASM size budget
+        # 此前所有闸门都是「通过/失败」，**没有一条管性能**：把 wasm 从 637KB 拖到
+        # 3MB，CI 会一路绿灯。而这份 wasm 是首屏唯一必须等它下完的东西
+        # （raw 651,892B ≈ gzip 248KB / brotli 192KB）。
+        # 量的是磁盘字节而非压缩后字节——不引入 gzip 版本差异，结果可重现。
+        # 体积确实该涨就 `node scripts/verify-wasm-budget.mjs --update`，让新基线进 diff。
+        run: |
+          node scripts/verify-wasm-budget.mjs --self-test
+          node scripts/verify-wasm-budget.mjs
+      - name: Verify text identity
+        # 减字字典的 id 由字形文本派生，全表搜索与编码串都拿它当等值判据。
+        # 康熙部首（U+2F4A）与普通汉字（U+6728）肉眼完全一致、码点不同，
+        # 一旦混进来就是「同一个字查不到、编不出码」——静默，且 diff 里看不出来。
+        # （此处不写那个部首字面量：写了它，把 .yml 加进扫描范围时这条注释自己就红了。）
+        # 豁免只给全角→半角折叠表那一行，空豁免本身判红。
+        run: |
+          node scripts/verify-text-identity.mjs --self-test
+          node scripts/verify-text-identity.mjs
       - name: Verify pending article copy
         # 待群发物料口径闸门：docs/articles/drafts/*.md 全扫 + fail-closed
         # （草稿不写进台账就判红，防止「改了仓库口径、忘了改待发稿」）。

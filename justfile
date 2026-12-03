@@ -131,6 +131,17 @@ verify-wasm:
 verify-wasm-exports:
     node scripts/verify-wasm-exports.mjs
 
+# WASM 体积预算：产物可以变大，但不能悄悄变大一个数量级。
+# 基线在 scripts/wasm-budget.json；确实该变大就 `--update`，让新基线出现在 diff 里。
+verify-wasm-budget:
+    node scripts/verify-wasm-budget.mjs
+
+# 文本同一性：同形异码（康熙部首 / 兼容汉字 / 全角字母数字 / 零宽）不得进仓库。
+# 减字字典的 id 是由字形文本派生的，一串看着一样的字查不到就是静默失效。
+# 处理这些字符的代码（全角→半角折叠表）用行末 `text-identity-allow` 豁免，空豁免会判红。
+verify-text-identity:
+    node scripts/verify-text-identity.mjs
+
 # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互，断言「能用」而不只是「不报错」。
 # 前置：另开终端跑 `just dev`（或在 SMOKE_URL 指定已部署地址）。
 #
@@ -217,7 +228,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers
+verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry

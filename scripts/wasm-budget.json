@@ -1,0 +1,19 @@
+{
+  "_comment": "WASM 体积基线。由 scripts/verify-wasm-budget.mjs --update 生成；闸门比的是 bytes × 1.1，挡的是数量级回归，不是几百字节浮动。实测 raw 651,892B ≈ gzip 248KB / brotli 192KB——这是首屏必须等它下完的东西。要让体积上涨，先问「这一屏是不是又多背了一门数据」，再决定优化还是调基线。",
+  "generatedBy": "scripts/verify-wasm-budget.mjs",
+  "headroomPct": 10,
+  "artifacts": {
+    "apps/web/wasm/taiyin_core_bg.wasm": {
+      "bytes": 651892,
+      "ceiling": 717082
+    },
+    "apps/web/public/wasm/taiyin_core_bg.wasm": {
+      "bytes": 651892,
+      "ceiling": 717082
+    },
+    "apps/miniprogram-wasm-probe/wasm/taiyin_core_bg.wasm": {
+      "bytes": 651892,
+      "ceiling": 717082
+    }
+  }
+}
