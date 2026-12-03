@@ -26,5 +26,5 @@ git diff --cached --name-only --diff-filter=ACM | while IFS= read -r f; do
   fi
 done
 
-echo "→ 运行 just precommit（fmt + clippy + 单元测试 + 前端测试）"
+echo "→ 运行 just precommit（fmt + clippy + 单元测试 + 前端测试 + tsc + eslint）"
 exec just precommit

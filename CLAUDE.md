@@ -1,6 +1,6 @@
 # 太音 (Taiyin) · CLAUDE.md
 
-- **GitHub**: https://github.com/qiaopengjun5162/taiyin-guqin
+- **GitHub**: <https://github.com/qiaopengjun5162/taiyin-guqin>
 - **用户**: qiaopengjun5162 (活跃于 Rust/Solana/Web3 生态)
 
 ## 项目概览
@@ -218,7 +218,7 @@ CREATE TABLE scores (
 ### API 端点
 
 | 方法 | 路由 | 说明 |
-|------|------|------|
+| ------ | ------ | ------ |
 | POST | `/api/v1/scores` | 创建曲谱（body: `{title?, notes}`） |
 | GET | `/api/v1/scores` | 列表（不含 notes） |
 | GET | `/api/v1/scores/{id}` | 获取单个（含完整 notes） |
@@ -302,7 +302,7 @@ src/
 ### SVG 积木库命名规范
 
 | 层级 | 命名模式 | 示例 |
-|------|----------|------|
+| ------ | ---------- | ------ |
 | 帽子层 | `top_*.svg` | `top_san.svg` (艹), `top_fan.svg` (⺍) |
 | 左手指法 | `lh_*.svg` | `lh_da.svg` (大), `lh_ming.svg` (夕/名), `lh_zhong.svg` (中), `lh_shi.svg` (亻/食), `lh_gui.svg` (跪) |
 | 徽位 | `hui_*.svg` | `hui_1.svg` ~ `hui_13.svg` |
@@ -350,6 +350,7 @@ src/
 ## 代理设置
 
 外部访问（如安装 pnpm 依赖时）使用代理：
+
 ```bash
 export http_proxy=http://127.0.0.1:7890
 export https_proxy=http://127.0.0.1:7890
@@ -370,7 +371,7 @@ export https_proxy=http://127.0.0.1:7890
 那两类坑记在台账里，不在这里。
 
 | 时机 | 动作 |
-|---|---|
+| --- | --- |
 | 改 `crates/`、`scripts/verify-*`、布局，或新增枚举/映射前 | 扫一遍台账的「同类坑」 |
 | 修完一个 bug 准备收工前 | 问「这个形状会复发吗」，会就加一条 |
 | 想加规则时 | 先找能自动化的；写不进闸门才写规则 |
@@ -388,12 +389,15 @@ export https_proxy=http://127.0.0.1:7890
 音错了而图表毫无异样。`qin-board.ts` / `qin-fingering.ts` 的常数注释都指向这份文档。
 
 ### pre-commit 机制（唯一）
+
 - 统一使用 **git native hook + `just`**，不使用 python 的 pre-commit 框架（原 `.pre-commit-config.yaml` 因 `core.hooksPath=.githooks` 永不生效，已删除）。
 - 启用：`just setup-hooks`。
-- 提交时自动执行 `just precommit`：fmt + clippy(`-D warnings`) + 单元(`--lib`) + 前端测试。
+- 提交时自动执行 `just precommit`：fmt + clippy(`-D warnings`) + 单元(`--lib`) + 前端测试 + `tsc --noEmit` + `eslint`。
+  （`check-types-fresh` 只查 `src/lib/generated/` 是否与 Rust 契约同步，不查源码类型——两回事，见 `error-ledger.md` L-045。）
 - 需要 `DATABASE_URL` 的后端集成测试交给 CI（build.yml 的 postgres 服务）；本地用 `just ci` 跑全量（需先 `just docker-up`）。
 
 ### Definition of Done
+
 - CI 全绿（build.yml `rust` + `web`）。**不是「部署成功」**——`Deploy to GitHub Pages` 与 `build` 并行，
   Pages 能用旧产物成功，曾经连着四轮把 `build` 的红盖住（2026-11-07~08）。
   推完必须按 headSha 逐个核被触发的 workflow，或跑 `node scripts/verify-publish.mjs`（见下）。
@@ -406,16 +410,19 @@ export https_proxy=http://127.0.0.1:7890
 - 提交信息符合 Conventional Commits；用户可见变更同步文档。
 
 ### Code Review 重点
+
 - 测试覆盖（边界 + 错误路径）、公开契约兼容性、安全（密钥不进前端 / 日志）、性能回归。
 - 涉及领域不变量（如 `Hui`/`StringNumber` newtype）、CORS / 限流、数据库迁移时，必须在 PR 描述中说明。
 
 ### 安全变更约束
+
 - 任何端点改动不得把服务端密钥（`ANTHROPIC_API_KEY` 等）暴露给前端；前端只可持有 `TRANSLATE_API_KEY` 这类非机密的闸门 key（详见「服务端安全配置」）。
 - CORS 仅放行 `ALLOWED_ORIGINS` 已知来源，禁止 `CorsLayer::permissive()`。
 - 昂贵 LLM 端点必须叠加 per-IP 限流（`SmartIpKeyExtractor`）。
 - 协作分工与快速确认协议见 [VERIFICATION.md](./VERIFICATION.md)（人 / Claude 职责双栏 + 验证机制清单 + 反模式）。
 
 ### 覆盖率（数字必须自己跑出来）
+
 - Rust：`DATABASE_URL=... cargo llvm-cov nextest --workspace --summary-only`（含集成测试）；
   CI 用 `--lib --fail-under-lines 75` 作闸门（`--lib` 不含 `tests/`，故 `routes.rs` 在该口径下为 0%，别误判）。
 - ⚠️ **本机跑 Rust 覆盖率会低于 CI，这是平台差异，不是质量下降**（2026-11-19 实测追查）：
@@ -453,6 +460,7 @@ export https_proxy=http://127.0.0.1:7890
 - 覆盖率报告生成吃内存：本机需 `NODE_OPTIONS=--max-old-space-size=4096`，否则进程被 SIGTERM（退出码 137）。
 
 ### 写作素材记录（强制）
+
 - 每完成一段**有卡点或产生数字**的工作（跑通链路、修掉一个非显然的 bug、量出一组指标），
   必须在本轮结束前追加一条素材到 `docs/articles/material/YYYY-MM-DD-主题.md`，
   模板见 `docs/articles/_template-material.md`，规矩见 `docs/articles/README.md`。

@@ -11,6 +11,7 @@
 - [ ] chore: 构建 / 工具 / 依赖
 
 ## 关联
+
 - 关联 Issue / 任务: #
 
 ## 做了什么
@@ -23,7 +24,8 @@
 ---
 
 ## 提交者自查清单（必勾）
-- [ ] `just precommit` 本地通过（fmt + clippy + 单测 + 前端测试）
+
+- [ ] `just precommit` 本地通过（fmt + clippy + 单测 + 前端测试 + tsc + eslint）
 - [ ] 新增 / 修改逻辑有测试覆盖（含边界与错误路径）
 - [ ] 公开 API / 数据契约变更已同步前端与文档
 - [ ] 数据库变更已提供迁移，且 `common/mod.rs` 可自动执行
@@ -31,6 +33,7 @@
 - [ ] 无合并冲突标记、无行尾空白
 
 ## Definition of Done（PR 可合并的最低标准）
+
 - [ ] CI 全绿（`.github/workflows/build.yml`：rust + web）
 - [ ] 至少 1 个 approval；`crates/taiyin-core/` 与后端安全相关文件（`auth.rs` / `config.rs` / `main.rs` / `routes.rs`）需对应 `.github/CODEOWNERS` 指定的 reviewer 批准
 - [ ] 提交信息符合 Conventional Commits

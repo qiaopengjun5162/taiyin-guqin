@@ -272,7 +272,7 @@ run-local: docker-up
 
 # 全量检查和测试（CI 用，需要数据库；见 .github/workflows/build.yml 的 postgres 服务）
 # audit 与 build.yml 的 rustsec/audit-check 保持一致：本地全量检查也跑依赖安全审计。
-ci: fmt-check clippy test test-web check-types-fresh audit
+ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit
 
 # 单元测试（不含需要 DATABASE_URL 的集成测试，本地无需起库）
 test-lib *args="":
@@ -281,7 +281,12 @@ test-lib *args="":
 # 提交前本地快速检查（不依赖数据库，秒级）
 # 由 .githooks/pre-commit 调用；需要数据库的后端集成测试交给 CI。
 # check-types-fresh 保证 Rust 契约改动后前端生成类型同步更新，防止契约漂移。
-precommit: fmt-check clippy test-lib test-web check-types-fresh
+#
+# ts-check + lint-web 与 build.yml 的 web job 对齐（实测 1.8s + 7.4s）。
+# 2026-12-03 L-045：这两道只在 CI 跑时，本机 precommit 全绿、push 后 TS2322 才红——
+# 闸门不在开发循环里，就只能做事后告示。注意 check-types-fresh 名字像类型检查，
+# 它查的是 generated/ 是否与 Rust 契约同步，不是源码类型对不对。
+precommit: fmt-check clippy test-lib test-web ts-check lint-web check-types-fresh
 
 # ── 覆盖率 ────────────────────────────────────
 
