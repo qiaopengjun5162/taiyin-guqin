@@ -22,12 +22,28 @@
  *   just dev                     # 先起开发服务器（端口 3000）
  *   node scripts/smoke-browser.mjs
  *
+ * 也可以直接对着**构建好的静态产物**跑（CI 就是这么跑的，更接近线上）：
+ *
+ *   pnpm --filter web build
+ *   mkdir -p /tmp/serve-smoke && ln -s "$PWD/apps/web/dist" /tmp/serve-smoke/taiyin-guqin
+ *   (cd /tmp/serve-smoke && npx serve . -l 4175 &)
+ *   SMOKE_URL=http://localhost:4175/taiyin-guqin node scripts/smoke-browser.mjs
+ *
  * 退出码 1 = 有断言失败。
  *
- * ## 为什么放在 scripts/ 而没接 CI
+ * ## 为什么 2026-12-04 才接进 CI
  *
- * 它需要先起 dev server 与浏览器二进制；CI 里加一条会显著拉长反馈时间。
- * 定位是「发布前手动跑一次的验收闸门」，与 `just verify-*` 那类纯静态检查不同层。
+ * 原先的理由是「要起 dev server 与浏览器二进制，会拉长反馈时间」。代价是它成了
+ * **唯一一道全靠人记性的闸门**：台账里那条「手机端键盘在 1128px，红了一个多月
+ * 没人知道」就是它。本地可选执行的检查不是门禁。
+ *
+ * 进门之前先回答了一个问题：它能对**静态产物**跑通吗？能——上面那条 serve 的
+ * 用法实测 43 条全过、rc=0。同时踩到一个假红陷阱：同一份产物改用
+ * `python3 -m http.server` 起，6 条子页面断言全红，报的是
+ * `Directory listing for /taiyin-guqin/jianzipu/`——python 不会把 `/jianzipu`
+ * 映射到 `jianzipu.html`，于是列出了 `dist/jianzipu/` 这个只放 RSC 载荷的目录。
+ * **换静态服务器就会把全绿变成七条红**，所以 CI 里必须与另两道视觉闸门用同一个
+ * `serve`，不能图省事。
  */
 
 import { chromium, devices } from "playwright";

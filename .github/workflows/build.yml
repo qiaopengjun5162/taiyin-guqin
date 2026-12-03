@@ -381,3 +381,26 @@ jobs:
             sleep 1
           done
           node scripts/audit-readability.mjs --base http://localhost:4174/taiyin-guqin
+      - name: Smoke browser (real interaction)
+        # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互（43 条断言）。
+        # 覆盖 jsdom 结构性看不到的东西——假字、sticky 叠压、栅格溢出、
+        # 触控目标过小、手机键盘被推到 1.6 屏外这类「单测全绿但用户说不能用」的坑。
+        #
+        # 2026-12-04 接进来。此前它是**唯一一道全靠人记性的闸门**，台账里那条
+        # 「手机端键盘在 1128px，红了一个多月没人知道」就是它——
+        # 本地可选执行的检查不是门禁。
+        #
+        # 进门之前先验证它能对**静态产物**跑通（43 条全过、rc=0），并实测了
+        # 一个假红陷阱：同一份产物若改用 `python3 -m http.server` 起，6 条子页面
+        # 断言会全红，因为它不会把 `/jianzipu` 映射到 `jianzipu.html`，而是列出
+        # `dist/jianzipu/` 里那堆 RSC 载荷。所以这里必须与上面两道视觉闸门同用 `serve`。
+        run: |
+          rm -rf /tmp/serve-smoke
+          mkdir -p /tmp/serve-smoke
+          ln -s "$PWD/apps/web/dist" /tmp/serve-smoke/taiyin-guqin
+          (cd /tmp/serve-smoke && npx --yes serve . -l 4175 > /tmp/serve-smoke.log 2>&1 &)
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:4175/taiyin-guqin/ > /dev/null && break
+            sleep 1
+          done
+          SMOKE_URL=http://localhost:4175/taiyin-guqin node scripts/smoke-browser.mjs

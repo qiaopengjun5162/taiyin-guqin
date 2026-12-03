@@ -40,12 +40,13 @@
 本项目的自动化闸门（细节见 `CLAUDE.md`「可核验策略」与 `CONTRIBUTING.md`）：
 
 | 闸门 | 形式 | 拦过什么（实例） |
-|------|------|------------------|
+| ------ | ------ | ------------------ |
 | 格式门 | `cargo fmt` 检查（CI + pre-commit） | `LlmConfig` base_url 单行格式不符 rustfmt |
 | 安全门 | `cargo audit` + `.cargo/audit.toml` 豁免政策（ADR-0003） | 2026-10-28 新披露的 11 个 advisory（quinn-proto / rustls / tokio 链） |
 | 构建 / 测试门 | `cargo nextest`（`--lib` 349 条 + 集成测试）+ 前端 `vitest`（1393 条 / 92 文件） | `waitFor` 不重试、`getByText` 多命中这类交互 bug |
 | 覆盖率门 | Rust `cargo llvm-cov nextest --lib --fail-under-lines 75`；前端 `vitest --coverage` 阈值（行 94 / 语句 91 / 分支 84 / 函数 92） | 2026-10-29 之前这两个数字**只上传 artifact、全程 `continue-on-error`**，等于没设防。⚠️ Rust 这条**只能以 CI 判定**：本机（macOS aarch64）会把更多行算进分母，同代码显示 ~56% 而 CI 84%，本地跑必假红（见 CLAUDE.md「覆盖率」节与 `scripts/coverage-local.mjs`） |
 | Lint 门 | 前端 `eslint --max-warnings 0`（2026-10-30 起） | 之前 warning 不算失败，`handlePlay` 未 `useCallback` 导致空格键监听每渲染重装的告警就这么溜过去 |
+| 真浏览器冒烟门 | Playwright `scripts/smoke-browser.mjs`（CI web job，对着静态产物跑 43 条断言） | 假字「散四」、右侧导航 sticky 叠压、360px 滑杆溢出、手机键盘被推到 1128px（红了一个多月没人知道）——jsdom 结构性看不到 |
 | 部署门 | 前端静态导出 → GitHub Pages 构建 | 保证线上产物可构建 |
 | 流程门 | `build` + `Deploy` 两个 workflow **都绿** | 防止「只推了就说 CI 兜底」的假确认 |
 | 识别 eval（手动） | `tools/eval-jianzi/` 42 条字体真字基线 + 扰动实验 | 视觉模型 exact 0% 的「模板坍缩」负结果；模板匹配 100% 的正结果 |
@@ -54,7 +55,7 @@
 ### 3.1 覆盖率基线（2026-10-30 实测，可复现）
 
 | 范围 | 行 | 分支 | 函数 | 语句 | 复现命令 |
-|------|----|------|------|------|----------|
+| ------ | ---- | ------ | ------ | ------ | ---------- |
 | Rust `--lib`（CI 闸门口径） | 74.74% | – | 78.51% | – | `cargo llvm-cov nextest --lib --summary-only` |
 | Rust `--workspace`（含 tests/ 集成测试） | 78.76% | – | 84.40% | – | `cargo llvm-cov nextest --workspace --summary-only` |
 | 前端 `src/{lib,components,app}` | 94.44% | 85.29% | 90.99% | 92.05% | `pnpm --filter web exec vitest run --coverage` |
@@ -93,7 +94,7 @@
 复现：`tools/eval-jianzi/sheet_eval.py synth / eval / curve / http-check`（合成谱图来自真字体渲染，非随手画方块）。
 
 | 指标 | 数字 | 复现命令 |
-|------|------|----------|
+| ------ | ------ | ---------- |
 | 切分结构正确（间隙 ≥0.2×字高） | 36/36 页 | `sheet_eval.py eval` |
 | 逐格 exact（间隙 ≥0.1，字高 56–96px 混合） | 99.0–99.5% | 同上 |
 | 逐格 exact（单字，字高 ≥72px） | **42/42 = 100%** | `sheet_eval.py curve --pool 42` |

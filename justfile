@@ -143,11 +143,14 @@ verify-text-identity:
     node scripts/verify-text-identity.mjs
 
 # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互，断言「能用」而不只是「不报错」。
-# 前置：另开终端跑 `just dev`（或在 SMOKE_URL 指定已部署地址）。
+# 2026-12-04 起 CI 的 web job 也会跑（对着静态产物，serve 起 4175）。
+# 本地前置：另开终端跑 `just dev`，或把 SMOKE_URL 指到已部署地址 / 自己 serve 的 dist。
 #
 # 为什么需要：2026-11-18 那天 1390 条单测全绿、tsc/eslint 干净、next build 通过，
 # 但用户打开页面说「感觉根本不能用」——jsdom 看不到真实布局、像素与触控。
 # 这一条覆盖假字、sticky 叠压、栅格溢出、字号过小、触控目标过小、键盘被推太远。
+# 注意：静态产物必须用 `serve` 起，换 python -m http.server 会把无扩展名路由
+# 变成目录列表（/jianzipu 不映射到 jianzipu.html），于是 6 条子页面断言假红。
 smoke-browser:
     node scripts/smoke-browser.mjs
 
