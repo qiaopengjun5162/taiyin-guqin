@@ -1545,48 +1545,64 @@ export default function Home() {
                         );
                       })}
                     </div>
-                    <span className="ml-auto flex items-center gap-2">
-                      <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
-                        疏密
-                        <select
-                          value={layoutPref.density}
-                          onChange={(e) =>
-                            setLayoutPref({
-                              density: e.target.value as ScoreDensity,
-                            })
-                          }
-                          aria-label="谱面疏密"
-                          title="音符之间的间距"
-                          className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
-                        >
-                          {DENSITY_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
-                        行宽
-                        <select
-                          value={layoutPref.width}
-                          onChange={(e) =>
-                            setLayoutPref({
-                              width: e.target.value as ScoreWidth,
-                            })
-                          }
-                          aria-label="谱面行宽"
-                          title="一行能放多少音；宽档一屏看得更多"
-                          className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
-                        >
-                          {WIDTH_OPTIONS.map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </span>
+                    {/*
+                     * 疏密 / 行宽收进「排版」抽屉。
+                     *
+                     * 它们与左边的布局按钮同级重要，但频率完全不同：布局是「这张谱怎么排」，
+                     * 一看就知道要选哪个；疏密 / 行宽是「调一次就忘了」的。
+                     * 抽屉标题把当前值写出来，不展开也能确认现在是哪一档。
+                     */}
+                    <details className="ml-auto min-w-0">
+                      <summary className="flex min-h-[36px] cursor-pointer select-none items-center gap-1 rounded-md border border-stone-300 px-2.5 text-[13px] tracking-wider text-stone-600 hover:border-stone-500 hover:text-stone-900">
+                        排版
+                        <span className="text-stone-400">
+                          · {DENSITY_OPTIONS.find((o) => o.id === layoutPref.density)?.label} · 行宽{" "}
+                          {WIDTH_OPTIONS.find((o) => o.id === layoutPref.width)?.label}
+                        </span>
+                      </summary>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
+                          疏密
+                          <select
+                            value={layoutPref.density}
+                            onChange={(e) =>
+                              setLayoutPref({
+                                density: e.target.value as ScoreDensity,
+                              })
+                            }
+                            aria-label="谱面疏密"
+                            title="音符之间的间距"
+                            className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
+                          >
+                            {DENSITY_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
+                          行宽
+                          <select
+                            value={layoutPref.width}
+                            onChange={(e) =>
+                              setLayoutPref({
+                                width: e.target.value as ScoreWidth,
+                              })
+                            }
+                            aria-label="谱面行宽"
+                            title="一行能放多少音；宽档一屏看得更多"
+                            className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
+                          >
+                            {WIDTH_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </details>
                   </div>
                 )}
               </div>
@@ -1635,11 +1651,12 @@ export default function Home() {
                    * 这个方块是这个产品唯一的独特产物，必须让它在第一屏被看见，
                    * 而且要被**拆开讲**：不拆，用户只会觉得「这字体挺好看」。
                    */}
-                  <div className="mt-6 border-y border-stone-200/80 py-5 text-left">
+                  <div className="mt-5 border-y border-stone-200/80 py-3 text-left sm:mt-6 sm:py-5">
                     <JianziAnatomy />
                   </div>
 
-                  <div className="mx-auto mt-5 flex max-w-md flex-col gap-2 sm:flex-row">
+                  {/* 两个按钮在手机上并排：竖着排要多吃 54px，而这两个字都短 */}
+                  <div className="mx-auto mt-5 flex max-w-md flex-row gap-2">
                     <button
                       type="button"
                       onClick={handleListenExample}
@@ -1656,7 +1673,12 @@ export default function Home() {
                     </button>
                   </div>
 
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5">
+                  {/*
+                   * 示例入口在手机上只留下面工具栏里那个下拉（2026-12-03）。
+                   * 同一张卡片上两份示例入口，隔 100px 重复一遍：手机上一整行 64px
+                   * 全用在重复上，而键盘还在屏幕外面。下拉里例曲更多，功能不丢。
+                   */}
+                  <div className="mt-5 hidden flex-wrap items-center justify-center gap-1.5 sm:flex">
                     <span className="text-[13px] tracking-wider text-stone-400">示例</span>
                     {EXAMPLE_SCORES.slice(0, 3).map((ex) => (
                       <button
@@ -1765,45 +1787,57 @@ export default function Home() {
                     </button>
                   </div>
 
-                  {/* ── 联袂指法：与后一个音成组 ── */}
+                  {/*
+                   * 联袂收进「与后一音」折叠（2026-12-03）。
+                   *
+                   * 五个按键常驻在编辑头里，等于每改一个音都先把五种联袂看一遍。
+                   * 而绝大多数音并不联袂——标题里直接写「未组」，不展开也知道现状。
+                   */}
                   {editingIndex + 1 < score.length && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[9px] tracking-wider text-rose-700/70">
+                    <details className="mt-2">
+                      <summary className="flex cursor-pointer select-none flex-wrap items-center gap-1.5 text-[9px] tracking-wider text-rose-700/70">
                         与后一音联袂
-                      </span>
-                      {LIANMEI_OPTIONS.map((o) => {
-                        const linked = score[editingIndex].lianmei;
-                        const isThisHead =
-                          linked?.kind === o.kind && linked.headId === score[editingIndex].id;
-                        const fits =
-                          lianmeiRelationInfo && relationFits(o.kind, lianmeiRelationInfo.relation);
-                        return (
+                        <span className="text-rose-700/50">
+                          {score[editingIndex].lianmei
+                            ? `· 已组（${score[editingIndex].lianmei?.kind ?? ""}）`
+                            : "· 未组"}
+                        </span>
+                      </summary>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {LIANMEI_OPTIONS.map((o) => {
+                          const linked = score[editingIndex].lianmei;
+                          const isThisHead =
+                            linked?.kind === o.kind && linked.headId === score[editingIndex].id;
+                          const fits =
+                            lianmeiRelationInfo && relationFits(o.kind, lianmeiRelationInfo.relation);
+                          return (
+                            <button
+                              key={o.kind}
+                              onClick={() => handleLinkLianmei(o.kind)}
+                              aria-pressed={isThisHead}
+                              title={o.hint}
+                              className={`px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border transition-all ${
+                                isThisHead
+                                  ? "border-rose-500/60 bg-rose-100 text-rose-800"
+                                  : fits
+                                    ? "border-rose-400/30 text-rose-700/70 hover:border-rose-500/60"
+                                    : "border-stone-400/30 text-stone-400"
+                              }`}
+                            >
+                              {o.kind}
+                            </button>
+                          );
+                        })}
+                        {score[editingIndex].lianmei && (
                           <button
-                            key={o.kind}
-                            onClick={() => handleLinkLianmei(o.kind)}
-                            aria-pressed={isThisHead}
-                            title={o.hint}
-                            className={`px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border transition-all ${
-                              isThisHead
-                                ? "border-rose-500/60 bg-rose-100 text-rose-800"
-                                : fits
-                                  ? "border-rose-400/30 text-rose-700/70 hover:border-rose-500/60"
-                                  : "border-stone-400/30 text-stone-400"
-                            }`}
+                            onClick={handleClearLianmei}
+                            className="px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border border-stone-400/30 text-stone-500 hover:text-stone-700 transition-all"
                           >
-                            {o.kind}
+                            解组
                           </button>
-                        );
-                      })}
-                      {score[editingIndex].lianmei && (
-                        <button
-                          onClick={handleClearLianmei}
-                          className="px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border border-stone-400/30 text-stone-500 hover:text-stone-700 transition-all"
-                        >
-                          解组
-                        </button>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    </details>
                   )}
                   {lianmeiRelationInfo && (
                     <p
@@ -1869,14 +1903,16 @@ export default function Home() {
              * 一行，需要调的时候再展开。`<details>` 而不是自绘折叠：键盘与读屏
              * 的展开语义浏览器已经处理好。
              */}
-            <div id="sec-console" className="ty-panel no-print mt-4 w-full px-4 py-3">
-              <div className="mb-2 flex items-center gap-2">
-                <h2 className="ty-section-title">演奏控制台</h2>
-                <span className="ty-section-sub">速度 · 节拍 · 定弦 · 基准音</span>
-              </div>
+            <div id="sec-console" className="ty-panel no-print mt-4 w-full px-3 py-2">
+              {/*
+               * 「演奏控制台 / 速度 · 节拍 · 定弦 · 基准音」两行标题每屏每屏交一次税，
+               * 而它说的是右边那些控件自己会说的话（2026-12-03 收成一条播放条）。
+               * 标题保留 `sr-only`：页面大纲与 `page-panels` 要按名字找得到它。
+               */}
+              <h2 className="sr-only">演奏控制台</h2>
 
-              {/* ── 播放 / 节拍 / 拍号：高频操作常驻，不进折叠 ── */}
-              <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+              {/* ── 播放 / 节拍：高频操作常驻；当前状态用一行读数回报 ── */}
+              <div className="no-print flex flex-wrap items-center gap-2">
                 <button
                   onClick={isPlaying ? handleStop : handlePlay}
                   disabled={score.length === 0}
@@ -1902,27 +1938,14 @@ export default function Home() {
                 >
                   {metronomeRunning ? "■ 节拍中" : "节拍"}
                 </button>
-                <label className="flex cursor-pointer select-none items-center gap-1.5 text-[14px] tracking-wider text-[var(--ty-aux)]">
-                  <input
-                    type="checkbox"
-                    checked={linkMetronome}
-                    onChange={(e) => setLinkMetronome(e.target.checked)}
-                    className="accent-amber-600"
-                    aria-label="播放时联动节拍器"
-                  />
-                  播放带节拍
-                </label>
-                <span className="text-[14px] tracking-wider text-[var(--ty-aux)]">拍号</span>
-                <select
-                  value={beatsPerBar}
-                  onChange={(e) => setBeatsPerBar(parseInt(e.target.value, 10))}
-                  aria-label="拍号"
-                  className="min-h-[44px] rounded-lg border border-amber-700/25 bg-transparent px-2 text-[14px] tracking-wider text-amber-100/80 outline-none focus:border-amber-600/50"
-                >
-                  <option value={3}>3/4</option>
-                  <option value={4}>4/4</option>
-                  <option value={6}>6/8</option>
-                </select>
+                {/*
+                 * 一行读数：拍号 / 速度 / 定弦。
+                 * 本来这是三个控件 + 一个下拉；把它们摆成一句话，不调就能读到现状，
+                 * 要调再去下面的「设置」。
+                 */}
+                <span className="text-[13px] tracking-wider text-[var(--ty-aux)]">
+                  {beatsPerBar}/4 · ♩{bpm} · {tuningLabel}
+                </span>
               </div>
 
               {/* ── 拍点高亮（节拍器/联动播放时显示，重拍为朱砂色） ── */}
@@ -1951,10 +1974,37 @@ export default function Home() {
               )}
 
               <details className="mt-1">
-                <summary className="cursor-pointer select-none text-[14px] tracking-wider text-[var(--ty-aux)]">
-                  更多设置：速度 · 定弦 · 基准音
+                <summary className="cursor-pointer select-none text-[13px] tracking-wider text-[var(--ty-aux)]">
+                  设置：拍号 · 节拍联动 · 速度 · 定弦 · 基准音
                 </summary>
                 <div className="ty-console mt-3">
+                  {/* ── 拍号 / 播放带节拍：调一次就不动，从播放条搬进来 ── */}
+                  <div className="no-print w-full flex flex-wrap items-center gap-3 py-1.5">
+                    <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
+                      拍号
+                    </span>
+                    <select
+                      value={beatsPerBar}
+                      onChange={(e) => setBeatsPerBar(parseInt(e.target.value, 10))}
+                      aria-label="拍号"
+                      className="px-2 py-1 min-h-[36px] rounded border border-amber-700/20 bg-transparent text-[10px] tracking-wider text-amber-100/70 outline-none focus:border-amber-600/50"
+                    >
+                      <option value={3}>3/4</option>
+                      <option value={4}>4/4</option>
+                      <option value={6}>6/8</option>
+                    </select>
+                    <label className="flex cursor-pointer select-none items-center gap-1.5 text-[10px] tracking-wider text-amber-600/50">
+                      <input
+                        type="checkbox"
+                        checked={linkMetronome}
+                        onChange={(e) => setLinkMetronome(e.target.checked)}
+                        className="accent-amber-600"
+                        aria-label="播放时联动节拍器"
+                      />
+                      播放带节拍
+                    </label>
+                  </div>
+
                   {/* 导出选项（仅在有音符时显示） */}
                   {score.length > 0 && (
                     <div className="no-print w-full flex flex-wrap items-center justify-end gap-3">

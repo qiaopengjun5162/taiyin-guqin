@@ -157,9 +157,9 @@ export function JianziAnatomy() {
     const ny = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
 
     frame.setAttribute("data-live", "");
-    glyph.style.transform = `translate3d(${(nx * 3).toFixed(2)}px, ${(ny * 3).toFixed(
-      2,
-    )}px, 0) rotate(${(nx * 1.2).toFixed(2)}deg)`;
+    glyph.style.transform = `translate3d(${(nx * 3).toFixed(2)}px, ${(
+      ny * 3
+    ).toFixed(2)}px, 0) rotate(${(nx * 1.2).toFixed(2)}deg)`;
   }
 
   function handlePointerLeave() {
@@ -170,7 +170,14 @@ export function JianziAnatomy() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-7">
+    /*
+     * 手机上也是「字在左、四行在右」，不是上下。
+     *
+     * 2026-12-03 量：390px 下上下排时这块 347px 高，把减字键盘顶到 1128px（屏幕高 664）。
+     * 竖着排不用改内容，只是方向换一下：字 94px 配右侧 284px 宽，每行刚好一行字，
+     * 整块降到 180px 左右——首屏先看得到要做什么，再轮到这里讲解。
+     */
+    <div className="flex items-center gap-3 sm:gap-7">
       {/* 左：一个大减字，四角标 + 象限高亮 */}
       <div
         ref={frameRef}
@@ -181,8 +188,8 @@ export function JianziAnatomy() {
         <div
           className="relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
           style={{
-            width: "clamp(120px, 15vw, 168px)",
-            height: "clamp(120px, 15vw, 168px)",
+            width: "clamp(84px, 24vw, 168px)",
+            height: "clamp(84px, 24vw, 168px)",
           }}
         >
           {/*
@@ -216,7 +223,7 @@ export function JianziAnatomy() {
             />
           )}
           <div ref={glyphRef} className="ty-anatomy-glyph">
-            <JianziBlock state={DEMO} fontSize="clamp(72px, 9vw, 104px)" />
+            <JianziBlock state={DEMO} fontSize="clamp(52px, 15vw, 104px)" />
           </div>
         </div>
         {PARTS.map((p, i) => (
@@ -241,7 +248,10 @@ export function JianziAnatomy() {
        * 光列个表、旁边摆个字，用户还是不知道「左手指法」到底写在哪个角。
        * 这一步把「知道」变成「看见」——没有它，四角角标只是装饰性编号。
        */}
-      <ol className="min-w-0 flex-1 space-y-1" onMouseLeave={() => setActive(null)}>
+      <ol
+        className="min-w-0 flex-1 space-y-0.5 sm:space-y-1"
+        onMouseLeave={() => setActive(null)}
+      >
         {PARTS.map((p, i) => (
           <li
             key={p.slot}
@@ -249,7 +259,7 @@ export function JianziAnatomy() {
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
             tabIndex={0}
-            className={`flex cursor-default items-baseline gap-2.5 rounded-md px-2 py-1.5 outline-none transition-colors ${
+            className={`flex cursor-default items-baseline gap-2.5 rounded-md px-2 py-1 outline-none transition-colors sm:py-1.5 ${
               active === i ? "bg-amber-700/10" : ""
             }`}
           >

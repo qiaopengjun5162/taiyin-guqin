@@ -348,6 +348,19 @@ async function scanLayoutMatrix(page) {
   }));
   if (!hasSelectors.density || !hasSelectors.width) return null;
 
+  /*
+   * 疏密 / 行宽已收进「排版」抽屉（2026-12-03）：不展开时 <details> 内的控件是
+   * display:none，而 `selectOption` 要求元素可见，不打开就会一直等下去。
+   * 只开包着这两个 select 的那个 details，不用「全部展开」糊过去——
+   * 全开会改变版面，量到的就不是用户实际看到的几何了。
+   */
+  await page.evaluate(() => {
+    for (const sel of ['select[aria-label="谱面疏密"]', 'select[aria-label="谱面行宽"]']) {
+      const d = document.querySelector(sel)?.closest("details");
+      if (d) d.open = true;
+    }
+  });
+
   const bad = [];
   let scanned = 0;
 

@@ -109,6 +109,24 @@ async function desktop(browser) {
   );
   await page.waitForTimeout(300);
 
+  /*
+   * 部件面板默认收起（2026-12-03）：要点选部件，先把它展开。
+   *
+   * 收起时 <details> 内的控件是 display:none，Playwright 的 click 要求可见，
+   * 不展开就会一直等到超时。只按标题定位这一个 details——「全部展开」会把
+   * 后面的版面量尺也改掉，那就不是用户看到的几何了。
+   */
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll("#keyboard-area details")) {
+      if (
+        (d.querySelector("summary")?.textContent || "").includes("按部件点选")
+      ) {
+        d.open = true;
+      }
+    }
+  });
+  await page.waitForTimeout(200);
+
   // 只点一个部件：预览不该画出假字
   const fourBtn = page.getByRole("button", { name: "弦序 · 四", exact: true });
   if (await fourBtn.count()) {
@@ -240,57 +258,54 @@ async function desktop(browser) {
   }
 
   /*
-   * 拼音输入：敲汉字要有实时预览，候选下拉不能被别的面板盖住。
+   * 录入只有一个框（2026-12-03 重做）。
    *
-   * 2026-11-18 实拍发现两处：
-   * - 拼音模式此前**根本没有预览**——敲了什么看不见，只能靠回车后看谱面变没变；
-   * - 候选下拉虽然写了 `z-50`，但父容器没抬起层级，被下面「我的减字」盖掉一半。
+   * 此前首屏摆着「点选 / 拼音 / 连打」三个模式：默认是最慢的点选（一个按音六次点击），
+   * 最快的那条藏在一个页签里。用户面对的第一道题不是「怎么打谱」，而是「我该用哪个」。
+   * 现在只剩一个输入框，`d7g4` 与「大九勾四」进同一个框。
+   *
+   * 这条检查守两件事：①三种模式按钮不再出现；②同一个框里写汉字仍有实时预览、
+   * 回车能入谱并清空。
    */
-  const pinyinTab = page
-    .getByRole("button", { name: "拼音", exact: true })
-    .first();
-  if (await pinyinTab.count()) {
-    await pinyinTab.click();
-    await page.waitForTimeout(400);
-    const pyInput = page.locator("#keyboard-area input[type=text]").first();
-    await pyInput.fill("大九勾四");
-    await page.waitForTimeout(700);
+  const modeTabs = await page.evaluate(() => {
+    const wanted = ["点选", "拼音", "连打"];
+    return wanted.filter((name) =>
+      Array.from(document.querySelectorAll("#keyboard-area button")).some(
+        (b) => (b.textContent || "").trim() === name,
+      ),
+    );
+  });
+  check(
+    "录入区不再出现 点选 / 拼音 / 连打 三个模式按钮",
+    modeTabs.length === 0,
+    `仍然存在：${modeTabs.join("、")}`,
+  );
+
+  const boxInput = page.locator("#keyboard-area input").first();
+  if ((await boxInput.count()) > 0) {
+    await boxInput.fill("大九勾四");
+    await page.waitForTimeout(600);
     const preview = await page.evaluate(() =>
       Array.from(document.querySelectorAll(".w-28"))
         .map((b) => b.innerText.replace(/\n/g, "/"))
         .join(" | "),
     );
     check(
-      "拼音输入有实时预览",
-      /大九勾四/.test(preview) && !preview.includes("未完成 | 未完成"),
+      "同一个框里写汉字也有实时预览",
+      preview.includes("大九勾四"),
       `预览框：${JSON.stringify(preview)}`,
     );
 
-    // 候选下拉必须在最上层
-    await pyInput.fill("da");
+    await boxInput.press("Enter");
     await page.waitForTimeout(700);
-    const dd = await page.evaluate(() => {
-      const el = document.querySelector(".z-50");
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        r.x + r.width / 2,
-        r.y + r.height / 2,
-      );
-      return { h: Math.round(r.height), onTop: el.contains(top) || el === top };
-    });
+    const leftInBox = await boxInput.inputValue();
     check(
-      "拼音候选下拉浮在最上层（没被别的面板盖住）",
-      dd !== null && dd.onTop && dd.h > 40,
-      dd === null ? "没找到下拉" : `高度 ${dd.h}px，onTop=${dd.onTop}`,
+      "回车入谱后输入框清空（方便接着打下一个）",
+      leftInBox === "",
+      `框里还剩：${JSON.stringify(leftInBox)}`,
     );
-
-    // 打字模式下换成「点选」，避免影响后续断言
-    const pointTab = page
-      .getByRole("button", { name: "点选", exact: true })
-      .first();
-    if (await pointTab.count()) await pointTab.click();
-    await page.waitForTimeout(300);
+  } else {
+    check("录入框可定位", false, "#keyboard-area 里找不到 input");
   }
 
   /*
@@ -616,6 +631,20 @@ async function mobile(browser) {
     document.querySelector("#keyboard-area")?.scrollIntoView(),
   );
   await page.waitForTimeout(300);
+  /*
+   * 部件面板默认收起（2026-12-03），手机上同理：点选前先展开。
+   * 只按标题定位这一个 details，与桌面分支同一判据。
+   */
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll("#keyboard-area details")) {
+      if (
+        (d.querySelector("summary")?.textContent || "").includes("按部件点选")
+      ) {
+        d.open = true;
+      }
+    }
+  });
+  await page.waitForTimeout(200);
   await page.getByRole("button", { name: "弦序 · 四", exact: true }).click();
   await page.waitForTimeout(250);
   await page.getByRole("button", { name: "右手 · 勾", exact: true }).click();

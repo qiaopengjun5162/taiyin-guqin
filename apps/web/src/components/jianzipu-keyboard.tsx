@@ -21,7 +21,6 @@ import {
   parseJianziText,
   rightActionName,
 } from "@/lib/jianzi";
-import { lookupPinyin } from "@/lib/pinyin-dict";
 import {
   parseRapidInput,
   normalizeRapidInput,
@@ -48,14 +47,13 @@ type Section =
  * 吟猱族 18 个是得音后的余韵记号——字体把它们挂在字尾，不是内折槽。
  * 数据层都是同一个 slide 字段，一个谱字只带一个，互斥。
  */
-const SLIDE_ONLY = DEFAULT_KEYBOARD.slides.filter((s) => s === "绰" || s === "注");
+const SLIDE_ONLY = DEFAULT_KEYBOARD.slides.filter(
+  (s) => s === "绰" || s === "注",
+);
 const URGENT_ONLY = DEFAULT_KEYBOARD.slides.filter((s) => s === "急");
 const YIN_NAO_MARKS = DEFAULT_KEYBOARD.slides.filter(
   (s) => s !== "绰" && s !== "注" && s !== "急",
 );
-
-/** 连打模式还没敲出字时，「我的减字」的 current 用这个空状态（模块级，别每次渲染新建）。 */
-const EMPTY_JIANZI: JianziState = createEmptyState();
 
 /**
  * 减字键盘主组件。
@@ -93,37 +91,29 @@ export function JianzipuKeyboard({
   const [duration, setDuration] = useState<Duration>(
     () => defaultNote?.duration ?? "四分",
   );
-  const [inputMode, setInputMode] = useState<"point" | "pinyin" | "rapid">(
-    "point",
-  );
-  /**
-   * 连打刚打完的那个字。
+  /*
+   * 2026-12-03：原先是三个输入模式（点选 / 拼音 / 连打）并排，默认还是最慢的点选
+   * ——一个按音要六次点击 + 一次确认。业界（丝桐里「弦序 + 徽位组合键」、
+   * 忘机「输入法 + 空格锚点」）都只有一条主路径；三条路摆成三个产品，
+   * 等于要用户在「我还不会」的阶段先做一次架构选择。
    *
-   * 连打是「打满即入谱」，输入框立刻清空，主 state 里并没有「正在拼的字」。
-   * 但「我的减字」要靠 current 才知道能存什么——若不给它这个字，
-   * 连打模式下「存为常用 / 图 / 矢」永远点不动，
-   * 「敲一个字 → 存成 PNG 贴笔记」这条轻用路径就断了。
+   * 现在只留一个输入框：弦序 + 徽位的缩写（`d7g4`）与汉字写法（`大九勾四`）
+   * 进同一个框，由输入内容自己分派，不让人先选模式。
    */
-  const [lastRapid, setLastRapid] = useState<JianziState | null>(null);
-  const [pinyinText, setPinyinText] = useState(() => {
-    if (defaultNote) return jianziToText(defaultNote.jianzi);
-    return "";
-  });
   /**
-   * 拼音模式的实时解析结果（供预览框用）。
-   *
-   * 只在输入里出现汉字时才解析：纯拼音（`da gou`）认不出减字，
-   * 画个「未完成」的空框反而让人以为打错了。
-   * 解析失败同样返回 null——输入框自己会用红字说明原因。
+   * 编辑模式把原字写成文本预填进输入框：
+   * 看得见自己改的是什么，比只高亮几个按钮清楚。
    */
-  const pinyinPreview = useMemo<JianziState | null>(() => {
-    if (!/[一-鿿]/.test(pinyinText)) return null;
-    const parsed = parseJianziText(pinyinText);
-    // 一个部件都没认出来时不必画：那和「空着」没区别
-    if (!parsed || !parsed.toneType) return null;
-    return parsed;
-  }, [pinyinText]);
-  const [activeTab, setActiveTab] = useState<"rhythm" | "finger">("finger");
+  const initialText = defaultNote ? jianziToText(defaultNote.jianzi) : "";
+
+  /**
+   * 最近一次入谱的字。
+   *
+   * 「我的减字」要拿一个完整的字才能「存为常用 / 存图」；而最容易存下来的情形
+   * 恰好是缩写打满——那一刻组件会立刻把 state 清成空壳准备下一个音。
+   * 所以得单独记一份，否则「刚打完那个字」永远点不动存图。
+   */
+  const [lastCommitted, setLastCommitted] = useState<JianziState | null>(null);
 
   function handleSelect(section: Section, value: string) {
     setState((prev) => {
@@ -157,8 +147,6 @@ export function JianzipuKeyboard({
     setJianpuOctave(defaultNote?.jianpuOctave ?? "");
     setJianpuDot(defaultNote?.jianpuDot ?? false);
     setDuration(defaultNote?.duration ?? "四分");
-    setActiveTab("finger");
-    setPinyinText(defaultNote ? jianziToText(defaultNote.jianzi) : "");
   }
 
   function handleConfirm() {
@@ -173,6 +161,7 @@ export function JianzipuKeyboard({
       jianzi: state,
     };
     onAppend?.(note);
+    setLastCommitted(state);
     // 提交后只保留音色和节奏模式语境，清空左右手和徽分
     setState((prev) => ({
       ...createEmptyState(),
@@ -183,277 +172,197 @@ export function JianzipuKeyboard({
 
   return (
     <div className="flex flex-col items-center gap-4 w-full">
-      {/* ── 输入模式切换 ── */}
-      <div className="flex w-full border border-stone-700/20 rounded overflow-hidden">
-        {(
-          [
-            ["point", "点选"],
-            ["pinyin", "拼音"],
-            ["rapid", "连打"],
-          ] as const
-        ).map(([mode, label]) => (
-          <button
-            key={mode}
-            onClick={() => setInputMode(mode)}
-            className={`flex-1 py-2 text-xs tracking-wider transition-all duration-200 ${
-              inputMode === mode
-                ? "bg-stone-800 text-amber-50"
-                : "bg-transparent text-stone-500 hover:text-stone-900"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {/*
+       * 一条主路径：音色 + 输入框。
+       *
+       * 音色留在输入框旁边而不是收进部件面板，因为它是唯一会改变「怎么打字」
+       * 的属性（散音两位、按音四位），不是排版选项。
+       */}
+      <NoteInput
+        toneType={state.toneType ?? "散"}
+        onToneType={(t) => handleSelect("toneType", t)}
+        initialText={initialText}
+        onCommit={(jianzi) => {
+          onAppend?.({
+            id: defaultNote?.id ?? crypto.randomUUID(),
+            jianpuNumber: defaultNote?.jianpuNumber ?? null,
+            jianpuOctave: defaultNote?.jianpuOctave ?? "",
+            jianpuDot: defaultNote?.jianpuDot ?? false,
+            duration: defaultNote?.duration ?? "四分",
+            jianzi,
+          });
+          setLastCommitted(jianzi);
+          // 流水录入：提交后只保留音色与节奏语境，其余清空
+          setState((prev) => ({
+            ...createEmptyState(),
+            toneType: prev.toneType,
+            rhythmMode: prev.rhythmMode,
+          }));
+        }}
+      />
 
-      {/* ── 预览区（连打模式在输入框旁自带实时预览） ── */}
-      {inputMode !== "rapid" && (
-        <div className="flex w-full flex-col items-center gap-2">
-          <JianzipuPreview state={state} />
-          <JianziExplainPanel state={state} />
-        </div>
-      )}
+      {/*
+       * 部件面板：默认收起。
+       *
+       * 不会打缩写、或要改一个已有的音时才展开。它不再是一个「输入模式」，
+       * 而是同一个输入框的备用键盘——两者改的是同一份 state。
+       */}
+      <details
+        open={Boolean(defaultNote)}
+        className="w-full rounded border border-stone-700/15 bg-stone-700/[0.03]"
+      >
+        <summary className="cursor-pointer select-none px-3 py-2.5 text-[11px] tracking-[0.15em] text-stone-500">
+          按部件点选 · 或改这一音的音色 / 徽分 / 时值
+        </summary>
 
-      {/* ── 输入模式内容 ── */}
-      {inputMode === "rapid" ? (
-        <div className="w-full">
-          <RapidInput
-            toneType={state.toneType ?? "散"}
-            onToneType={(t) => handleSelect("toneType", t)}
-            onCommit={(jianzi) => {
-              // 入谱的同时记住这个字：连打没有「编辑态预览」，
-              // 少了这一步「我的减字」就永远没有可存的字。
-              setLastRapid(jianzi);
-              onAppend?.({
-                id: defaultNote?.id ?? crypto.randomUUID(),
-                jianpuNumber: defaultNote?.jianpuNumber ?? null,
-                jianpuOctave: defaultNote?.jianpuOctave ?? "",
-                jianpuDot: defaultNote?.jianpuDot ?? false,
-                duration: defaultNote?.duration ?? "四分",
-                jianzi,
-              });
-              // 连打是「一个谱字接一个谱字」的流水录入，提交后只保留音色语境
-              setState((prev) => ({
-                ...createEmptyState(),
-                toneType: prev.toneType,
-                rhythmMode: prev.rhythmMode,
-              }));
-            }}
-          />
-        </div>
-      ) : inputMode === "pinyin" ? (
-        <div className="w-full">
-          {/*
-           * 实时预览：敲进去的汉字立刻解析成减字画出来。
-           *
-           * 2026-11-18 实拍发现：拼音模式此前**根本没有预览**——用户在输入框里敲
-           * 「大九勾四」，界面上什么反馈都没有，只能靠回车后看谱面有没有多一个字。
-           * 敲错了也不知道错在哪，得再删再敲重来。
-           *
-           * 与「连打」模式同一个道理：输入过程中必须有可见的解析结果。
-           * 纯拼音（还没替换成汉字）解析不出东西，这时不画预览，避免误导。
-           */}
-          {pinyinPreview && (
-            <div className="mb-4 flex flex-col items-center gap-2">
-              <JianzipuPreview state={pinyinPreview} />
-              <JianziExplainPanel state={pinyinPreview} />
-            </div>
-          )}
-          <PinyinInput
-            value={pinyinText}
-            onChange={setPinyinText}
-            onSubmit={(text) => {
-              if (!text.trim()) return false;
-              // 纯拼音（未经过候选词替换成汉字）解析不出减字：
-              // 返回 false 让输入框把原因说出来，别让回车石沉大海。
-              if (!/[一-鿿]/.test(text)) return false;
-              const parsed = parseJianziText(text);
-              // 散音分支只做「尽力而为」的解析，缺字段也返回对象——
-              // 这里必须再验一次完整性，否则会往谱面追加一个空壳谱字。
-              if (!parsed || !isComplete(parsed)) return false;
-              // 编辑模式下保留原有简谱/时值数据
-              const note: NoteColumn = {
-                id: defaultNote?.id ?? crypto.randomUUID(),
-                jianpuNumber: defaultNote?.jianpuNumber ?? null,
-                jianpuOctave: defaultNote?.jianpuOctave ?? "",
-                jianpuDot: defaultNote?.jianpuDot ?? false,
-                duration: defaultNote?.duration ?? "四分",
-                jianzi: parsed,
-              };
-              onAppend?.(note);
-              setPinyinText("");
-              return true;
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          {/* ── Tab 切换：琴艺指法 / 乐理时值 ── */}
-          <div className="flex w-full border border-stone-700/20 rounded overflow-hidden">
-            <button
-              onClick={() => setActiveTab("finger")}
-              className={`flex-1 py-2.5 text-xs tracking-[0.2em] transition-all duration-200 ${
-                activeTab === "finger"
-                  ? "bg-stone-800 text-amber-50"
-                  : "bg-transparent text-stone-500 hover:text-stone-900"
-              }`}
-            >
-              琴艺 · 指法
-            </button>
-            <button
-              onClick={() => setActiveTab("rhythm")}
-              className={`flex-1 py-2.5 text-xs tracking-[0.2em] transition-all duration-200 ${
-                activeTab === "rhythm"
-                  ? "bg-stone-800 text-amber-50"
-                  : "bg-transparent text-stone-500 hover:text-stone-900"
-              }`}
-            >
-              乐理 · 时值
-            </button>
+        <div className="flex flex-col gap-3.5 px-3 pb-3">
+          {/* 点选时也要看得见正在拼的字 */}
+          <div className="flex w-full flex-col items-center gap-2 pt-1">
+            <JianzipuPreview state={state} />
+            <JianziExplainPanel state={state} />
           </div>
 
-          {/* ── Tab 内容 ── */}
-          {activeTab === "rhythm" && (
-            <div className="w-full space-y-3.5 animate-stamp">
-              <SectionGroup
-                label="简谱"
-                items={DEFAULT_JIANPU_NUMBERS}
-                active={jianpuNumber}
-                onSelect={(v) => setJianpuNumber(v as JianpuNumber)}
-              />
-              <div className="flex items-end gap-4">
-                <div>
-                  <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
-                    八度
-                  </p>
-                  <div className="flex gap-1.5">
-                    {(["··", "·", "", ",", ",,"] as JianpuOctave[]).map((oct) => (
-                      <button
-                        key={oct || "mid"}
-                        onClick={() => setJianpuOctave(jianpuOctave === oct ? "" : oct)}
-                        className={`px-2.5 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
-                          jianpuOctave === oct
-                            ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
-                            : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
-                        }`}
-                      >
-                        {oct === "··" ? "高二" : oct === "·" ? "高" : oct === "," ? "低" : oct === ",," ? "低二" : "中"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
-                    附点
-                  </p>
-                  <button
-                    onClick={() => setJianpuDot(!jianpuDot)}
-                    className={`px-3 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
-                      jianpuDot
-                        ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
-                        : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
-                    }`}
-                  >
-                    {jianpuDot ? "· 开启" : "— 关闭"}
-                  </button>
+          <div className="w-full space-y-3.5 animate-stamp">
+            <SectionGroup
+              label="简谱"
+              items={DEFAULT_JIANPU_NUMBERS}
+              active={jianpuNumber}
+              onSelect={(v) => setJianpuNumber(v as JianpuNumber)}
+            />
+            <div className="flex items-end gap-4">
+              <div>
+                <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
+                  八度
+                </p>
+                <div className="flex gap-1.5">
+                  {(["··", "·", "", ",", ",,"] as JianpuOctave[]).map((oct) => (
+                    <button
+                      key={oct || "mid"}
+                      onClick={() =>
+                        setJianpuOctave(jianpuOctave === oct ? "" : oct)
+                      }
+                      className={`px-2.5 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                        jianpuOctave === oct
+                          ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
+                          : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
+                      }`}
+                    >
+                      {oct === "··"
+                        ? "高二"
+                        : oct === "·"
+                          ? "高"
+                          : oct === ","
+                            ? "低"
+                            : oct === ",,"
+                              ? "低二"
+                              : "中"}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <SectionGroup
-                label="时值"
-                items={DEFAULT_DURATIONS}
-                active={duration}
-                onSelect={(v) => setDuration(v as Duration)}
-              />
+              <div>
+                <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
+                  附点
+                </p>
+                <button
+                  onClick={() => setJianpuDot(!jianpuDot)}
+                  className={`px-3 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                    jianpuDot
+                      ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
+                      : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
+                  }`}
+                >
+                  {jianpuDot ? "· 开启" : "— 关闭"}
+                </button>
+              </div>
             </div>
-          )}
+            <SectionGroup
+              label="时值"
+              items={DEFAULT_DURATIONS}
+              active={duration}
+              onSelect={(v) => setDuration(v as Duration)}
+            />
+          </div>
 
-          {activeTab === "finger" && (
-            <div className="w-full space-y-3.5 animate-stamp">
+          <div className="w-full space-y-3.5 animate-stamp">
+            <SectionGroup
+              label="节奏"
+              items={DEFAULT_KEYBOARD.rhythmModes}
+              active={state.rhythmMode}
+              onSelect={(v) => handleSelect("rhythmMode", v as RhythmMode)}
+            />
+            {state.toneType && state.toneType !== "散" && (
               <SectionGroup
-                label="音色"
-                items={DEFAULT_KEYBOARD.toneTypes}
-                active={state.toneType}
-                onSelect={(v) => handleSelect("toneType", v as NoteType)}
+                label="左手"
+                items={DEFAULT_KEYBOARD.leftFingers}
+                active={state.leftFinger}
+                onSelect={(v) => handleSelect("leftFinger", v)}
               />
+            )}
+            {state.toneType && state.toneType !== "散" && (
               <SectionGroup
-                label="节奏"
-                items={DEFAULT_KEYBOARD.rhythmModes}
-                active={state.rhythmMode}
-                onSelect={(v) => handleSelect("rhythmMode", v as RhythmMode)}
+                label="徽位"
+                items={DEFAULT_KEYBOARD.huiPositions}
+                active={state.hui}
+                onSelect={(v) => handleSelect("hui", v)}
               />
-              {state.toneType && state.toneType !== "散" && (
-                <SectionGroup
-                  label="左手"
-                  items={DEFAULT_KEYBOARD.leftFingers}
-                  active={state.leftFinger}
-                  onSelect={(v) => handleSelect("leftFinger", v)}
-                />
-              )}
-              {state.toneType && state.toneType !== "散" && (
-                <SectionGroup
-                  label="徽位"
-                  items={DEFAULT_KEYBOARD.huiPositions}
-                  active={state.hui}
-                  onSelect={(v) => handleSelect("hui", v)}
-                />
-              )}
-              {state.toneType && state.toneType !== "散" && (
-                <SectionGroup
-                  label="分"
-                  items={DEFAULT_KEYBOARD.fenOptions}
-                  active={state.fen}
-                  onSelect={(v) => handleSelect("fen", v)}
-                />
-              )}
-              {/* 装饰记号：绰/注 是按音的走手音（滑音），急 是急弹记号，
+            )}
+            {state.toneType && state.toneType !== "散" && (
+              <SectionGroup
+                label="分"
+                items={DEFAULT_KEYBOARD.fenOptions}
+                active={state.fen}
+                onSelect={(v) => handleSelect("fen", v)}
+              />
+            )}
+            {/* 装饰记号：绰/注 是按音的走手音（滑音），急 是急弹记号，
                   吟猱族是余韵记号（字体挂字尾，不是内折槽）。
                   三者写的是同一个 slide 字段、互斥二十一选一；读法不同，界面分三组摆。
                   散音没有左手可滑，泛音是虚按徽位一滑就脱离节点，都不给这三栏。 */}
-              {state.toneType === "按" && (
-                <>
-                  <SectionGroup
-                    label="走手音"
-                    items={SLIDE_ONLY}
-                    active={state.slide}
-                    onSelect={(v) => handleSelect("slide", v)}
-                  />
-                  <SectionGroup
-                    label="弹法"
-                    items={URGENT_ONLY}
-                    active={state.slide}
-                    onSelect={(v) => handleSelect("slide", v)}
-                  />
-                  <SectionGroup
-                    label="吟猱"
-                    items={YIN_NAO_MARKS}
-                    active={state.slide}
-                    onSelect={(v) => handleSelect("slide", v)}
-                  />
-                </>
-              )}
-              {/* 谱面结构记号（少息/大息/再作/从头再作/入拍）：独立于减字四宫格，
+            {state.toneType === "按" && (
+              <>
+                <SectionGroup
+                  label="走手音"
+                  items={SLIDE_ONLY}
+                  active={state.slide}
+                  onSelect={(v) => handleSelect("slide", v)}
+                />
+                <SectionGroup
+                  label="弹法"
+                  items={URGENT_ONLY}
+                  active={state.slide}
+                  onSelect={(v) => handleSelect("slide", v)}
+                />
+                <SectionGroup
+                  label="吟猱"
+                  items={YIN_NAO_MARKS}
+                  active={state.slide}
+                  onSelect={(v) => handleSelect("slide", v)}
+                />
+              </>
+            )}
+            {/* 谱面结构记号（少息/大息/再作/从头再作/入拍）：独立于减字四宫格，
                   与音色无关，散/泛/按 都该能标。放在指法区末尾、右手之前。 */}
-              <SectionGroup
-                label="结构记号"
-                items={DEFAULT_KEYBOARD.structureMarks}
-                active={state.structureMark ?? null}
-                onSelect={(v) => handleSelect("structureMark", v)}
-              />
-              <SectionGroup
-                label="右手"
-                items={DEFAULT_KEYBOARD.rightActions}
-                active={state.rightAction}
-                onSelect={(v) => handleSelect("rightAction", v)}
-                showReading
-              />
-              <SectionGroup
-                label="弦序"
-                items={DEFAULT_KEYBOARD.stringNumbers}
-                active={state.stringNumber}
-                onSelect={(v) => handleSelect("stringNumber", v)}
-              />
-            </div>
-          )}
+            <SectionGroup
+              label="结构记号"
+              items={DEFAULT_KEYBOARD.structureMarks}
+              active={state.structureMark ?? null}
+              onSelect={(v) => handleSelect("structureMark", v)}
+            />
+            <SectionGroup
+              label="右手"
+              items={DEFAULT_KEYBOARD.rightActions}
+              active={state.rightAction}
+              onSelect={(v) => handleSelect("rightAction", v)}
+              showReading
+            />
+            <SectionGroup
+              label="弦序"
+              items={DEFAULT_KEYBOARD.stringNumbers}
+              active={state.stringNumber}
+              onSelect={(v) => handleSelect("stringNumber", v)}
+            />
+          </div>
 
           {/*
            * 缺失字段提示**放在操作按钮之前**。
@@ -479,30 +388,28 @@ export function JianzipuKeyboard({
             <button
               onClick={handleConfirm}
               disabled={!isComplete(state)}
-              title={isComplete(state) ? "把这个减字放进乐谱" : "还缺部件：把音色、左手指法、右手指法、弦序选齐才能确认"}
+              title={
+                isComplete(state)
+                  ? "把这个减字放进乐谱"
+                  : "还缺部件：把音色、左手指法、右手指法、弦序选齐才能确认"
+              }
               className="flex-1 px-4 py-2.5 text-sm rounded bg-stone-800 text-amber-50 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-stone-700 active:scale-[0.98] transition-all duration-200"
             >
               {defaultNote ? "更新" : "确认"}
             </button>
           </div>
-        </>
-      )}
 
-      {/* ── 我的减字：三种录入模式都要能存图 ──
-          原先这块只挂在「预览区」里，连打模式下整块不渲染；
-          而连打又是最快的录字方式，于是「敲一个字 → 存成 PNG 贴笔记」
-          这条最高频的轻用路径是断的。现在统一放在输入区之后：
-          连打用「刚打完的那个字」，点选 / 拼音用正在拼的字。 */}
-      <SavedJianziBar
-        current={inputMode === "rapid" ? (lastRapid ?? EMPTY_JIANZI) : state}
-        onPick={(picked) => {
-          setState({ ...picked });
-          setPinyinText(jianziToText(picked));
-          setLastRapid(picked);
-          // 连打没有编辑态预览，填回要看得见就切回点选
-          if (inputMode === "rapid") setInputMode("point");
-        }}
-      />
+          {/* 「我的减字」从主路径挪进面板。
+              它必须拿到「正在拼的那个字」才有对象可存，所以不能挪去别的页面；
+              挪到收起的面板里，首屏看不见它，要存时一展开就在手边。
+              当前字拼完整优先用它；否则用最近一次入谱的那个（缩写打满即清空，
+              不清就丢掉了刚打完的字）。 */}
+          <SavedJianziBar
+            current={isComplete(state) ? state : (lastCommitted ?? state)}
+            onPick={(picked) => setState({ ...picked })}
+          />
+        </div>
+      </details>
     </div>
   );
 }
@@ -565,7 +472,11 @@ function SectionGroup({
                * 2026-11-18 实测：脚本按名字点「散」点到了节奏区那个，把已选的音色取消掉了。
                */
               aria-label={`${label} · ${reading}`}
-              title={dual ? `${item} · ${reading}（${label}）` : `${item}（${label}）`}
+              title={
+                dual
+                  ? `${item} · ${reading}（${label}）`
+                  : `${item}（${label}）`
+              }
               className={`px-3 py-1.5 text-sm rounded border transition-all duration-150 active:scale-95 ${
                 active === item
                   ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
@@ -576,7 +487,9 @@ function SectionGroup({
                 /* 上字形、下读音：字形才是真取值，读音帮新手上手 */
                 <span className="flex flex-col items-center leading-tight">
                   <span>{item}</span>
-                  <span className={`text-[9px] ${active === item ? "text-amber-200/80" : "text-stone-400"}`}>
+                  <span
+                    className={`text-[9px] ${active === item ? "text-amber-200/80" : "text-stone-400"}`}
+                  >
                     {reading}
                   </span>
                 </span>
@@ -592,189 +505,129 @@ function SectionGroup({
 }
 
 // ──────────────────────────────────────────────
-// 拼音输入组件（带动态候选词下拉）
+// 录入框（一个框认两种写法，不让人先选模式）
 // ──────────────────────────────────────────────
 
-function PinyinInput({
-  value: text,
-  onChange,
-  onSubmit,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  /** 返回 true = 已入谱；false = 没读懂，输入框要说明原因。 */
-  onSubmit: (text: string) => boolean;
-}) {
-  const [matches, setMatches] = useState<string[]>([]);
-  const [selectedIdx, setSelectedIdx] = useState(-1);
-  const [reject, setReject] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+/** 出现汉字就走汉字解析，否则走弦序 + 徽位文法。 */
+const HAN = /[\u4e00-\u9fff]/;
 
-  /** 提交并给出失败原因——打字打谱最怕回车没反应。 */
-  function submit(raw: string) {
-    const text = raw.trim();
-    if (!text) return;
-    if (onSubmit(text)) {
-      setReject(null);
-      return;
-    }
-    setReject(
-      /[一-鿿]/.test(text)
-        ? "没读懂这个谱字：按「左手 + 徽位 + 分数 + 绰/注/急 + 右手 + 弦」的顺序写，例：大九六绰勾四"
-        : "先把拼音选成汉字，再回车入谱",
-    );
-  }
-
-  /** 获取当前最后一个 token */
-  function getCurrentToken(val: string): string {
-    const tokens = val.split(/[\s,，]+/);
-    return tokens[tokens.length - 1] ?? "";
-  }
-
-  function handleChange(val: string) {
-    onChange(val);
-    setReject(null);
-    const token = getCurrentToken(val);
-    if (token) {
-      const results = lookupPinyin(token);
-      setMatches(results);
-      setSelectedIdx(-1);
-    } else {
-      setMatches([]);
-    }
-  }
-
-  function selectMatch(char: string) {
-    const tokens = text.split(/[\s,，]+/);
-    tokens[tokens.length - 1] = char;
-    onChange(tokens.join(" ") + " ");
-    setMatches([]);
-    setSelectedIdx(-1);
-    inputRef.current?.focus();
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[11px] tracking-[0.15em] text-stone-500">
-        输入汉字（如 大九勾四 / 大九六绰勾四）或拼音（如 da gou），敲回车入谱。
-      </p>
-      {/*
-       * `relative z-20`：整个输入区抬到「我的减字」面板之上。
-       *
-       * 2026-11-18 实拍：候选下拉本身有 `z-50`，但它是**绝对定位**、只在
-       * 这个父容器内部比层级；而「我的减字」在 DOM 里排在后面、又是普通流元素，
-       * 于是下拉被它盖掉一半——用户只看到第一行候选，以为就一个词可选。
-       *
-       * 把父容器整体抬高才让下拉真正浮在所有兄弟元素之上。
-       */}
-      <div className="relative z-20 flex gap-2">
-        <div className="flex-1 relative">
-          <input
-            ref={inputRef}
-            type="text"
-            value={text}
-            onChange={(e) => handleChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && selectedIdx >= 0 && matches[selectedIdx]) {
-                selectMatch(matches[selectedIdx]);
-                e.preventDefault();
-              } else if (e.key === "Enter") {
-                submit(text);
-              } else if (e.key === "ArrowDown") {
-                setSelectedIdx((i) => Math.min(i + 1, matches.length - 1));
-                e.preventDefault();
-              } else if (e.key === "ArrowUp") {
-                setSelectedIdx((i) => Math.max(i - 1, 0));
-                e.preventDefault();
-              } else if (e.key === " " && matches.length > 0) {
-                // 空格选当前 token 的首个候选
-                e.preventDefault();
-                selectMatch(matches[0]);
-              }
-            }}
-            placeholder="例：大九勾四  或  da gou"
-            className="w-full px-3 py-2 text-sm rounded border border-stone-300/50 bg-[#f8f3eb] text-stone-800 placeholder:text-stone-400/40 outline-none focus:border-amber-600/40 focus:ring-1 focus:ring-amber-600/20 transition-all"
-          />
-          {/* 候选词下拉 */}
-          {matches.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-1 z-50 bg-white border border-stone-300 rounded-lg shadow-xl overflow-hidden">
-              {matches.map((char, i) => (
-                <button
-                  key={char}
-                  onClick={() => selectMatch(char)}
-                  onMouseEnter={() => setSelectedIdx(i)}
-                  className={`w-full px-3 py-2 text-sm text-left transition-colors ${
-                    i === selectedIdx
-                      ? "bg-amber-100 text-stone-900 font-medium"
-                      : "text-stone-700 hover:bg-amber-50"
-                  }`}
-                >
-                  {char}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <button
-          onClick={() => submit(text)}
-          disabled={!text.trim()}
-          className="px-4 py-2 text-sm rounded bg-stone-800 text-amber-50 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-stone-700 active:scale-[0.98] transition-all duration-200"
-        >
-          提交
-        </button>
-      </div>
-      {reject && (
-        <p className="text-[11px] leading-relaxed text-amber-700/80" role="status">
-          {reject}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// ──────────────────────────────────────────────
-// 连打输入组件（键盘盲打，不弹候选词）
-// ──────────────────────────────────────────────
-
-function RapidInput({
+function NoteInput({
   toneType,
   onToneType,
+  initialText = "",
   onCommit,
 }: {
   toneType: NoteType;
   onToneType: (tone: NoteType) => void;
+  /** 编辑模式把原字写成文本预填进输入框；追加模式为空。 */
+  initialText?: string;
   onCommit: (jianzi: JianziState) => void;
 }) {
-  const [buffer, setBuffer] = useState("");
+  // 编辑模式把原字预填进来；父组件的 key 绑定 editingIndex，换一个音就重挂载
+  const [buffer, setBuffer] = useState(initialText);
   const [committed, setCommitted] = useState(0);
+  // 读不懂就说缺什么。空着表示「还没出错」，别用一句话常驻占位。
+  const [reject, setReject] = useState<string | null>(null);
+  /*
+   * 刻意**不** autoFocus（2026-12-03）。
+   *
+   * 改成单框后输入框是常驻的，autoFocus 会在载入瞬间把页面滑到它那儿：
+   * 实测 1440×900 下页面一打开就滚了 ~700px，H1 与开场白直接不见；
+   * 手机更糟——会弹出系统软键盘，把半屏遮住。
+   * 要打字的人点一下框（或 Tab）即可，这比「打开就已是滚动状态」便宜。
+   */
   const inputRef = useRef<HTMLInputElement>(null);
   // 连打文法在 Rust（WASM）里。这里订阅加载状态：未就绪时输入不该被静默吞掉，
   // 而要明确告诉用户「引擎在装载」，并在挂载时主动拉一次（不依赖外层 bootstrap 的时序）。
   const { state: wasmState } = useWasmInit();
   const wasmReady = wasmState === "ready";
 
-  const parsed = parseRapidInput(buffer, toneType);
   // 引擎未就绪时，输入框可用但解析不出东西——必须说明原因，否则用户以为键盘坏了。
   const enginePending = !wasmReady && wasmState !== "error";
   const engineFailed = wasmState === "error";
+
+  /*
+   * 一个框认两种写法，按内容分派——不让人在「我还不会」的阶段先选模式：
+   * - 汉字（「大九勾四」）：走 parseJianziText，回车入谱；
+   * - 字母数字（`d9g4`）：走弦序 + 徽位文法，打满即入谱。
+   *
+   * 汉字优先：汉字不是文法里的任何分量，混着写只会两头都不对。
+   */
+  const isHan = HAN.test(buffer);
+  const rapid = useMemo(
+    () => (isHan ? null : parseRapidInput(buffer, toneType)),
+    [buffer, toneType, isHan],
+  );
+  const han = useMemo(
+    () => (isHan ? parseJianziText(buffer) : null),
+    [buffer, isHan],
+  );
   // 串里写了音色前缀（s/f/a）时，按钮的高亮跟着串走，
   // 否则会出现「明明打着 a（按音），上面还亮着散」的错位。
-  const prefixTone = parsed.tokens.find((t) => t.slot === "toneType")?.value as
+  const prefixTone = rapid?.tokens.find((t) => t.slot === "toneType")?.value as
     | NoteType
     | undefined;
   const activeTone = prefixTone ?? toneType;
+  // 有东西可画才画：一个部件都没认出来时画个空框，反而让人以为打错了
+  const preview = isHan
+    ? han?.toneType
+      ? han
+      : null
+    : rapid && rapid.tokens.length > 0
+      ? rapid.state
+      : null;
+
+  function commit(state: JianziState) {
+    onCommit(state);
+    setBuffer("");
+    setReject(null);
+    setCommitted((n) => n + 1);
+  }
 
   function handleChange(raw: string) {
+    setReject(null);
+    // 汉字不过 normalizeRapidInput：它会把间隔与大小写语境吃掉
+    if (HAN.test(raw)) {
+      setBuffer(raw);
+      return;
+    }
     const next = normalizeRapidInput(raw);
     const result = parseRapidInput(next, toneType);
     // 打满一个完整谱字就立刻成字，并清空输入继续下一个
     if (result.complete) {
-      onCommit(result.state);
-      setBuffer("");
-      setCommitted((n) => n + 1);
+      commit(result.state);
       return;
     }
     setBuffer(next);
+  }
+
+  /** 回车 = 明确表态：把当前这串按最优解读入谱，读不懂就说缺什么。 */
+  function submit() {
+    if (!buffer.trim()) return;
+    if (isHan) {
+      /*
+       * 汉字这一侧给不出「还差哪一项」：`parseJianziText` 只在写全时返回状态
+       * （半残对象会让识别面板把错误率算成 0，这是有意为之）。
+       * 所以这里只报「没写全」并给出正确形状，不假装能指出缺什么。
+       */
+      const parsedHan = parseJianziText(buffer);
+      if (!parsedHan) {
+        setReject(
+          "这个谱字还没写全：按「音色 · 左手指法 · 徽位 · 弦序」写，例：大九勾四。也可以展开下面的部件面板点选。",
+        );
+        return;
+      }
+      commit(parsedHan);
+      return;
+    }
+    const forced = parseRapidInput(buffer, toneType, { force: true });
+    if (forced.complete) {
+      commit(forced.state);
+      return;
+    }
+    setReject(
+      `还差：${forced.nextSlot ? RAPID_SLOT_LABEL[forced.nextSlot] : "部件"}。打满会自动成字，也可以展开下面的部件面板点选。`,
+    );
   }
 
   return (
@@ -788,74 +641,98 @@ function RapidInput({
 
       <div className="flex w-full flex-col items-center gap-3">
         {/* 平时不占一个空框：只有识别出槽位才显示实时预览 */}
-        {parsed.tokens.length > 0 && (
+        {preview && (
           <>
-            <JianzipuPreview state={parsed.state} />
-            <JianziExplainPanel state={parsed.state} />
+            <JianzipuPreview state={preview} />
+            <JianziExplainPanel state={preview} />
           </>
         )}
-        {/* 教程的两个例子就写在 placeholder 里：占位符颜色必须够深，
-            否则「一句话 + 两个例子」实际只给了一句话。 */}
-        <input
-          ref={inputRef}
-          autoFocus
-          value={buffer}
-          onChange={(e) => handleChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setBuffer("");
-              e.preventDefault();
-              return;
-            }
-            // 回车 = 明确表态：自动逻辑不敢判的歧义串（如按音界面下打 g4），
-            // 由用户自己按最优解读入谱，不用回去点音色按钮。
-            if (e.key === "Enter" && buffer) {
-              const forced = parseRapidInput(buffer, toneType, { force: true });
-              if (forced.complete) {
-                onCommit(forced.state);
-                setBuffer("");
-                setCommitted((n) => n + 1);
-              }
-              e.preventDefault();
-            }
-          }}
-          placeholder={
-            toneType === "散" ? "例：g4 · sg3" : "例：d9g4 · ad9f6cg4"
-          }
-          className="w-full px-3 py-2 text-base tracking-[0.3em] text-center rounded border border-stone-300/50 bg-[#f8f3eb] text-stone-800 placeholder:text-stone-500/80 placeholder:tracking-normal outline-none focus:border-amber-600/40 focus:ring-1 focus:ring-amber-600/20 transition-all"
-        />
 
-        {/* 已识别槽位 */}
+        {/*
+         * 一个框 + 一个「入谱」。
+         *
+         * 缩写打满会自动成字，所以那颗按钮不是必经之路，而是给「歧义串」和
+         * 「汉字写法」一个明确表态的出口——两条路都不需要先选模式。
+         * 两个例子写在 placeholder 里：占位符颜色必须够深，否则「一句话 + 两个例子」
+         * 实际只给了一句话。
+         */}
+        <div className="flex w-full items-stretch gap-2">
+          <input
+            ref={inputRef}
+            value={buffer}
+            aria-label="减字输入"
+            onChange={(e) => handleChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setBuffer("");
+                setReject(null);
+                e.preventDefault();
+                return;
+              }
+              if (e.key === "Enter") {
+                submit();
+                e.preventDefault();
+              }
+            }}
+            placeholder="例：g4 · d9g4 · 大九勾四"
+            className="min-w-0 flex-1 px-3 py-2 text-base tracking-[0.3em] text-center rounded border border-stone-300/50 bg-[#f8f3eb] text-stone-800 placeholder:text-stone-500/80 placeholder:tracking-normal outline-none focus:border-amber-600/40 focus:ring-1 focus:ring-amber-600/20 transition-all"
+          />
+          <button
+            onClick={submit}
+            disabled={!buffer.trim()}
+            className="shrink-0 rounded border border-amber-800/70 bg-amber-700 px-3 text-xs tracking-[0.15em] text-amber-50 transition-all duration-150 hover:bg-amber-800 active:scale-95 disabled:cursor-not-allowed disabled:border-stone-300/50 disabled:bg-transparent disabled:text-stone-400"
+          >
+            入谱
+          </button>
+        </div>
+
+        {/* 已识别槽位 / 报错 / 上手引导 —— 这一行同一时刻只说一件事 */}
         <div className="flex flex-wrap items-center justify-center gap-1.5 min-h-[26px]">
-          {engineFailed ? (
+          {reject ? (
+            <span
+              role="alert"
+              className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-amber-800"
+            >
+              {reject}
+            </span>
+          ) : isHan ? (
+            <span className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-stone-500">
+              {han?.toneType
+                ? "回车入谱。缺的部件可以展开下面点选。"
+                : "汉字写法：音色 + 指法 + 徽位 + 弦序，如「大九勾四」"}
+            </span>
+          ) : engineFailed ? (
             <span className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-amber-800">
-              连打引擎加载失败，请刷新页面；也可以先用「点选」页签录入。
+              引擎加载失败，请刷新页面；也可以展开下面的部件面板点选。
             </span>
           ) : enginePending ? (
             <span className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-stone-500">
-              正在装载连打引擎…
+              正在装载引擎…
             </span>
-          ) : parsed.tokens.length === 0 ? (
+          ) : !rapid || rapid.tokens.length === 0 ? (
             /* 上手引导刻意只有一句话 + 一条消歧（两个例子在 placeholder 里）。
                完整规则折在下面的速查表，别一上来就摆七行表吓人。 */
             <span className="text-center text-[11px] leading-relaxed tracking-[0.05em] text-stone-500">
-              按书写顺序打，打满自动成字（音色可写 s/f/a）。分位要带 f，如 f6；裸数字是徽位。
+              按书写顺序打，打满自动成字（音色可写 s/f/a）。分位要带 f，如
+              f6；裸数字是徽位。
             </span>
           ) : (
-            parsed.tokens.map((t, i) => (
+            rapid.tokens.map((t, i) => (
               <span
                 key={`${t.slot}-${i}`}
                 className="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 bg-amber-700/10 text-stone-700"
               >
-                <span className="text-stone-400">{RAPID_SLOT_LABEL[t.slot]}</span>
+                <span className="text-stone-400">
+                  {RAPID_SLOT_LABEL[t.slot]}
+                </span>
                 <span className="mx-1 text-stone-300">·</span>
                 {t.value}
               </span>
             ))
           )}
-          {buffer && parsed.nextSlot && (
+          {!reject && !isHan && buffer && rapid?.nextSlot && (
             <span className="px-2 py-0.5 text-[11px] rounded border border-dashed border-stone-300 text-stone-400">
-              下一个：{RAPID_SLOT_LABEL[parsed.nextSlot]}
+              下一个：{RAPID_SLOT_LABEL[rapid.nextSlot]}
             </span>
           )}
         </div>
@@ -864,7 +741,10 @@ function RapidInput({
           <span>已录入 {committed} 字</span>
           {buffer && (
             <button
-              onClick={() => setBuffer("")}
+              onClick={() => {
+                setBuffer("");
+                setReject(null);
+              }}
               className="text-stone-500 hover:text-stone-800 transition-colors"
             >
               Esc 清空
@@ -875,11 +755,14 @@ function RapidInput({
 
       <details className="w-full rounded border border-stone-700/10 bg-stone-700/[0.03]">
         <summary className="px-3 py-2 text-[11px] tracking-[0.15em] text-stone-500 cursor-pointer select-none">
-          连打速查表（徽位打数字，音色可写 s/f/a）
+          写法速查（徽位打数字，音色可写 s/f/a）
         </summary>
         <ul className="px-3 pb-3 space-y-1.5">
           {RAPID_CHEATSHEET.map((row) => (
-            <li key={row.title} className="flex gap-2 text-[11px] leading-relaxed">
+            <li
+              key={row.title}
+              className="flex gap-2 text-[11px] leading-relaxed"
+            >
               <span className="shrink-0 w-8 text-stone-400">{row.title}</span>
               <span className="text-stone-600">{row.text}</span>
             </li>
