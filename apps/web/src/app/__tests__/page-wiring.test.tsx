@@ -8,8 +8,22 @@
  * （FollowPlayPanel / PracticeLogPanel / 识别组件各自有自己的测试），
  * 本文件只对 page.tsx 的契约负责。
  */
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  beforeAll,
+} from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -74,7 +88,9 @@ const h = vi.hoisted(() => ({
 }));
 
 /** 可切换的存储模式：默认 browser，社区/认领用例里切 server。 */
-const storeState = vi.hoisted(() => ({ storageMode: "server" as "server" | "browser" }));
+const storeState = vi.hoisted(() => ({
+  storageMode: "server" as "server" | "browser",
+}));
 
 vi.mock("@/lib/use-score-player", async () => {
   const React = await import("react");
@@ -201,7 +217,11 @@ vi.mock("@/lib/api", () => {
     unfavoriteScore: h.unfavoriteScore,
     reportScore: h.reportScore,
     claimScore: h.claimScore,
-    fetchCurrentUser: async () => ({ id: "u-1", email: "qin@you.com", display_name: "我" }),
+    fetchCurrentUser: async () => ({
+      id: "u-1",
+      email: "qin@you.com",
+      display_name: "我",
+    }),
     loginAccount: vi.fn(),
     registerAccount: vi.fn(),
     logoutAccount: vi.fn(),
@@ -218,19 +238,35 @@ vi.mock("@/components/jianzi-recognizer", () => ({
   JianziRecognizer: () => <div data-testid="recognizer-single">单字识别</div>,
 }));
 vi.mock("@/components/jianzi-sheet-recognizer", () => ({
-  JianziSheetRecognizer: ({ onImport }: { onImport: (notes: NoteColumn[]) => void }) => (
-    <button onClick={() => onImport([makeNote("sheet-1")])}>模拟整页导入</button>
+  JianziSheetRecognizer: ({
+    onImport,
+  }: {
+    onImport: (notes: NoteColumn[]) => void;
+  }) => (
+    <button onClick={() => onImport([makeNote("sheet-1")])}>
+      模拟整页导入
+    </button>
   ),
 }));
 vi.mock("@/components/jianzi-code-import", () => ({
-  JianziCodeImport: ({ onImport }: { onImport: (notes: NoteColumn[]) => void }) => (
+  JianziCodeImport: ({
+    onImport,
+  }: {
+    onImport: (notes: NoteColumn[]) => void;
+  }) => (
     <button onClick={() => onImport([makeNote("code-1")])}>模拟码导入</button>
   ),
 }));
 vi.mock("@/components/qin-board", () => ({ QinBoard: () => <div>琴面</div> }));
-vi.mock("@/components/tuner-panel", () => ({ TunerPanel: () => <div>调音器</div> }));
-vi.mock("@/components/practice-player", () => ({ PracticePlayer: () => <div>跟录音练</div> }));
-vi.mock("@/components/recorder-panel", () => ({ RecorderPanel: () => <div>录音</div> }));
+vi.mock("@/components/tuner-panel", () => ({
+  TunerPanel: () => <div>调音器</div>,
+}));
+vi.mock("@/components/practice-player", () => ({
+  PracticePlayer: () => <div>跟录音练</div>,
+}));
+vi.mock("@/components/recorder-panel", () => ({
+  RecorderPanel: () => <div>录音</div>,
+}));
 vi.mock("@/components/follow-play-panel", () => ({
   FollowPlayPanel: (props: {
     onBeforeStart?: () => void;
@@ -252,7 +288,11 @@ vi.mock("@/components/practice-log-panel", () => ({
   }) => (
     <div>
       <div data-testid="sticking-count">{(props.sticking ?? []).length}</div>
-      <button onClick={() => props.onPracticePhrase?.(props.sticking?.[0]?.index ?? 0, 0)}>
+      <button
+        onClick={() =>
+          props.onPracticePhrase?.(props.sticking?.[0]?.index ?? 0, 0)
+        }
+      >
         练卡点句
       </button>
       <button onClick={() => props.onPracticePhrase?.(0, 0)}>练第1句</button>
@@ -275,8 +315,10 @@ function makeNote(id: string): NoteColumn {
   };
 }
 
+/** 「你的谱」里的音符列；首屏那张只读样品谱在 `#score-area` 外面，不算。 */
 function noteColumns(container: HTMLElement): NodeListOf<Element> {
-  return container.querySelectorAll("[data-note-column]");
+  const area = container.querySelector("#score-area") ?? container;
+  return area.querySelectorAll("[data-note-column]");
 }
 
 async function loadExample() {
@@ -284,7 +326,8 @@ async function loadExample() {
   // 示例的唯一入口是工具栏下拉（2026-12-03 删掉了卡片上那行示例按钮）。
   fireEvent.change(screen.getByLabelText("加载示例"), {
     target: { value: "canghaixiaoxiao" },
-  });  await waitFor(() => {
+  });
+  await waitFor(() => {
     expect(noteColumns(utils.container).length).toBeGreaterThan(0);
   });
   return utils;
@@ -292,7 +335,9 @@ async function loadExample() {
 
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
-  h.renderScoreToBuffer.mockResolvedValue({ length: 1024 } as unknown as AudioBuffer);
+  h.renderScoreToBuffer.mockResolvedValue({
+    length: 1024,
+  } as unknown as AudioBuffer);
   h.listScores.mockResolvedValue([]);
   h.listScoresPage.mockResolvedValue({ items: [], total: 0 });
   h.localListScores.mockResolvedValue([]);
@@ -331,7 +376,9 @@ describe("Home · 联袂指法接线", () => {
 
     // 成组后给出解组按钮；点掉后回到未成组
     fireEvent.click(screen.getByRole("button", { name: "解组" }));
-    expect(screen.getByRole("button", { name: "同声" }).getAttribute("aria-pressed")).toBe("false");
+    expect(
+      screen.getByRole("button", { name: "同声" }).getAttribute("aria-pressed"),
+    ).toBe("false");
     expect(screen.queryByRole("button", { name: "解组" })).toBeNull();
   });
 
@@ -367,8 +414,16 @@ describe("Home · 录入与识别导入接线", () => {
             jianpuOctave: "",
             jianpuDot: false,
             duration: "四分",
-            jianzi: { toneType: "散", rhythmMode: null, leftFinger: null, hui: null,
-                      fen: null, slide: null, rightAction: "勹", stringNumber: "三" },
+            jianzi: {
+              toneType: "散",
+              rhythmMode: null,
+              leftFinger: null,
+              hui: null,
+              fen: null,
+              slide: null,
+              rightAction: "勹",
+              stringNumber: "三",
+            },
           },
         ],
       }),
@@ -383,8 +438,20 @@ describe("Home · 录入与识别导入接线", () => {
 
 describe("Home · 社区排序与筛选接线", () => {
   const SCORES = [
-    { id: "c1", title: "平沙落雁", tuning: "zhengdiao", created_at: "", updated_at: "" },
-    { id: "c2", title: "流水", tuning: "ruibin", created_at: "", updated_at: "" },
+    {
+      id: "c1",
+      title: "平沙落雁",
+      tuning: "zhengdiao",
+      created_at: "",
+      updated_at: "",
+    },
+    {
+      id: "c2",
+      title: "流水",
+      tuning: "ruibin",
+      created_at: "",
+      updated_at: "",
+    },
   ];
 
   it("点「最热」带 sort=popular 重拉第一页", async () => {
@@ -415,7 +482,11 @@ describe("Home · 社区排序与筛选接线", () => {
     // 默认 findByText 只等 1000ms，CI 慢机上会假红（2026-11-10 实测 1187ms 超时、
     // 本地 21/21 全绿）。同文件其它异步断言都给 3000~5000ms，这里对齐。
     expect(
-      await screen.findByText("切换排序失败，请稍后再试", {}, { timeout: 5000 }),
+      await screen.findByText(
+        "切换排序失败，请稍后再试",
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
   });
 
@@ -452,7 +523,9 @@ describe("Home · 社区排序与筛选接线", () => {
       target: { value: "ruibin" },
     });
 
-    expect(await screen.findByText("筛选失败，请稍后再试", {}, { timeout: 3000 })).toBeTruthy();
+    expect(
+      await screen.findByText("筛选失败，请稍后再试", {}, { timeout: 3000 }),
+    ).toBeTruthy();
     await waitFor(() =>
       expect(h.listScoresPage).toHaveBeenCalledWith(
         expect.objectContaining({ tuning: "ruibin" }),
@@ -485,10 +558,17 @@ describe("Home · 社区排序与筛选接线", () => {
         expect.objectContaining({ offset: 50 }),
       ),
     );
-    expect(await screen.findByText("加载更多失败，请稍后再试", {}, { timeout: 5000 })).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "加载更多失败，请稍后再试",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy();
     // 失败后按钮要能再点（loadingMore 复位）
     expect(
-      (screen.getByRole("button", { name: "加载更多" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "加载更多" }) as HTMLButtonElement)
+        .disabled,
     ).toBe(false);
   }, 20000);
 
@@ -522,7 +602,11 @@ describe("Home · 社区排序与筛选接线", () => {
       ),
     );
     expect(
-      await screen.findByText("加载更多收藏失败，请稍后再试", {}, { timeout: 5000 }),
+      await screen.findByText(
+        "加载更多收藏失败，请稍后再试",
+        {},
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
   }, 20000);
 });
@@ -656,16 +740,28 @@ describe("Home · 导出与外观零散接线", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "小节换行" }));
     expect(
-      screen.getByRole("button", { name: "小节换行" }).getAttribute("aria-pressed"),
+      screen
+        .getByRole("button", { name: "小节换行" })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
     // 布局重排后音符列还在（只是排法变了）
     expect(noteColumns(container).length).toBe(8);
 
-    fireEvent.change(screen.getByLabelText("谱面疏密"), { target: { value: "loose" } });
-    fireEvent.change(screen.getByLabelText("谱面行宽"), { target: { value: "narrow" } });
+    fireEvent.change(screen.getByLabelText("谱面疏密"), {
+      target: { value: "loose" },
+    });
+    fireEvent.change(screen.getByLabelText("谱面行宽"), {
+      target: { value: "narrow" },
+    });
 
-    const pref = JSON.parse(window.localStorage.getItem("taiyin.scoreLayout.v1") ?? "{}");
-    expect(pref).toMatchObject({ layout: "barline", density: "loose", width: "narrow" });
+    const pref = JSON.parse(
+      window.localStorage.getItem("taiyin.scoreLayout.v1") ?? "{}",
+    );
+    expect(pref).toMatchObject({
+      layout: "barline",
+      density: "loose",
+      width: "narrow",
+    });
   });
 
   it("改标题后 blur 不丢字，且撤销历史仍可用", async () => {

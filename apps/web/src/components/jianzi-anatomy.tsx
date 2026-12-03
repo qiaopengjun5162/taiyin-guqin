@@ -81,17 +81,21 @@ const PARTS: Part[] = [
 ];
 
 /**
- * 部件在样本上的位置。
+ * 角标在方框**外面**，四角各一枚，靠一圈留白当引线（2026-12-03）。
  *
- * 数字角标必须**压在方块的四角上**（而不是飘在框外）：
- * 它指认的是「这一维写在这个角」，位置一偏就指错了。
- * 用内缩 6% 而不是 8%，让角标半压在字上——视觉上更像标注而不是装饰。
+ * 原先角标内缩 3%、半压在字上，理由是「半压着才像标注」。实测反了：
+ * 168px 的框里放 20px 近黑圆点，正好盖掉「夬」右上那一撇和「罒」的下沿——
+ * 标本上最重要的是笔画，最先被挡住的却是笔画。
+ *
+ * 现在方框留 16px 边距（`p-4`），角标正好填满那个方格：它贴着对应的角，
+ * 但一个字都不挡。位置信息一点没丢，读起来也更像正经的技术插图，
+ * 而不是把徽章贴在画上。
  */
 const SLOT_POS: Record<Part["slot"], string> = {
-  "top-left": "left-[3%] top-[3%]",
-  "top-right": "right-[3%] top-[3%]",
-  "bottom-left": "left-[3%] bottom-[3%]",
-  "bottom-right": "right-[3%] bottom-[3%]",
+  "top-left": "left-0 top-0",
+  "top-right": "right-0 top-0",
+  "bottom-left": "left-0 bottom-0",
+  "bottom-right": "right-0 bottom-0",
 };
 
 /**
@@ -179,18 +183,16 @@ export function JianziAnatomy() {
      */
     <div className="flex items-center gap-3 sm:gap-7">
       {/* 左：一个大减字，四角标 + 象限高亮 */}
-      <div
-        ref={frameRef}
-        className="ty-anatomy-frame relative shrink-0"
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-      >
+      <div className="relative shrink-0 p-4">
         <div
-          className="relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
+          ref={frameRef}
+          className="ty-anatomy-frame relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
           style={{
             width: "clamp(84px, 24vw, 168px)",
             height: "clamp(84px, 24vw, 168px)",
           }}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
         >
           {/*
            * 扫描线：入场时从上到下过一次，1.4s 结束，不循环。
@@ -230,7 +232,7 @@ export function JianziAnatomy() {
           <span
             key={p.slot}
             aria-hidden
-            className={`ty-anatomy-badge absolute ${SLOT_POS[p.slot]} flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium transition-colors ${
+            className={`ty-anatomy-badge absolute ${SLOT_POS[p.slot]} flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold transition-colors ${
               active === i
                 ? "bg-amber-700 text-[var(--paper)]"
                 : "bg-stone-800/85 text-[var(--paper)]"

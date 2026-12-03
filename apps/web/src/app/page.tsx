@@ -119,7 +119,8 @@ function errorText(err: unknown, fallback: string): string {
 /** 该错误是否带指定 HTTP 状态（如 403 = 不是这首谱的主人）。 */
 function hasStatus(err: unknown, status: number): boolean {
   const ApiErrorClass = api.ApiError;
-  if (typeof ApiErrorClass !== "function" || !(err instanceof ApiErrorClass)) return false;
+  if (typeof ApiErrorClass !== "function" || !(err instanceof ApiErrorClass))
+    return false;
   return (err as { status?: number }).status === status;
 }
 
@@ -146,6 +147,19 @@ const subscribeNoop = () => () => {};
  */
 /** 新谱的默认标题；同时是「用户是否动过标题」的判断基准。 */
 const UNTITLED_TITLE = "未命名曲谱";
+
+/**
+ * 首屏样品：一打开就看得见一张**渲染好的**减字谱。
+ *
+ * 2026-12-03 用户的评价：「他们实际的功能可能没有我们多，但给用户的感觉
+ * 就是很专业、很友好。」udywang 首屏是一件作品，guqindashi 首屏是一张能听的谱；
+ * 我们首屏是一张空纸加一段说明——产品最独特的东西（那排方块字）
+ * 在首屏上根本不存在。讲十句不如摆一张。
+ *
+ * 必须是 `EXAMPLE_SCORES` 里那一首，不能另抄一份：样品是真实数据，
+ * 哪天谱面渲染改了、字体换了，样品跟着变；抄一份就成了假广告。
+ */
+const DEMO_SCORE = findExampleScore("canghaixiaoxiao");
 
 export default function Home() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -239,7 +253,9 @@ export default function Home() {
   // 本机→社区一键迁移的进度与结果提示
   const [migrating, setMigrating] = useState(false);
   const [migrateMsg, setMigrateMsg] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // 成功/中性提示（如「分享链接已复制」），与红色错误框分开，避免误读成失败
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -261,7 +277,11 @@ export default function Home() {
   );
   // 定弦：同一组减字在不同定弦上音高不同（紧五弦差半音），
   // 所以它既是「偏好」也是「曲谱属性」——保存时随谱走，加载时还原。
-  const tuning = useSyncExternalStore(subscribeTuning, getTuning, getServerTuning);
+  const tuning = useSyncExternalStore(
+    subscribeTuning,
+    getTuning,
+    getServerTuning,
+  );
   // 定弦显示名（名字 + 别名/宫音）。导出文本与打印页脚共用同一份写法。
   const tuningLabel = `${getTuningById(tuning).name} · ${getTuningById(tuning).alias}`;
   const [linkMetronome, setLinkMetronome] = useState(true);
@@ -376,14 +396,15 @@ export default function Home() {
    *
    * 恢复后的行为刻意如此：草稿本身仍未保存，所以恢复完页面照常显示「未保存」。
    */
-  const { pendingDraft, showDraftBanner, discardDraft, takeDraftForRestore } = useScoreDraft({
-    score,
-    scoreTitle,
-    tuning,
-    currentScoreId,
-    isDirty,
-    untitledTitle: UNTITLED_TITLE,
-  });
+  const { pendingDraft, showDraftBanner, discardDraft, takeDraftForRestore } =
+    useScoreDraft({
+      score,
+      scoreTitle,
+      tuning,
+      currentScoreId,
+      isDirty,
+      untitledTitle: UNTITLED_TITLE,
+    });
 
   /** 恢复上次没保存的草稿（草稿本身未保存，恢复后仍显示「未保存」）。 */
   function handleRestoreDraft() {
@@ -395,7 +416,9 @@ export default function Home() {
     // 本机 id（local-xxx）在 server 模式下发给后端只会 404：
     // 与 handleLoadScore 同一处理——置 null 让保存走「新建」。
     setCurrentScoreId(
-      storageMode === "server" && draft.scoreId?.startsWith("local-") ? null : draft.scoreId,
+      storageMode === "server" && draft.scoreId?.startsWith("local-")
+        ? null
+        : draft.scoreId,
     );
     setEditingIndex(null);
     showInfo("已恢复上次未保存的草稿，记得保存");
@@ -462,7 +485,9 @@ export default function Home() {
         setTuning(data.tuning);
         setCurrentScoreId(data.id);
         // 打开分享链接只是「看别人发的谱」，不该立刻提示未保存
-        setSavedFingerprint(scoreFingerprint(data.title, data.notes, data.tuning));
+        setSavedFingerprint(
+          scoreFingerprint(data.title, data.notes, data.tuning),
+        );
         // 分享链接打开时把署名亮出来：让人知道这首谱是谁打的
         if (data.author) showInfo(`已载入 ${data.author} 的《${data.title}》`);
       } catch {
@@ -485,7 +510,9 @@ export default function Home() {
 
       const target = e.target as HTMLElement;
       const isTextInput =
-        target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable;
 
       if (e.key === "z" && !e.shiftKey) {
         if (isTextInput) return;
@@ -607,7 +634,9 @@ export default function Home() {
   ) {
     commitScore((prev) =>
       prev.map((n, i) =>
-        i === index ? { ...n, duration: value.duration, jianpuDot: value.dotted } : n,
+        i === index
+          ? { ...n, duration: value.duration, jianpuDot: value.dotted }
+          : n,
       ),
     );
     if (editingIndex === index) setEditingIndex(null);
@@ -621,7 +650,9 @@ export default function Home() {
    */
   function handleLinkLianmei(kind: (typeof LIANMEI_OPTIONS)[number]["kind"]) {
     if (editingIndex === null) return;
-    commitScore((prev) => normalizeLianmei(linkLianmei(prev, editingIndex, kind)));
+    commitScore((prev) =>
+      normalizeLianmei(linkLianmei(prev, editingIndex, kind)),
+    );
   }
 
   function handleClearLianmei() {
@@ -743,13 +774,23 @@ export default function Home() {
           // 直接报错会让人以为坏了，实际意图通常是「我想基于它改一版」，
           // 所以自动另存为新谱，并说明发生了什么。
           if (!hasStatus(err, 403)) throw err;
-          const created = await api.createScore(scoreTitle, score, tuning, getStoredAuthor());
+          const created = await api.createScore(
+            scoreTitle,
+            score,
+            tuning,
+            getStoredAuthor(),
+          );
           setCurrentScoreId(created.id);
           rememberMyScore(created.id);
           showInfo("这不是你发布的曲谱，已另存为新谱");
         }
       } else {
-        const created = await api.createScore(scoreTitle, score, tuning, getStoredAuthor());
+        const created = await api.createScore(
+          scoreTitle,
+          score,
+          tuning,
+          getStoredAuthor(),
+        );
         setCurrentScoreId(created.id);
         // 记住「这首是我发布的」：下次保存才走更新，服务端也认得出是我的凭证
         rememberMyScore(created.id);
@@ -827,7 +868,9 @@ export default function Home() {
     if (tab.loadingMore) return;
 
     setLoadTabs((prev) =>
-      prev.map((t) => (t.key === "community" ? { ...t, loadingMore: true } : t)),
+      prev.map((t) =>
+        t.key === "community" ? { ...t, loadingMore: true } : t,
+      ),
     );
     try {
       const page = await api.listScoresPage({
@@ -856,7 +899,9 @@ export default function Home() {
       );
     } catch {
       setLoadTabs((prev) =>
-        prev.map((t) => (t.key === "community" ? { ...t, loadingMore: false } : t)),
+        prev.map((t) =>
+          t.key === "community" ? { ...t, loadingMore: false } : t,
+        ),
       );
       showError("加载更多失败，请稍后再试");
     }
@@ -879,7 +924,9 @@ export default function Home() {
     if (tab.loadingMore) return;
 
     setLoadTabs((prev) =>
-      prev.map((t) => (t.key === "community" ? { ...t, loadingMore: true } : t)),
+      prev.map((t) =>
+        t.key === "community" ? { ...t, loadingMore: true } : t,
+      ),
     );
     try {
       const page = await api.listScoresPage({
@@ -897,14 +944,18 @@ export default function Home() {
             scores: page.items,
             total: page.total ?? t.total ?? null,
             // 「我的谱」集合要跟着新的一页重建，否则第二页里自己发的谱没了删除按钮
-            myScoreIds: page.items.filter((x) => isMyScore(x.id)).map((x) => x.id),
+            myScoreIds: page.items
+              .filter((x) => isMyScore(x.id))
+              .map((x) => x.id),
             loadingMore: false,
           };
         }),
       );
     } catch {
       setLoadTabs((prev) =>
-        prev.map((t) => (t.key === "community" ? { ...t, loadingMore: false } : t)),
+        prev.map((t) =>
+          t.key === "community" ? { ...t, loadingMore: false } : t,
+        ),
       );
       showError("切换排序失败，请稍后再试");
     }
@@ -918,7 +969,10 @@ export default function Home() {
    * 这样接下去的翻页、切排序都跟着同一组过滤——否则翻到第二页过滤悄悄失效，
    * 用户会以为「搜索只在前面几十首里查」其实是整库都漏了后面的热门谱。
    */
-  async function handleCommunityFilterChange(query: string, tuning: TuningId | null) {
+  async function handleCommunityFilterChange(
+    query: string,
+    tuning: TuningId | null,
+  ) {
     const tab = loadTabsRef.current.find((t) => t.key === "community");
     if (!tab) {
       showError("列表状态已失效，请关闭后重新打开");
@@ -927,7 +981,9 @@ export default function Home() {
     if (tab.loadingMore) return;
 
     setLoadTabs((prev) =>
-      prev.map((t) => (t.key === "community" ? { ...t, loadingMore: true } : t)),
+      prev.map((t) =>
+        t.key === "community" ? { ...t, loadingMore: true } : t,
+      ),
     );
     try {
       const page = await api.listScoresPage({
@@ -945,14 +1001,18 @@ export default function Home() {
             tuning,
             scores: page.items,
             total: page.total ?? t.total ?? null,
-            myScoreIds: page.items.filter((x) => isMyScore(x.id)).map((x) => x.id),
+            myScoreIds: page.items
+              .filter((x) => isMyScore(x.id))
+              .map((x) => x.id),
             loadingMore: false,
           };
         }),
       );
     } catch {
       setLoadTabs((prev) =>
-        prev.map((t) => (t.key === "community" ? { ...t, loadingMore: false } : t)),
+        prev.map((t) =>
+          t.key === "community" ? { ...t, loadingMore: false } : t,
+        ),
       );
       showError("筛选失败，请稍后再试");
     }
@@ -968,7 +1028,9 @@ export default function Home() {
     if (tab.loadingMore) return;
 
     setLoadTabs((prev) =>
-      prev.map((t) => (t.key === "favorites" ? { ...t, loadingMore: true } : t)),
+      prev.map((t) =>
+        t.key === "favorites" ? { ...t, loadingMore: true } : t,
+      ),
     );
     try {
       const page = await api.listFavoritesPage({
@@ -993,7 +1055,9 @@ export default function Home() {
       );
     } catch {
       setLoadTabs((prev) =>
-        prev.map((t) => (t.key === "favorites" ? { ...t, loadingMore: false } : t)),
+        prev.map((t) =>
+          t.key === "favorites" ? { ...t, loadingMore: false } : t,
+        ),
       );
       showError("加载更多收藏失败，请稍后再试");
     }
@@ -1010,7 +1074,9 @@ export default function Home() {
    */
   async function handleToggleFavorite(id: string, favorited: boolean) {
     if (!getCurrentUserId()) {
-      showError("收藏需要先登录：在「社区后端」面板里注册 / 登录后，收藏会跟着账号走");
+      showError(
+        "收藏需要先登录：在「社区后端」面板里注册 / 登录后，收藏会跟着账号走",
+      );
       return;
     }
     try {
@@ -1028,7 +1094,9 @@ export default function Home() {
                   ...t,
                   scores: t.scores.filter((s) => s.id !== id),
                   total:
-                    t.total === null || t.total === undefined ? t.total : Math.max(0, t.total - 1),
+                    t.total === null || t.total === undefined
+                      ? t.total
+                      : Math.max(0, t.total - 1),
                 }
               : t,
           ),
@@ -1083,7 +1151,9 @@ export default function Home() {
                 label: "我的收藏",
                 scores: favPage.items,
                 readOnly: true,
-                myScoreIds: favPage.items.filter((s) => isMyScore(s.id)).map((s) => s.id),
+                myScoreIds: favPage.items
+                  .filter((s) => isMyScore(s.id))
+                  .map((s) => s.id),
                 myUserId: myId,
                 total: favPage.total,
                 onLoadMore: handleLoadMoreFavorites,
@@ -1105,7 +1175,9 @@ export default function Home() {
             scores: serverList,
             readOnly: true,
             // 只读是「不让你删别人的谱」，自己发布的仍要能删（否则发布即不可撤回）
-            myScoreIds: serverList.filter((s) => isMyScore(s.id)).map((s) => s.id),
+            myScoreIds: serverList
+              .filter((s) => isMyScore(s.id))
+              .map((s) => s.id),
             // 登录者的账号 id：换设备发的谱，靠它也能认出是「我的」
             myUserId: myId,
             // 总数与翻页：只有第一页时用户会以为社区就这么几首
@@ -1133,7 +1205,9 @@ export default function Home() {
         setLoadTabs(tabs);
       } else {
         const localList = await api.listScores();
-        setLoadTabs([{ key: "local", label: "已保存的曲谱", scores: localList }]);
+        setLoadTabs([
+          { key: "local", label: "已保存的曲谱", scores: localList },
+        ]);
       }
       setShowLoadDialog(true);
     } catch {
@@ -1195,7 +1269,8 @@ export default function Home() {
       showError("请先登录，再认领曲谱");
       return;
     }
-    if (!confirm(`把「${title}」挂到我的账号下？之后换设备也能改删它。`)) return;
+    if (!confirm(`把「${title}」挂到我的账号下？之后换设备也能改删它。`))
+      return;
     try {
       const claimed = await api.claimScore(id);
       // 就地更新列表：让「我的」标记立刻出现，不必关掉对话框重开
@@ -1225,7 +1300,10 @@ export default function Home() {
       showError("举报需要登录（这样才认得举报人、也才能去重）");
       return;
     }
-    if (!confirm(`举报「${title}」？\n\n举报只会把线索交给管理员，不会自动下架。`)) return;
+    if (
+      !confirm(`举报「${title}」？\n\n举报只会把线索交给管理员，不会自动下架。`)
+    )
+      return;
     try {
       const result = await api.reportScore(id);
       showInfo(
@@ -1260,17 +1338,22 @@ export default function Home() {
       // 「发布到社区」会走 updateScore(本地id) 命中服务器 404。置 null 让发布即新建。
       // 社区 tab 的谱保留 id：它确实是服务器上那首；若不是我发布的，
       // handleSave 会在 403 时自动另存为新谱（见下），不必在这里提前丢弃。
-      setCurrentScoreId(storageMode === "server" && tabKey === "local" ? null : scoreData.id);
+      setCurrentScoreId(
+        storageMode === "server" && tabKey === "local" ? null : scoreData.id,
+      );
       // 账号归属也算「我的」：换设备登录后载入自己以前发的谱，
       // 保存应当走更新而不是另建副本——这正是账号体系要兑现的承诺。
       // `owner_user_id` 只有服务端谱才有，本机谱没有该字段，故按可选读取。
       const myId = getCurrentUserId();
-      const ownerId = (scoreData as { owner_user_id?: string | null }).owner_user_id;
+      const ownerId = (scoreData as { owner_user_id?: string | null })
+        .owner_user_id;
       if (myId && ownerId === myId) rememberMyScore(scoreData.id);
       setShowLoadDialog(false);
       setEditingIndex(null);
       // 刚载入的内容就是「干净基线」，不该一进来就提示未保存
-      setSavedFingerprint(scoreFingerprint(scoreData.title, scoreData.notes, scoreData.tuning));
+      setSavedFingerprint(
+        scoreFingerprint(scoreData.title, scoreData.notes, scoreData.tuning),
+      );
       // 用户已明确选择载入别的谱，旧草稿作废
       clearDraft();
     } catch {
@@ -1309,14 +1392,20 @@ export default function Home() {
           continue;
         }
         const full = await api.localGetScore(item.id);
-        const created = await api.createScore(item.title, full.notes, item.tuning, author);
+        const created = await api.createScore(
+          item.title,
+          full.notes,
+          item.tuning,
+          author,
+        );
         // 迁移上来的也是「我发布的」，记下来才能在本机改 / 删
         rememberMyScore(created.id);
         migrated++;
       }
       await openLoadDialog(); // 刷新社区 tab，刚发布的谱立即可见
       setMigrateMsg(
-        `已发布 ${migrated} 首到社区` + (skipped ? `，跳过 ${skipped} 首已存在的同名谱` : ""),
+        `已发布 ${migrated} 首到社区` +
+          (skipped ? `，跳过 ${skipped} 首已存在的同名谱` : ""),
       );
     } catch {
       showError("发布到社区失败，请稍后重试");
@@ -1453,7 +1542,8 @@ export default function Home() {
               <div className="ty-panel-accent" />
               <div className="flex items-center gap-2 px-3 py-2">
                 <p className="flex-1 text-[11px] leading-relaxed tracking-wider text-stone-700">
-                  上次有未保存的草稿：《{pendingDraft.title}》· {pendingDraft.notes.length} 个音 ·{" "}
+                  上次有未保存的草稿：《{pendingDraft.title}》·{" "}
+                  {pendingDraft.notes.length} 个音 ·{" "}
                   {formatDraftAge(pendingDraft.updatedAt)}
                 </p>
                 <button
@@ -1512,14 +1602,18 @@ export default function Home() {
                    排版是「这张谱怎么排」，与谱面同处一张纸，但导出时不入画。 */}
                 {score.length > 0 && (
                   <div className="no-print flex w-full flex-wrap items-center gap-x-2 gap-y-1.5">
-                    <span className="text-[13px] tracking-wider text-stone-500">谱面</span>
+                    <span className="text-[13px] tracking-wider text-stone-500">
+                      谱面
+                    </span>
                     <div className="flex flex-wrap items-center gap-1">
                       {LAYOUT_OPTIONS.map((o) => {
                         const active = layoutPref.layout === o.id;
                         return (
                           <button
                             key={o.id}
-                            onClick={() => setLayoutPref({ layout: o.id as ScoreLayout })}
+                            onClick={() =>
+                              setLayoutPref({ layout: o.id as ScoreLayout })
+                            }
                             aria-pressed={active}
                             title={o.hint}
                             className={`min-h-[36px] rounded-md border px-2.5 text-[13px] tracking-wider transition-all ${
@@ -1544,8 +1638,17 @@ export default function Home() {
                       <summary className="flex min-h-[36px] cursor-pointer select-none items-center gap-1 rounded-md border border-stone-300 px-2.5 text-[13px] tracking-wider text-stone-600 hover:border-stone-500 hover:text-stone-900">
                         排版
                         <span className="text-stone-400">
-                          · {DENSITY_OPTIONS.find((o) => o.id === layoutPref.density)?.label} · 行宽{" "}
-                          {WIDTH_OPTIONS.find((o) => o.id === layoutPref.width)?.label}
+                          ·{" "}
+                          {
+                            DENSITY_OPTIONS.find(
+                              (o) => o.id === layoutPref.density,
+                            )?.label
+                          }{" "}
+                          · 行宽{" "}
+                          {
+                            WIDTH_OPTIONS.find((o) => o.id === layoutPref.width)
+                              ?.label
+                          }
                         </span>
                       </summary>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1598,7 +1701,7 @@ export default function Home() {
             <div
               id="score-area"
               ref={exportRef}
-              className={score.length === 0 ? "px-4 py-2 sm:px-8" : "px-4 py-6 sm:px-8 sm:py-8"}
+              className={score.length === 0 ? "" : "px-4 py-6 sm:px-8 sm:py-8"}
             >
               <ScoreView
                 notes={score}
@@ -1612,36 +1715,110 @@ export default function Home() {
                 editingIndex={editingIndex}
                 playingIndex={playingIndex ?? followHighlight}
               />
-              {score.length === 0 ? (
-                /*
-                 * 空谱 = 首屏引导，只有这一处。
+              {score.length > 0 && (
+                <ExportFooter title={scoreTitle} tuning={tuningLabel} />
+              )}
+            </div>
+
+            {/*
+             * 空谱 = 首屏看到的一张**成品**，而不是一张空纸。
+             *
+             * 2026-11-29：此前这里写「暂无音符 · 载入示例」，上面另有一张
+             * 「先听一首 / 开始打谱」的引导卡，两张卡都在教同一件事，
+             * 还各自带一组示例入口——同一功能两份入口，正是「一屏很吵」的来源。
+             *
+             * 2026-12-03：再往前一步。上一版把这里削成了一句话 + 拆字标本，
+             * 纸说「我很空」，用户就真的觉得它空。现在直接摆一首真谱（只读），
+             * 解释全收进下面那个折叠：先看成品，想深入再展开。
+             *
+             * ⚠ `#score-area` 是导出截图的根。样品是**别人的谱**，不是这张纸上的内容，
+             * 所以它必须长在 `#score-area` **外面**——否则空谱导出会导出一首《沧海一声笑》。
+             * `no-print` 同理：打印稿上不该多一首没人选的曲子。
+             */}
+            {score.length === 0 && (
+              <div className="no-print px-4 py-4 sm:px-8">
+                {/*
+                 * 首屏摆成品，不摆空纸（2026-12-03）。
                  *
-                 * 2026-11-29：此前这里写「暂无音符 · 载入示例」，上面另有一张
-                 * 「先听一首 / 开始打谱」的引导卡，两张卡都在教同一件事，
-                 * 还各自带一组示例入口——同一功能两份入口，正是「一屏很吵」的来源。
+                 * 三件事必须同时成立，否则就成了假广告：
+                 *   1. 数据是 `EXAMPLE_SCORES` 里那一首，不是另抄一份；
+                 *   2. 渲染走 `ScoreView`，与真谱同一条路径（字体 GSUB + SVG 降级）；
+                 *   3. 它**不是**你的谱：一个回调都不传 → 只读；`inert` 退出焦点序列。
+                 *      所以导出、撤销、草稿、草就公开——全都不碰它。
                  *
-                 * 现在合并成一张纸上的三层：先听（最低门槛）→ 自己打（主路径）→
-                 * 折叠着给想深入的人看。纸面本身就是引导，不再额外叠卡片。
-                 */
-                <div className="py-4 text-center">
-                  <p className="text-[16px] leading-relaxed tracking-wider text-stone-600">
-                    这张谱还是空的
-                  </p>
-                  {/*
-                   * 首屏必须有「减字」本身，并且「为什么」要贴着它说（2026-12-03）。
-                   *
-                   * 这句「记的不是音高，是动作」原先在 H1 下面，离标本 200px，
-                   * 两边各解释一遍。移到这里之后：图上写「大·九·绰·挑四」，
-                   * 字上就跟着一句「所以一个音要写清四个部件」——看图的人在
-                   * 同一个视点里拿到「是什么」与「为什么」。
-                   *
-                   * 「7」是实测数字：正调下 `translate_jianpu(number=1, octave=0)`
-                   * 返回 7 个**同八度**的弦×徽位组合。这个数改过两次，每次都因为
-                   * 筛选口径变了：134 是不按音高筛的全部物理位置；34 是按音级筛
-                   * （八度不算）；7 才是按音高（音级 + 八度）筛的结果。
-                   * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核，别再手改。
-                   */}
-                  <div className="mt-4 border-y border-stone-200/80 py-3 text-left sm:mt-5 sm:py-5">
+                 * `aria-hidden` 是为了读屏：8 个孤立的「散・丕・七」对盲用户是噪声，
+                 * 真正有用的是一句「示例曲谱《沧海一声笑》，全散音」，下面用 sr-only 给。
+                 */}
+                {DEMO_SCORE && (
+                  <>
+                    <p className="text-center text-[12px] tracking-wider text-stone-400">
+                      示例 ·《{DEMO_SCORE.title}》
+                    </p>
+                    <div inert aria-hidden className="mt-1.5">
+                      {/*
+                       * 用「等宽小节」而不是默认的自然流式：样品只有两小节，
+                       * 自然流式会把八个字挤在左边一半，右半张纸空着——
+                       * 远看像没排完稿。等宽档让两小节各占一半、音符在节内均摊，
+                       * 右边缘对齐纸边，才像一张排完的谱。
+                       */}
+                      <ScoreView
+                        notes={DEMO_SCORE.notes}
+                        beatsPerBar={4}
+                        layout="equal"
+                        editingIndex={null}
+                        showNoteIndex={false}
+                      />
+                    </div>
+                    <p className="sr-only">
+                      示例曲谱《{DEMO_SCORE.title}》，共{" "}
+                      {DEMO_SCORE.notes.length} 个谱字。
+                    </p>
+                  </>
+                )}
+                {/*
+                 * 两个按钮在手机上并排：竖着排要多吃 54px，而这两个字都短
+                 */}
+                <div className="mx-auto mt-4 flex max-w-md flex-row gap-2 border-t border-stone-200/80 pt-4">
+                  <button
+                    type="button"
+                    onClick={handleListenExample}
+                    className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
+                  >
+                    先听一首
+                  </button>
+                  <button
+                    type="button"
+                    onClick={jumpToKeyboard}
+                    className="min-h-[46px] flex-1 rounded-lg border border-amber-700/40 px-4 text-[15px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
+                  >
+                    开始打谱
+                  </button>
+                </div>
+
+                {/*
+                 * 「示例」一行三个按钮已删（2026-12-03）。
+                 *
+                 * 屏幕下 100px 处工具栏里就有一个「示例」下拉，里面例曲更多；
+                 * 同一张纸上两份示例入口，是「同一功能两个入口」的教科书案例。
+                 * 而且它紧跟在两个主按钮后面，把「先听一首」的优势稀释成
+                 * 「四个入口里挑一个」。现在示例只在工具栏那一个地方。
+                 */}
+                {/*
+                 * 「一个方块怎么读」改收进折叠（2026-12-03）。
+                 *
+                 * 拆字标本上一版是常驻的，占 200～240px。它讲得对，但它是**解释**，
+                 * 而首屏该摆的是**成品**——现在上面已经有 8 个真谱字了。
+                 * 想深入的人点这一行展开，不想看的人永远不会见到。
+                 *
+                 * 那句「敲一个 1 就有 7 处能弹出它」必须留在 DOM 里且原样：
+                 * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核这个数
+                 * （134 是全物理位置 → 34 是音级筛 → 7 是音高筛，见台账 L-019 / L-037）。
+                 */}
+                <details className="mx-auto mt-4 max-w-md text-left">
+                  <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
+                    第一次用？看这几行
+                  </summary>
+                  <div className="mt-3 border-t border-stone-200/80 pt-3">
                     <p className="mb-3 text-[13px] leading-relaxed tracking-wider text-stone-500">
                       古琴谱记的不是音高，是
                       <strong className="font-semibold text-stone-700">
@@ -1652,55 +1829,27 @@ export default function Home() {
                     </p>
                     <JianziAnatomy />
                   </div>
-                  {/* 两个按钮在手机上并排：竖着排要多吃 54px，而这两个字都短 */}
-                  <div className="mx-auto mt-4 flex max-w-md flex-row gap-2">                    <button
-                      type="button"
-                      onClick={handleListenExample}
-                      className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
-                    >
-                      先听一首
-                    </button>
-                    <button
-                      type="button"
-                      onClick={jumpToKeyboard}
-                      className="min-h-[46px] flex-1 rounded-lg border border-amber-700/40 px-4 text-[15px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
-                    >
-                      开始打谱
-                    </button>
-                  </div>
-
-                  {/*
-                   * 「示例」一行三个按钮已删（2026-12-03）。
-                   *
-                   * 屏幕下 100px 处工具栏里就有一个「示例」下拉，里面例曲更多；
-                   * 同一张纸上两份示例入口，是「同一功能两个入口」的教科书案例。
-                   * 而且它紧跟在两个主按钮后面，把「先听一首」的优势稀释成
-                   * 「四个入口里挑一个」。现在示例只在工具栏那一个地方。
-                   */}
-                  <details className="mx-auto mt-4 max-w-md text-left">                    <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
-                      第一次用？看这几行
-                    </summary>
-                    <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
-                      <li>
-                        ·
-                        想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）
-                      </li>
-                      <li>· 想自己打：下面键盘点几下就出一个字</li>
-                      <li>· 整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面</li>
-                      <li>
-                        ·
-                        关于「打谱」：琴人说的打谱，是对着古谱考订版本、定节奏句读，最后得到一个定本；
-                        这里是帮你把这件事做得快一点（不用纸笔、随时能听能改），
-                        <strong className="font-semibold">不替你做判断</strong>
-                        ，也不是记谱排版软件
-                      </li>
-                    </ul>
-                  </details>
-                </div>
-              ) : (
-                <ExportFooter title={scoreTitle} tuning={tuningLabel} />
-              )}
-            </div>
+                  <ul className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
+                    <li>
+                      ·
+                      想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）
+                    </li>
+                    <li>· 想自己打：下面键盘点几下就出一个字</li>
+                    <li>
+                      ·
+                      整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面
+                    </li>
+                    <li>
+                      ·
+                      关于「打谱」：琴人说的打谱，是对着古谱考订版本、定节奏句读，最后得到一个定本；
+                      这里是帮你把这件事做得快一点（不用纸笔、随时能听能改），
+                      <strong className="font-semibold">不替你做判断</strong>
+                      ，也不是记谱排版软件
+                    </li>
+                  </ul>
+                </details>
+              </div>
+            )}
             {/*
              * 工具栏始终显示，但**内容随有没有谱变化**。
              *
@@ -1792,9 +1941,11 @@ export default function Home() {
                         {LIANMEI_OPTIONS.map((o) => {
                           const linked = score[editingIndex].lianmei;
                           const isThisHead =
-                            linked?.kind === o.kind && linked.headId === score[editingIndex].id;
+                            linked?.kind === o.kind &&
+                            linked.headId === score[editingIndex].id;
                           const fits =
-                            lianmeiRelationInfo && relationFits(o.kind, lianmeiRelationInfo.relation);
+                            lianmeiRelationInfo &&
+                            relationFits(o.kind, lianmeiRelationInfo.relation);
                           return (
                             <button
                               key={o.kind}
@@ -1838,7 +1989,6 @@ export default function Home() {
                   )}
                 </div>
               )}
-
               {/*
                * 录入方式不再在这一页重复挂一份。
                *
@@ -1853,10 +2003,11 @@ export default function Home() {
                */}
               <JianzipuKeyboard
                 key={editingIndex ?? "default"}
-                defaultNote={editingIndex !== null ? score[editingIndex] : undefined}
+                defaultNote={
+                  editingIndex !== null ? score[editingIndex] : undefined
+                }
                 onAppend={handleAppend}
               />
-
               {/*
                * 指路从卡顶搬到卡底（2026-12-03）。
                *
@@ -1878,7 +2029,8 @@ export default function Home() {
                   </Link>{" "}
                   页录完带回
                 </p>
-              )}            </div>
+              )}{" "}
+            </div>
           </div>
 
           <div className="w-full min-w-0 flex flex-col items-stretch">
@@ -1890,7 +2042,10 @@ export default function Home() {
              * 一行，需要调的时候再展开。`<details>` 而不是自绘折叠：键盘与读屏
              * 的展开语义浏览器已经处理好。
              */}
-            <div id="sec-console" className="ty-panel no-print mt-4 w-full px-3 py-2">
+            <div
+              id="sec-console"
+              className="ty-panel no-print mt-4 w-full px-3 py-2"
+            >
               {/*
                * 「演奏控制台 / 速度 · 节拍 · 定弦 · 基准音」两行标题每屏每屏交一次税，
                * 而它说的是右边那些控件自己会说的话（2026-12-03 收成一条播放条）。
@@ -1972,7 +2127,9 @@ export default function Home() {
                     </span>
                     <select
                       value={beatsPerBar}
-                      onChange={(e) => setBeatsPerBar(parseInt(e.target.value, 10))}
+                      onChange={(e) =>
+                        setBeatsPerBar(parseInt(e.target.value, 10))
+                      }
                       aria-label="拍号"
                       className="px-2 py-1 min-h-[36px] rounded border border-amber-700/20 bg-transparent text-[10px] tracking-wider text-amber-100/70 outline-none focus:border-amber-600/50"
                     >
@@ -1999,7 +2156,9 @@ export default function Home() {
                         <input
                           type="checkbox"
                           checked={exportWithCountIn}
-                          onChange={(e) => setExportWithCountIn(e.target.checked)}
+                          onChange={(e) =>
+                            setExportWithCountIn(e.target.checked)
+                          }
                           aria-label="导出音频时包含 2 小节预备拍"
                           className="accent-amber-600"
                         />
@@ -2060,7 +2219,9 @@ export default function Home() {
                       max={CONCERT_PITCH_MAX}
                       step={1}
                       value={concertPitch}
-                      onChange={(e) => setConcertPitch(parseInt(e.target.value, 10))}
+                      onChange={(e) =>
+                        setConcertPitch(parseInt(e.target.value, 10))
+                      }
                       aria-label="基准音（A4 频率 Hz）"
                       className="flex-1 accent-amber-600 h-2"
                     />
@@ -2094,7 +2255,9 @@ export default function Home() {
             >
               <summary className="flex cursor-pointer list-none items-center gap-2">
                 <h2 className="ty-section-title">慢练与跟弹</h2>
-                <span className="ty-section-sub">逐句慢练 · 听你弹得准不准</span>
+                <span className="ty-section-sub">
+                  逐句慢练 · 听你弹得准不准
+                </span>
               </summary>
               <div className="mt-3">
                 {/* ── 逐句慢练：按气口切出来的句，点一句就连弹三遍 ── */}
@@ -2104,7 +2267,11 @@ export default function Home() {
                   tempo={practiceTempo}
                   activeIndex={activePracticeIndex}
                   joinTo={activeJoinTo}
-                  joinedTempo={activeJoinTo !== null ? (activePractice?.tempo ?? null) : null}
+                  joinedTempo={
+                    activeJoinTo !== null
+                      ? (activePractice?.tempo ?? null)
+                      : null
+                  }
                   selectedIndex={practiceIndex}
                   pass={practicePass}
                   repeat={activePractice?.repeat ?? PRACTICE_REPEATS}
@@ -2118,7 +2285,11 @@ export default function Home() {
                 {/* ── 跟弹判定：关掉参考音，只听你弹得准不准 ── */}
                 <FollowPlayPanel
                   notes={score}
-                  phrase={practiceIndex !== null ? scorePhrases[practiceIndex] : undefined}
+                  phrase={
+                    practiceIndex !== null
+                      ? scorePhrases[practiceIndex]
+                      : undefined
+                  }
                   bpm={bpm}
                   tempo={practiceTempo}
                   concertPitch={concertPitch}
@@ -2150,7 +2321,9 @@ export default function Home() {
               favoriteIds={favoriteIds}
               // 未登录不传回调 = 对话框不画星标。收藏接口要求登录态，
               // 画一个点了必然 401 的星星，比不画更让人怀疑功能坏了。
-              onToggleFavorite={getCurrentUserId() ? handleToggleFavorite : undefined}
+              onToggleFavorite={
+                getCurrentUserId() ? handleToggleFavorite : undefined
+              }
               onCommunitySortChange={handleCommunitySortChange}
               onCommunityFilterChange={handleCommunityFilterChange}
             />

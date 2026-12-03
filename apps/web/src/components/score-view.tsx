@@ -25,7 +25,8 @@ import {
 import { lianmeiRoleAt } from "@/lib/client";
 import { JianziBlock, StructureMarkBadge } from "./jianzi-block";
 
-const SERIF_FONT = "var(--font-serif), 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', serif";
+const SERIF_FONT =
+  "var(--font-serif), 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', serif";
 
 /** 小节线占位宽度（px）。等宽小节算「每行能放几节」时要把它算进去。 */
 const BAR_LINE_WIDTH = 16;
@@ -49,6 +50,7 @@ export function ScoreView({
   onEdit,
   onSeekLyric,
   onChangeDuration,
+  showNoteIndex = true,
   editingIndex,
   playingIndex,
 }: {
@@ -61,6 +63,14 @@ export function ScoreView({
   onSeekLyric?: (index: number) => void;
   /** 左右拖动音符改时值；不传则不可拖（例如播放中）。 */
   onChangeDuration?: (index: number, value: DurationValue) => void;
+  /**
+   * 音符列肩上那个 8px 小序号。
+   *
+   * 默认显示：编辑时「第几个音」有用（改时值、定位都要能对上号）。
+   * 但样品/导出一类的**阅读态**该传 false——谱子上给每个音编号，
+   * 是编辑器的事，不是乐谱的事；它也是首屏唯一低于 10px 的可见文字。
+   */
+  showNoteIndex?: boolean;
   editingIndex?: number | null;
   playingIndex?: number | null;
 }) {
@@ -83,7 +93,8 @@ export function ScoreView({
    * 等宽小节的列宽下限：按最长的一节算，**并加上小节线占位**。
    * 少加这 16px 的表现是：音符刚好铺满后，小节线被挤到列外，右边缘就差一格。
    */
-  const barWidth = layout === "equal" ? equalBarWidth(bars, gap) + BAR_LINE_WIDTH : 0;
+  const barWidth =
+    layout === "equal" ? equalBarWidth(bars, gap) + BAR_LINE_WIDTH : 0;
 
   /** 同一音色连排时收窄减字，让"同一种指法连着走"在视线上成组。 */
   const isCompact = (index: number) =>
@@ -95,7 +106,8 @@ export function ScoreView({
     const role = lianmeiRoleAt(notes, index);
     // 组尾：下一个音不在同一组里（或已到末尾）。连音线只画到组尾为止。
     const next = notes[index + 1];
-    const isLastInGroup = !role || !next?.lianmei || next.lianmei.headId !== note.lianmei?.headId;
+    const isLastInGroup =
+      !role || !next?.lianmei || next.lianmei.headId !== note.lianmei?.headId;
     return (
       <NoteColumnView
         key={note.id}
@@ -108,6 +120,7 @@ export function ScoreView({
         // 播放中禁止拖动：时值一变，正在跑的音符时间表就失效了，播放器会走音
         onChangeDuration={playingIndex != null ? undefined : onChangeDuration}
         lianmei={role ? { ...role, isLast: isLastInGroup } : null}
+        showIndex={showNoteIndex}
         tieGap={gap}
         isEditing={editingIndex === index}
         isPlaying={playingIndex === index}
@@ -127,7 +140,9 @@ export function ScoreView({
     bars.forEach((bar, barIndex) => {
       // 最后一节后面不画线：谱尾多一根竖线不像谱，像表格没画完
       if (barIndex > 0) flat.push(<BarLine key={`bar-${barIndex}`} />);
-      bar.notes.forEach((note, i) => flat.push(renderColumn(note, bar.startIndex + i)));
+      bar.notes.forEach((note, i) =>
+        flat.push(renderColumn(note, bar.startIndex + i)),
+      );
     });
     return shell(flat);
   }
@@ -421,6 +436,7 @@ function NoteColumnView({
   tieGap,
   isEditing,
   isPlaying,
+  showIndex = true,
 }: {
   note: NoteColumn;
   index: number;
@@ -435,6 +451,8 @@ function NoteColumnView({
   tieGap?: number;
   isEditing?: boolean;
   isPlaying?: boolean;
+  /** 是否画列首那个 8px 序号（阅读态不画，见 ScoreView 的 showNoteIndex）。 */
+  showIndex?: boolean;
 }) {
   const { jianzi } = note;
 
@@ -470,7 +488,8 @@ function NoteColumnView({
       // 拖完紧接着会来一次 click，别让它再进编辑模式
       suppressClickRef.current = true;
       const unchanged =
-        dragPreview.duration === note.duration && dragPreview.dotted === note.jianpuDot;
+        dragPreview.duration === note.duration &&
+        dragPreview.dotted === note.jianpuDot;
       if (!unchanged) onChangeDuration?.(index, dragPreview);
     }
     setDragPreview(null);
@@ -482,7 +501,9 @@ function NoteColumnView({
       data-note-column
       data-dragging={dragPreview ? true : undefined}
       data-lianmei={lianmei?.kind}
-      data-lianmei-role={lianmei ? (lianmei.isHead ? "head" : "member") : undefined}
+      data-lianmei-role={
+        lianmei ? (lianmei.isHead ? "head" : "member") : undefined
+      }
       data-playing={isPlaying || undefined}
       className={`group flex flex-col items-center select-none rounded pt-1 transition-all duration-150 ${
         draggable ? "cursor-ew-resize" : "cursor-pointer"
@@ -554,7 +575,11 @@ function NoteColumnView({
       )}
 
       {/* 序号 */}
-      <span className="text-[8px] text-stone-400/40 mb-0.5 leading-none">{index + 1}</span>
+      {showIndex && (
+        <span className="text-[8px] text-stone-400/40 mb-0.5 leading-none">
+          {index + 1}
+        </span>
+      )}
 
       {/*
        * 联袂连音线挂在这一块的下沿（简谱 + 减字 + 节奏），而不是整列的下沿：
@@ -582,7 +607,9 @@ function NoteColumnView({
           onMouseEnter={() => setLinkHover("jianpu")}
           onMouseLeave={() => setLinkHover(null)}
           className={`rounded transition-shadow ${
-            linkHover === "jianzi" ? "ring-1 ring-amber-400/60 bg-amber-50/40" : ""
+            linkHover === "jianzi"
+              ? "ring-1 ring-amber-400/60 bg-amber-50/40"
+              : ""
           }`}
         >
           <JianpuView note={note} />
@@ -599,7 +626,9 @@ function NoteColumnView({
            * 改成 flex 容器后宿主高就等于块高，两条渲染路径一起收紧。
            */
           className={`flex justify-center rounded transition-shadow ${
-            linkHover === "jianpu" ? "ring-1 ring-amber-400/60 bg-amber-50/40" : ""
+            linkHover === "jianpu"
+              ? "ring-1 ring-amber-400/60 bg-amber-50/40"
+              : ""
           }`}
         >
           {/*
@@ -610,7 +639,11 @@ function NoteColumnView({
            * 现在字号 40px、列宽 52px，字占列宽 77%，净空 0.3em——先像一行字，
            * 再谈读谱。列宽与字号必须同改，别只放大字号把列撑开。
            */}
-          <JianziBlock state={jianzi} fontSize={`${SCORE_JIANZI_FONT_PX}px`} compact={compact} />
+          <JianziBlock
+            state={jianzi}
+            fontSize={`${SCORE_JIANZI_FONT_PX}px`}
+            compact={compact}
+          />
         </div>
 
         {/* ── 谱面结构记号（少息/大息/再作/从头再作/入拍）：减字下方小注释 ── */}
@@ -709,7 +742,9 @@ function RhythmView({ duration }: { duration: Duration }) {
   return (
     <div className="flex flex-col items-center gap-[0.5px] mt-0.5">
       {!isDefault && (
-        <span className="text-[6px] text-stone-400/60 leading-none mb-px">{duration}</span>
+        <span className="text-[6px] text-stone-400/60 leading-none mb-px">
+          {duration}
+        </span>
       )}
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="w-8 h-[1.5px] bg-stone-700 rounded-full" />

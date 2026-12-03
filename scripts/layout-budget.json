@@ -1,17 +1,17 @@
 {
-  "_comment": "由 scripts/verify-layout-budget.mjs --update 生成。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。2026-12-03：录入区从三种模式收成一个输入框（点选 3 个模式键位 → 1 个输入框 + 1 个「入谱」；联袂 5 个按钮 → 1 个折叠标题；疏密/行宽 2 个下拉 → 1 个折叠标题），整页可交互元素桌面 36 → 36 不变、手机 36 → 33（示例 chips 在手机上让位给工具栏里的下拉）。首屏数字反而手机 9 → 11：不是变挤了，是首屏引导块从 347px 降到 240px 后，工具栏整体上浮进了首屏——同一批元素从屏幕下方移到了上方。桌面 18 → 15。另外去掉了输入框的 autoFocus：它会让页面一打开就滑 700px，首屏直接跳过开场白。",
-  "desktop": {
-    "aboveFoldInteractive": 17,
-    "aboveFoldBlocks": 22,
-    "chars": 660,
-    "docHeight": 1737,
-    "navHeight": 61
-  },
-  "mobile": {
-    "aboveFoldInteractive": 12,
-    "aboveFoldBlocks": 18,
-    "chars": 642,
-    "docHeight": 1897,
-    "navHeight": 61
-  }
+    "_comment": "由 scripts/verify-layout-budget.mjs --update 生成（实测 × 1.08）。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。2026-12-03（展示层）：首屏从「这张谱还是空的 + 拆字标本」换成一张只读样品谱，拆字讲解收进折叠——纸面高度 575→544px，键盘卡因此整个上浮，手机首屏里多露出了「散 / 泛 / 按」三个键。注意这不是「塞了新控件」：整页可交互 122→122、首屏文字块 15→14 都在减，只是同一批控件从屏下移到了屏上。上一版的教训仍在：2026-11-29 那次手机 9→11 也是同一个机制，不是新内容。",
+    "desktop": {
+        "aboveFoldInteractive": 16,
+        "aboveFoldBlocks": 20,
+        "chars": 482,
+        "docHeight": 1446,
+        "navHeight": 61
+    },
+    "mobile": {
+        "aboveFoldInteractive": 16,
+        "aboveFoldBlocks": 16,
+        "chars": 478,
+        "docHeight": 1731,
+        "navHeight": 61
+    }
 }

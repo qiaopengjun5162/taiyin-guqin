@@ -1,6 +1,20 @@
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  beforeAll,
+} from "vitest";
 import { loadRealWasm } from "../../lib/__tests__/load-wasm";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 
 // 主页面会用到后端（保存/加载/翻译/识别）。这里整体替身，测试只关心
 // 「页面能不能正常挂载、初始状态对不对、交互有没有接上线」。
@@ -34,13 +48,13 @@ vi.mock("@/lib/taiyin-wasm", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/taiyin-wasm")>();
   return {
     ...actual,
-  getWasmLoadState: () => "ready",
-  getWasmLoadError: () => null,
-  initWasm: vi.fn().mockResolvedValue(undefined),
-  useWasmInit: () => ({ state: "ready", error: null }),
-  translateJianpuToJianzi: vi.fn(),
-  translateJianpuSequenceToJianzi: vi.fn(),
-  splitPhrases: vi.fn().mockResolvedValue([]),
+    getWasmLoadState: () => "ready",
+    getWasmLoadError: () => null,
+    initWasm: vi.fn().mockResolvedValue(undefined),
+    useWasmInit: () => ({ state: "ready", error: null }),
+    translateJianpuToJianzi: vi.fn(),
+    translateJianpuSequenceToJianzi: vi.fn(),
+    splitPhrases: vi.fn().mockResolvedValue([]),
   };
 });
 
@@ -71,18 +85,30 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.getByLabelText("播放速度（BPM）")).toBeTruthy();
   });
 
-  it("starts empty, then renders note columns after loading an example", async () => {
+  it("你的纸一开始是空的，旁边摆着一张只读样品；载入后样品收起", async () => {
     const { container } = render(<Home />);
 
-    // 冷启动是空谱：这是当前的真实行为（不是 bug），先把它钉住。
-    expect(container.querySelectorAll("[data-note-column]").length).toBe(0);
+    /*
+     * 2026-12-03 改口径：「空谱」指的是**你的纸**（`#score-area`）里没有音符，
+     * 而不是页面上一个谱字都看不到。首屏现在摆着一张只读样品（只读 = 不传回调 +
+     * `inert`），它长在 `#score-area` 外面，所以导出、撤销、存草稿、删除
+     * 全都不会碰到它。
+     */
+    const paper = container.querySelector("#score-area")!;
+    expect(paper.querySelectorAll("[data-note-column]")).toHaveLength(0);
+    // 样品确实在页面上（否则上面那条就成了空断言）
+    expect(
+      container.querySelectorAll("[data-note-column]").length,
+    ).toBeGreaterThan(0);
 
     // 示例的唯一入口是工具栏下拉（2026-12-03 删掉了卡片上那行示例按钮）。
     fireEvent.change(screen.getByLabelText("加载示例"), {
       target: { value: "canghaixiaoxiao" },
     });
     await waitFor(() => {
-      expect(container.querySelectorAll("[data-note-column]").length).toBeGreaterThan(0);
+      expect(
+        paper.querySelectorAll("[data-note-column]").length,
+      ).toBeGreaterThan(0);
     });
   });
 
@@ -96,7 +122,9 @@ describe("Home（主页面冒烟）", () => {
       target: { value: "canghaixiaoxiao" },
     });
     const prepend = await waitFor(() => {
-      const el = screen.getByLabelText("导出音频时包含 2 小节预备拍") as HTMLInputElement;
+      const el = screen.getByLabelText(
+        "导出音频时包含 2 小节预备拍",
+      ) as HTMLInputElement;
       expect(el).not.toBeNull();
       return el;
     });
@@ -112,24 +140,27 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.queryByLabelText("停止播放")).toBeNull();
   });
 
-  it("空谱的引导就长在纸面上，只有一处，载入后收起", async () => {
+  it("空谱的引导：一张只读样品 + 两个动作，只有一处，载入后收起", async () => {
     /*
      * 2026-11-29：引导从「谱面上方一张独立卡 + 谱面里又一组示例按钮」
      * 合并进**纸面本身**——同一功能两份入口，正是首屏很吵的来源。
      *
-     * 现在空谱状态下这一张纸同时承担三件事：说清是空的、给两个动作、
-     * 列可点的示例。载入之后整块引导消失，纸面直接变成谱。
+     * 2026-12-03：纸面从「一句话 + 拆字标本」换成一张**只读样品谱**。
+     * 拆字讲解没删，收进下面那个折叠——首屏该摆成品，解释留给人自己点。
      */
     const { container } = render(<Home />);
 
     // 页面主标题与一句话定位（只在 H1 里出现一次）
-    expect(screen.getByRole("heading", { level: 1, name: "太音 · 古琴打谱" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "太音 · 古琴打谱" }),
+    ).toBeTruthy();
     expect(screen.getByText("把看不懂的老谱，变成能弹的曲子")).toBeTruthy();
 
-    // 引导在纸面内（#score-area 里），不再另挂一张卡
+    // 样品在纸**外**：#score-area 是导出的根，别人的曲子不能混进去
     const paper = container.querySelector("#score-area");
     expect(paper).not.toBeNull();
-    expect(paper!.textContent).toContain("这张谱还是空的");
+    expect(paper!.querySelectorAll("[data-note-column]")).toHaveLength(0);
+    expect(container.textContent).toContain("示例 ·《沧海一声笑（片段）》");
     expect(screen.queryByRole("region", { name: "开始使用" })).toBeNull();
 
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
@@ -145,8 +176,12 @@ describe("Home（主页面冒烟）", () => {
     // 「先听一首」载入示例并自动出声；载入后引导收起，纸面变成谱
     fireEvent.click(screen.getByRole("button", { name: "先听一首" }));
     await waitFor(() => {
-      expect(container.querySelector("#score-area")!.textContent).not.toContain("这张谱还是空的");
-      expect(container.querySelectorAll("[data-note-column]").length).toBeGreaterThan(0);
+      expect(container.textContent).not.toContain(
+        "示例 ·《沧海一声笑（片段）》",
+      );
+      expect(
+        paper!.querySelectorAll("[data-note-column]").length,
+      ).toBeGreaterThan(0);
     });
   });
 
@@ -160,7 +195,9 @@ describe("Home（主页面冒烟）", () => {
       state: AudioContextState = "running";
       destination = {};
       createBuffer(_ch: number, len: number) {
-        return { getChannelData: () => new Float32Array(len) } as unknown as AudioBuffer;
+        return {
+          getChannelData: () => new Float32Array(len),
+        } as unknown as AudioBuffer;
       }
       createBufferSource() {
         return {
@@ -197,6 +234,8 @@ describe("Home（主页面冒烟）", () => {
     const { container } = render(<Home />);
     const scoreArea = container.querySelector("#score-area");
     expect(scoreArea).not.toBeNull();
-    expect(scoreArea?.querySelector('section[aria-label="只想记一个字"]')).toBeNull();
+    expect(
+      scoreArea?.querySelector('section[aria-label="只想记一个字"]'),
+    ).toBeNull();
   });
 });
