@@ -1,17 +1,17 @@
 {
-  "_comment": "由 scripts/verify-layout-budget.mjs --update 生成。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。",
-  "desktop": {
-    "aboveFoldInteractive": 18,
-    "aboveFoldBlocks": 21,
-    "chars": 708,
-    "docHeight": 2403,
-    "navHeight": 61
-  },
-  "mobile": {
-    "aboveFoldInteractive": 8,
-    "aboveFoldBlocks": 18,
-    "chars": 704,
-    "docHeight": 2949,
-    "navHeight": 61
-  }
+    "_comment": "由 scripts/verify-layout-budget.mjs --update 生成。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。2026-12-03：顶栏新增「反馈」与「中/EN」两个入口，移动端首屏可交互元素 8 → 9。这是上线必需的两个入口（提意见与切英文），不是内容变挤，故调预算；navHeight 未涨（56px，仍未折行）。",
+    "desktop": {
+        "aboveFoldInteractive": 18,
+        "aboveFoldBlocks": 19,
+        "chars": 690,
+        "docHeight": 2303,
+        "navHeight": 61
+    },
+    "mobile": {
+        "aboveFoldInteractive": 9,
+        "aboveFoldBlocks": 16,
+        "chars": 686,
+        "docHeight": 2829,
+        "navHeight": 61
+    }
 }

@@ -54,19 +54,19 @@ body {
     ),
     /* 岳山意象（左侧竖条） */
     linear-gradient(
-      90deg,
-      rgba(201, 169, 110, 0.08) 0px,
-      rgba(201, 169, 110, 0.04) 2px,
-      transparent 2px,
-      transparent 100%
-    ),
+        90deg,
+        rgba(201, 169, 110, 0.08) 0px,
+        rgba(201, 169, 110, 0.04) 2px,
+        transparent 2px,
+        transparent 100%
+      ),
     /* 墨色渐变底 */
     radial-gradient(
-      ellipse 80% 60% at 50% 40%,
-      #2a2825 0%,
-      #1c1b1a 60%,
-      #121110 100%
-    );
+        ellipse 80% 60% at 50% 40%,
+        #2a2825 0%,
+        #1c1b1a 60%,
+        #121110 100%
+      );
   color: var(--paper);
   font-family: var(--font-sans);
   min-height: 100dvh;
@@ -83,8 +83,16 @@ body::before {
     linear-gradient(rgba(87, 227, 212, 0.045) 1px, transparent 1px),
     linear-gradient(90deg, rgba(87, 227, 212, 0.045) 1px, transparent 1px);
   background-size: 42px 42px;
-  -webkit-mask-image: radial-gradient(ellipse 75% 55% at 50% 32%, #000 25%, transparent 82%);
-  mask-image: radial-gradient(ellipse 75% 55% at 50% 32%, #000 25%, transparent 82%);
+  -webkit-mask-image: radial-gradient(
+    ellipse 75% 55% at 50% 32%,
+    #000 25%,
+    transparent 82%
+  );
+  mask-image: radial-gradient(
+    ellipse 75% 55% at 50% 32%,
+    #000 25%,
+    transparent 82%
+  );
 }
 
 /* ── 科技感装饰层 ②：流动辉光晕（青碧 + 金 + 朱砂，缓慢漂移） ── */
@@ -95,16 +103,30 @@ body::after {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(38% 30% at 14% 18%, rgba(87, 227, 212, 0.13), transparent 70%),
-    radial-gradient(34% 28% at 86% 24%, rgba(201, 169, 110, 0.13), transparent 70%),
+    radial-gradient(
+      38% 30% at 14% 18%,
+      rgba(87, 227, 212, 0.13),
+      transparent 70%
+    ),
+    radial-gradient(
+      34% 28% at 86% 24%,
+      rgba(201, 169, 110, 0.13),
+      transparent 70%
+    ),
     radial-gradient(46% 36% at 50% 98%, rgba(194, 59, 34, 0.1), transparent 70%);
   filter: blur(12px);
   animation: ty-drift 20s ease-in-out infinite alternate;
 }
 
 @keyframes ty-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.85; }
-  100% { transform: translate3d(0, -2.5%, 0) scale(1.06); opacity: 1; }
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(0, -2.5%, 0) scale(1.06);
+    opacity: 1;
+  }
 }
 
 /* ── 选择文本颜色 ── */
@@ -162,6 +184,14 @@ body::after {
 
 .animate-stamp {
   animation: stamp 0.25s ease-out;
+}
+
+/* 盖章是「刚敲进去」的反馈，不是装饰。关掉动效时它跟着静止，
+   但那一列本身照旧出现——信息不靠动画传达。 */
+@media (prefers-reduced-motion: reduce) {
+  .animate-stamp {
+    animation: none;
+  }
 }
 
 /* ============================================================
@@ -276,25 +306,7 @@ body::after {
   }
 }
 
-/* ── 品牌顶栏（国风科技主视觉） ── */
-.ty-hero {
-  position: relative;
-  border-radius: 1rem;
-  border: 1px solid transparent;
-  border-image: linear-gradient(
-      100deg,
-      rgba(87, 227, 212, 0.5),
-      rgba(201, 169, 110, 0.45) 55%,
-      rgba(194, 59, 34, 0.5)
-    )
-    1;
-  background:
-    linear-gradient(180deg, rgba(28, 27, 26, 0.72), rgba(28, 27, 26, 0.55));
-  box-shadow:
-    0 10px 30px -16px rgba(0, 0, 0, 0.6),
-    0 0 26px -12px rgba(87, 227, 212, 0.22);
-  backdrop-filter: blur(6px);
-}
+/* ── 印章：顶栏左侧那方红章 ── */
 .ty-seal {
   display: flex;
   align-items: center;
@@ -311,45 +323,16 @@ body::after {
   color: #e97a60;
   background: rgba(245, 239, 230, 0.04);
 }
-.ty-title {
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #f3e9d6;
-}
-.ty-subtitle {
-  margin-top: 2px;
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  color: rgba(87, 227, 212, 0.8);
-}
-.ty-ai-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(87, 227, 212, 0.4);
-  background: rgba(87, 227, 212, 0.08);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: var(--jade);
-  box-shadow: 0 0 14px -3px rgba(87, 227, 212, 0.5);
-}
-.ty-ai-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--jade);
-  box-shadow: 0 0 8px var(--jade);
-  animation: ty-pulse 1.8s ease-in-out infinite;
-}
-@keyframes ty-pulse {
-  0%, 100% { opacity: 0.4; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.25); }
-}
+/*
+ * 已删：`.ty-hero` / `.ty-title` / `.ty-subtitle` / `.ty-ai-badge` / `.ty-ai-dot`
+ * 与 `@keyframes ty-pulse`。
+ *
+ * 这五条是旧址（page-chrome 里的独立品牌顶栏）的样式，顶栏改成 site-nav 之后
+ * 组件侧早已不再引用——`grep -rn ty-hero src` 零命中，只有 globals.css 自己还在写。
+ * 留着它们的代价不是几 KB CSS，而是**误导**：下一个改顶栏的人会以为这就是顶栏样式，
+ * 改完没反应还得再排查一遍「到底哪份在生效」。
+ * 死样式和死代码一样，只有删掉才不会再被人当成活的。
+ */
 
 /* ── 表单控件：青碧辉光（科技感） ── */
 input[type="checkbox"],
@@ -367,8 +350,7 @@ input[type="range"]::-webkit-slider-thumb {
 /* 尊重用户的「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
   body::after,
-  .ty-panel,
-  .ty-ai-dot {
+  .ty-panel {
     animation: none !important;
   }
 }
@@ -390,8 +372,8 @@ input[type="range"]::-webkit-slider-thumb {
    ============================================================ */
 
 :root {
-  --ty-aux: #cfc2ab;         /* 墨底次要文字，约 9:1 */
-  --ty-aux-strong: #e6c487;  /* 墨底强调小字，约 10:1 */
+  --ty-aux: #cfc2ab; /* 墨底次要文字，约 9:1 */
+  --ty-aux-strong: #e6c487; /* 墨底强调小字，约 10:1 */
 }
 
 /* 宣纸 / 浅色卡片：同一组语义色翻成深色，浅底仍清晰 */
@@ -409,18 +391,29 @@ input[type="range"]::-webkit-slider-thumb {
 
 /* 低透明度的深色小字：颜色交给上下文决定 */
 :is(
-  [class~="text-amber-600/40"], [class~="text-amber-600/50"],
-  [class~="text-amber-600/60"], [class~="text-amber-600/70"],
-  [class~="text-amber-700/25"], [class~="text-amber-700/30"],
-  [class~="text-amber-700/40"], [class~="text-amber-700/45"],
-  [class~="text-amber-700/50"], [class~="text-amber-700/60"],
-  [class~="text-amber-700/70"], [class~="text-amber-700/80"],
-  [class~="text-amber-800/60"], [class~="text-amber-800/70"],
+  [class~="text-amber-600/40"],
+  [class~="text-amber-600/50"],
+  [class~="text-amber-600/60"],
+  [class~="text-amber-600/70"],
+  [class~="text-amber-700/25"],
+  [class~="text-amber-700/30"],
+  [class~="text-amber-700/40"],
+  [class~="text-amber-700/45"],
+  [class~="text-amber-700/50"],
+  [class~="text-amber-700/60"],
+  [class~="text-amber-700/70"],
+  [class~="text-amber-700/80"],
+  [class~="text-amber-800/60"],
+  [class~="text-amber-800/70"],
   [class~="text-amber-800/80"],
-  [class~="text-stone-400"], [class~="text-stone-400/30"],
-  [class~="text-stone-400/40"], [class~="text-stone-400/50"],
-  [class~="text-stone-400/60"], [class~="text-stone-500"],
-  [class~="text-stone-500/70"], [class~="text-stone-500/80"]
+  [class~="text-stone-400"],
+  [class~="text-stone-400/30"],
+  [class~="text-stone-400/40"],
+  [class~="text-stone-400/50"],
+  [class~="text-stone-400/60"],
+  [class~="text-stone-500"],
+  [class~="text-stone-500/70"],
+  [class~="text-stone-500/80"]
 ) {
   color: var(--ty-aux);
 }
@@ -434,16 +427,20 @@ input[type="range"]::-webkit-slider-thumb {
    （实测 /40 的标题只有 1.71:1）。统一改成不透明宣纸，深色字才站得住。
    代价是这几张卡片的 hover 换底效果会被盖掉，属于可读性优先的取舍。 */
 :is(
-  [class~="bg-[var(--paper)]/40"], [class~="bg-[var(--paper)]/50"],
-  [class~="bg-[var(--paper)]/60"], [class~="bg-[var(--paper)]/70"]
+  [class~="bg-[var(--paper)]/40"],
+  [class~="bg-[var(--paper)]/50"],
+  [class~="bg-[var(--paper)]/60"],
+  [class~="bg-[var(--paper)]/70"]
 ) {
   background-color: var(--paper);
 }
 
 /* amber-200 本来就是中间亮度，再叠 40~50% 透明度在墨底只剩 3.2:1 */
 :is(
-  [class~="text-amber-200/40"], [class~="text-amber-200/45"],
-  [class~="text-amber-200/50"], [class~="text-amber-200/80"]
+  [class~="text-amber-200/40"],
+  [class~="text-amber-200/45"],
+  [class~="text-amber-200/50"],
+  [class~="text-amber-200/80"]
 ) {
   color: #e8d9b8;
 }
@@ -482,22 +479,40 @@ input[type="range"]::-webkit-slider-thumb {
 
 /* 乐谱流里的 6/8/9px 是减字方块内的徽位与绝对定位角标，
    放大就会顶破 1.05em 方块宽度闸门，必须原样保留。 */
-#score-area [class~="text-[6px]"] { font-size: 6px; }
-#score-area [class~="text-[8px]"] { font-size: 8px; }
-#score-area [class~="text-[9px]"] { font-size: 9px; }
-#score-area [class~="text-[10px]"] { font-size: 10px; }
-#score-area [class~="text-[11px]"] { font-size: 11px; }
+#score-area [class~="text-[6px]"] {
+  font-size: 6px;
+}
+#score-area [class~="text-[8px]"] {
+  font-size: 8px;
+}
+#score-area [class~="text-[9px]"] {
+  font-size: 9px;
+}
+#score-area [class~="text-[10px]"] {
+  font-size: 10px;
+}
+#score-area [class~="text-[11px]"] {
+  font-size: 11px;
+}
 /* 12px 也锁住：上面新一轮正文提升把它抬到了 14px，但谱面里的角标一并变大
    同样会顶破方块宽度。谱面是导出产物的一部分，尺寸必须可预测。 */
-#score-area [class~="text-[12px]"] { font-size: 12px; }
-#score-area [class~="text-[13px]"] { font-size: 13px; }
+#score-area [class~="text-[12px]"] {
+  font-size: 12px;
+}
+#score-area [class~="text-[13px]"] {
+  font-size: 13px;
+}
 
 /* 字典是 59 张卡片的密集数据网格：9px 提到 11px 而不是 12px，
    避免卡片内说明文字多换一行、把手机页推到 9000px 以上。 */
-[data-testid="dict-grid"] :is(
-  [class~="text-[6px]"], [class~="text-[8px]"], [class~="text-[9px]"],
-  [class~="text-[10px]"], [class~="text-[11px]"]
-) {
+[data-testid="dict-grid"]
+  :is(
+    [class~="text-[6px]"],
+    [class~="text-[8px]"],
+    [class~="text-[9px]"],
+    [class~="text-[10px]"],
+    [class~="text-[11px]"]
+  ) {
   font-size: 11px;
 }
 
@@ -565,6 +580,468 @@ main[tabindex="-1"]:focus-visible {
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+}
+
+/* ============================================================
+   动效层（2026-12-03）：「墨在纸上洇开」
+   ------------------------------------------------------------
+   三条纪律，先写在最前面，免得后来人加动效时把别的东西弄坏：
+
+   1) **只动 transform / opacity / filter / box-shadow**。这几个不触发布局，
+      布局预算闸门量的 docHeight / aboveFoldInteractive / chars 不会漂。
+      想加 padding、border、margin 做「更有层次」的动效，等于把基线改掉，
+      那是设计决策，不该由一次动画顺手完成。
+
+   2) **一律能被 prefers-reduced-motion 关掉**，且关掉后页面完整可读——
+      不是「少一点动画」，是「就地呈现最终状态」。这条不是礼貌，是底线：
+      前庭功能敏感的人会被视差和位移直接弄晕。
+
+   3) **装饰元素必须 aria-hidden + pointer-events:none**，不新增可聚焦节点。
+      首屏可点元素预算是 18（桌面）/ 9（手机）的硬闸门，动效不能加按钮。
+
+   动效的「手感」统一走下面四个 token，别在组件里各写一套 cubic-bezier：
+   出得快、收得稳（--ty-ease），是整站的一致感来源。
+   ============================================================ */
+:root {
+  --ty-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ty-dur-tap: 120ms;
+  --ty-dur-move: 240ms;
+  --ty-dur-enter: 620ms;
+
+  /*
+   * 墨绿：宣纸上的「科技线」颜色。
+   *
+   * 青碧（--jade #57e3d4）是给深墨底用的，直接画在宣纸（#f5efe6）上
+   * 对比度只有 1.2:1——线画了等于没画。同色相压暗到 #0b7268 后是 4.9:1，
+   * 仍然「是那个青」，但落在纸上站得住。
+   */
+  --ty-jade-ink: #0b7268;
+}
+
+/*
+ * 按下反馈。放在 @layer base 里是**故意的**：
+ * jianzipu-keyboard / jianzi-dictionary 已经自带 `active:scale-95` 这类
+ * 工具类，它们属于 utilities 层，一旦本规则不在层里就会盖掉那些组件
+ * 自己调过的手感。放 base 层 = 只做「没写过的按钮」的默认值。
+ */
+@layer base {
+  button,
+  [role="button"] {
+    transition:
+      transform var(--ty-dur-tap) var(--ty-ease),
+      color 160ms linear,
+      background-color 160ms linear,
+      border-color 160ms linear,
+      box-shadow var(--ty-dur-move) var(--ty-ease),
+      opacity 160ms linear;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: translateY(1px) scale(0.985);
+  }
+}
+
+/* ── 墨涟漪：点哪儿，哪儿洇开一圈 ──
+ *
+ * 挂在 document 上的指针层（components/ink-tap-layer.tsx）生成，
+ * 不往按钮内部插节点——插进去会改按钮的 DOM 结构，
+ * testing-library 的 role 查询与快照都可能被波及。
+ *
+ * 两套颜色，由组件按「这一下点在深墨上还是宣纸上」选：
+ * 青碧在深墨上是辉光，在宣纸上就是隐形；墨碧在宣纸上是墨，在深墨上也是隐形。
+ * 一套颜色不可能两边都站住。
+ */
+.ty-ink-ripple {
+  position: fixed;
+  /*
+   * 必须显式给层叠层级。涟漪被追加到 body 末尾，看着像「在最上面」，
+   * 但谱面、功能卡这些纸面都带 position/transform，自己形成了层叠上下文——
+   * 不定 z-index 就会被排在它们下面，用户明明在纸上点了一下却什么也看不见。
+   *
+   * 60：高于顶栏（40），低于弹窗（70）。弹窗里的点击不需要洇到外面。
+   */
+  z-index: 60;
+  width: var(--ty-ripple-size, 120px);
+  height: var(--ty-ripple-size, 120px);
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(87, 227, 212, 0.55) 0%,
+    rgba(87, 227, 212, 0.24) 48%,
+    rgba(87, 227, 212, 0) 74%
+  );
+  animation: ty-ink-spread 620ms var(--ty-ease) forwards;
+  will-change: transform, opacity;
+}
+
+.ty-ink-ripple[data-on="paper"] {
+  background: radial-gradient(
+    circle,
+    rgba(11, 114, 104, 0.5) 0%,
+    rgba(11, 114, 104, 0.22) 48%,
+    rgba(11, 114, 104, 0) 74%
+  );
+}
+
+@keyframes ty-ink-spread {
+  0% {
+    transform: translate(-50%, -50%) scale(0.18);
+    opacity: 0.9;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+/* ── 滚动入场 ──
+ *
+ * 只在 `html[data-motion="ready"]` 下隐藏初态。这个属性由 layout 的内联脚本
+ * 在首帧前写入，且用户没开「减少动态效果」时才写。
+ *
+ * 所以：JS 被禁 / 脚本报错 → 属性不存在 → 内容**直接可见**；
+ * 不存在「动画没跑起来，页面空白」这一档。
+ */
+html[data-motion="ready"] .ty-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  will-change: opacity, transform;
+}
+
+html[data-motion="ready"] .ty-reveal[data-shown] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--ty-dur-enter) var(--ty-ease),
+    transform var(--ty-dur-enter) var(--ty-ease);
+  transition-delay: var(--ty-reveal-delay, 0ms);
+  /* 落位之后把合成层交回去，免得每个入场元素都长期占一层显存。 */
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-motion="ready"] .ty-reveal,
+  html[data-motion="ready"] .ty-reveal[data-shown] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/*
+ * 兜底：4 秒后无论如何都显示。
+ *
+ * 上面注释说「脚本报错 → 属性不存在 → 内容直接可见」，但那句只对
+ * **引导脚本本身**报错成立。真实链路是两段：引导脚本（内联在 head）
+ * 先把 data-motion 写上，React 包（另一个请求）再水合时才加 data-shown。
+ * 于是「引导脚本成功、React 包 404/被 CSP 拦/弱网超时」就会出现
+ * 属性在、data-shown 永远不来的局面——整页不可见，而且是**静默**的。
+ *
+ * 这条动画的 fill-mode 只有 forwards，延迟期间不生效，所以不会打断
+ * 正常流程里那次 620ms 的过渡；只有真的没人来收尾时，它才把最终状态按上去。
+ */
+html[data-motion="ready"] .ty-reveal {
+  animation: ty-reveal-failsafe 1ms linear 4s forwards;
+}
+
+@keyframes ty-reveal-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   减字标本（首屏）：把一个字拆成会动的四个部件
+   ----------------------------------------------------------
+   为什么值得单独做：这个方块是产品唯一不可替代的产物。静态摆着，
+   用户只会觉得「字体挺好看」；让四个部件按**真实的落笔次序**依次
+   落位，他才会看见「一个方块 = 四条指令」。
+
+   次序不是随便排的：弦序（哪根弦）→ 徽位（按在哪）→ 左手（哪个指）
+   → 右手（怎么弹），正好是琴人读一个减字时眼睛走的路径。
+   ══════════════════════════════════════════════════════════ */
+
+/* 标本框：HUD 双角 + 呼吸辉光。
+   全部用伪元素与 box-shadow 画，**不加 border/padding**——
+   一加就会把首屏 docHeight 基线顶掉。
+
+   这个类挂在**外层**（未裁切的）容器上，不是那个 overflow-hidden 的方框：
+   角标画在里面会被圆角裁掉半截，看起来像画歪了。 */
+.ty-anatomy-frame {
+  position: relative;
+  isolation: isolate;
+  box-shadow:
+    0 0 0 1px rgba(11, 114, 104, 0.14),
+    0 0 30px -14px rgba(11, 114, 104, 0.55);
+  transition: box-shadow var(--ty-dur-move) var(--ty-ease);
+}
+.ty-anatomy-frame::before,
+.ty-anatomy-frame::after {
+  content: "";
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  border: 1.5px solid rgba(11, 114, 104, 0.5);
+  border-radius: 2px;
+}
+.ty-anatomy-frame::before {
+  left: -4px;
+  top: -4px;
+  border-right: none;
+  border-bottom: none;
+}
+.ty-anatomy-frame::after {
+  right: -4px;
+  bottom: -4px;
+  border-left: none;
+  border-top: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ty-anatomy-frame {
+    animation: ty-breathe 6.5s ease-in-out infinite;
+  }
+}
+
+@keyframes ty-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(11, 114, 104, 0.12),
+      0 0 24px -16px rgba(11, 114, 104, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(11, 114, 104, 0.24),
+      0 0 30px -10px rgba(11, 114, 104, 0.62);
+  }
+}
+
+/* 一次性的扫描线：入场时从上到下过一遍，像在「读」这个字。
+   只跑一次、1.4s 结束，不做循环——循环的扫描线是监控大屏的语汇，不是书法的。
+
+   手法上用 `background-position` 把一条带子推出画面，
+   **不用 `transform: translateY`**。
+   原因不是性能，是几何：元素盒子一旦位移到父容器外，
+   它就是「被 overflow:hidden 裁掉的元素」——对用户是设计，对几何闸门
+   是 `[clipped] over=109` 的真红。为了让一个装饰不被自己的闸门误伤，
+   把它画成「盒子不动、带子在盒子里走」的形态是更稳的写法。 */
+.ty-anatomy-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(11, 114, 104, 0) 0%,
+    rgba(11, 114, 104, 0.2) 50%,
+    rgba(11, 114, 104, 0) 100%
+  );
+  background-size: 100% 24%;
+  background-repeat: no-repeat;
+  background-position: 0 -30%;
+  opacity: 0;
+}
+
+html[data-motion="ready"] .ty-anatomy-scan {
+  animation: ty-scan 1400ms var(--ty-ease) 260ms 1 both;
+}
+
+@keyframes ty-scan {
+  0% {
+    background-position: 0 -30%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 0 130%;
+    opacity: 0;
+  }
+}
+
+/* 部件角标依次「盖章」落下（delay 由组件按读字次序给）。 */
+html[data-motion="ready"] .ty-anatomy-badge {
+  animation: ty-badge-in 460ms var(--ty-ease) both;
+}
+
+@keyframes ty-badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * 入场末段的「巡游」：四个象限依次亮一下。
+ *
+ * 这是整段动效里唯一真正在讲内容的一步。扫描线只是「读」，
+ * 角标只是「标号」；四个象限轮流亮，才把「一个方块 = 四个角，
+ * 每个角答一个问题」这件事演给人看。
+ *
+ * 为什么不直接把字的笔画拆开逐个落位：字体 GSUB 渲染路径下
+ * 整字是一个文本节点，拆不开；能拆的只有 SVG 降级分支，
+ * 而那个分支对「大九六绰挑四」本来就不该走（needsSvg 为 false）。
+ * 为了好看的动画把首屏样本换成一个**降级渲染器**，
+ * 等于在首页展示一个与谱面不一样的字形。宁可不动笔画。
+ */
+.ty-anatomy-tour {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ty-anatomy-tour > span {
+  position: absolute;
+  height: 50%;
+  width: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(184, 134, 11, 0.24),
+    rgba(184, 134, 11, 0) 72%
+  );
+  opacity: 0;
+}
+
+html[data-motion="ready"] .ty-anatomy-tour > span {
+  animation: ty-quad 560ms var(--ty-ease) both;
+}
+
+@keyframes ty-quad {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  38%,
+  62% {
+    opacity: 1;
+  }
+}
+
+/* 本体：跟着指针往那个方向轻抬。
+   就是「像小人一样」的那点活气——位移必须在 3px 量级。
+   超过 4px 或 2deg，字形的笔画平衡就开始被看出来「歪了」，
+   而减字是拿来认的，不是拿来看动的。
+
+   变换由组件用 onPointerMove 直接写 style（不经过 React state），
+   所以这里只给过渡曲线；回到原位时曲线负责「弹」回去。 */
+.ty-anatomy-glyph {
+  transition: transform 320ms var(--ty-ease);
+  will-change: transform;
+}
+
+/* 指针在标本上时，两个 HUD 角微微张开一点，像掀开盖子。 */
+.ty-anatomy-frame[data-live]::before {
+  left: -7px;
+  top: -7px;
+}
+.ty-anatomy-frame[data-live]::after {
+  right: -7px;
+  bottom: -7px;
+}
+.ty-anatomy-frame::before,
+.ty-anatomy-frame::after {
+  transition:
+    left var(--ty-dur-move) var(--ty-ease),
+    top var(--ty-dur-move) var(--ty-ease),
+    right var(--ty-dur-move) var(--ty-ease),
+    bottom var(--ty-dur-move) var(--ty-ease),
+    border-color var(--ty-dur-move) linear;
+}
+.ty-anatomy-frame[data-live] {
+  box-shadow:
+    0 0 0 1px rgba(11, 114, 104, 0.3),
+    0 0 34px -10px rgba(11, 114, 104, 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ty-anatomy-frame,
+  .ty-anatomy-glyph {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  html[data-motion="ready"] .ty-anatomy-scan,
+  html[data-motion="ready"] .ty-anatomy-badge,
+  html[data-motion="ready"] .ty-anatomy-tour > span {
+    animation: none !important;
+  }
+}
+
+/* ── 顶栏：划过时墨线从中间长出，当前页留一颗朱砂点 ── */
+.ty-nav-pill {
+  position: relative;
+}
+.ty-nav-pill::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  right: 50%;
+  bottom: 3px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(87, 227, 212, 0) 0%,
+    rgba(87, 227, 212, 0.9) 50%,
+    rgba(87, 227, 212, 0) 100%
+  );
+  opacity: 0;
+  transition:
+    left var(--ty-dur-move) var(--ty-ease),
+    right var(--ty-dur-move) var(--ty-ease),
+    opacity var(--ty-dur-move) linear;
+}
+.ty-nav-pill:hover::after,
+.ty-nav-pill:focus-visible::after {
+  left: 18%;
+  right: 18%;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ty-nav-pill::after {
+    transition: none;
+  }
+}
+
+/* ── 顶栏随滚动收紧：滚动驱动，无 JS ──
+ * 只动 box-shadow / 边框色，不动高度（动高度 = 版面在滚动中跳）。
+ * 不支持的浏览器 @supports 直接跳过，顶栏就是静态的。 */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ty-nav-shell {
+      animation: ty-nav-depth linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 160px;
+    }
+  }
+}
+
+@keyframes ty-nav-depth {
+  from {
+    border-bottom-color: rgba(184, 134, 11, 0.2);
+    box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  }
+  to {
+    border-bottom-color: rgba(87, 227, 212, 0.34);
+    box-shadow: 0 10px 30px -22px rgba(87, 227, 212, 0.8);
   }
 }
 

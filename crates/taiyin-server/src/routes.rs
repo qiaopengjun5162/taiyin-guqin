@@ -24,6 +24,7 @@ use crate::config::ServerConfig;
 use crate::db::AppState;
 use crate::error::{AppError, AppResult};
 use crate::favorites;
+use crate::feedback;
 use crate::llm::{
     LlmConfig, RecognizeRequest, RecognizeResponse, RecognizeSheetCell, RecognizeSheetResponse,
     SelectRequest, SelectResponse, heuristic_selections, recognize_jianzi_with_llm,
@@ -218,8 +219,17 @@ pub fn app(state: AppState, config: &ServerConfig) -> Router {
             .expect("write rate config must be valid"),
     );
     let scores_collection = post(create_score)
-        .route_layer(GovernorLayer::new(write_limiter))
+        // clone 而不是 move：反馈入口要用同一把限流（见下方 feedback_routes）
+        .route_layer(GovernorLayer::new(write_limiter.clone()))
         .get(list_scores);
+
+    // 反馈提交：与发布共用一把写限流。
+    //
+    // 不另开一组数值：反馈是「用户遇到问题时的应急出口」，它被限流过严
+    // （比如 1/10s）反而会把最该收进来的第一条意见挡掉；与发布同池（1/s，
+    // burst 10）既能挡住脚本，又不会让正常用户等。
+    let feedback_routes =
+        feedback::feedback_routes().route_layer(GovernorLayer::new(write_limiter.clone()));
 
     // 发布配额：与限流互补的**存量**闸门（限流管每秒几次，配额管一共能有几首）。
     let publish_quota = PublishQuota {
@@ -294,6 +304,9 @@ pub fn app(state: AppState, config: &ServerConfig) -> Router {
         .merge(me_route)
         .merge(translate_routes)
         .merge(domain_routes)
+        .merge(feedback_routes)
+        // 管理端反馈：读取 / 详情 / 标记处理状态，全部走 x-admin-token
+        .merge(feedback::admin_feedback_routes())
         // 请求体上限**只有这一处**。之前用 tower-http 的 `RequestBodyLimitLayer::new(5MB)`
         // 是无效配置：`Json` 提取器读的是 axum 自己的 `DefaultBodyLimit`（默认 2MB），
         // 两者取小，于是 2.7MB 的手机截图（base64 后）直接被 413——而这类图正是
@@ -440,7 +453,7 @@ async fn reserve_publish_slot(
 
 /// 管理员口令（从配置塞进请求扩展）。`None` = 管理端未启用。
 #[derive(Clone, Debug)]
-struct AdminAuth(Option<Arc<str>>);
+pub(crate) struct AdminAuth(Option<Arc<str>>);
 
 /// 找回口令的发信件（发信后端 + 重置链接的站点前缀）。
 ///
@@ -483,7 +496,7 @@ fn is_admin(headers: &HeaderMap, admin: &AdminAuth) -> bool {
 ///
 /// 未配置口令时返回 503 而不是 404：这台机器就是**没有**管理入口，
 /// 与其让维护者以为「路径写错了」翻半天，不如直说没开。
-fn require_admin(headers: &HeaderMap, admin: &AdminAuth) -> AppResult<()> {
+pub(crate) fn require_admin(headers: &HeaderMap, admin: &AdminAuth) -> AppResult<()> {
     if admin.0.is_none() {
         return Err(AppError::ServiceUnavailable(
             "管理端未启用：请设置 ADMIN_TOKEN 环境变量后重启服务".into(),

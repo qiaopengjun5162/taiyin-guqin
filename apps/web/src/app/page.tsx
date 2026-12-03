@@ -62,6 +62,7 @@ import { useScoreHistory } from "@/lib/use-score-history";
 import { EXAMPLE_SCORES, findExampleScore } from "@/lib/example-scores";
 import { buildScoreShareUrl, readSharedScoreId } from "@/lib/share-link";
 import { getStoredAuthor } from "@/lib/settings";
+import { setDiagnosticContext } from "@/lib/diagnostics";
 import { forgetMyScore, isMyScore, rememberMyScore } from "@/lib/owner-token";
 import { getCurrentUserId } from "@/lib/auth";
 import { useScorePlayer } from "@/lib/use-score-player";
@@ -181,6 +182,21 @@ export default function Home() {
 
   // 持久化状态
   const [currentScoreId, setCurrentScoreId] = useState<string | null>(null);
+
+  /**
+   * 把「用户当时在改哪首谱」写进反馈的诊断上下文。
+   *
+   * 只存在内存里，随反馈提交才出去；不写 localStorage、不改任何请求。
+   * 没有这一条，「导出键没反应」到了后端只剩一个路由，根本不知道是哪首谱、
+   * 什么定弦——而这些恰恰是能复现与不能复现的分界。
+   */
+  useEffect(() => {
+    setDiagnosticContext({
+      scoreId: currentScoreId ?? undefined,
+      scoreTitle: scoreTitle || undefined,
+    });
+  }, [currentScoreId, scoreTitle]);
+
   const [loadTabs, setLoadTabsState] = useState<LoadDialogTab[]>([]);
   /**
    * 当前账号收藏的曲谱 id。
@@ -262,14 +278,19 @@ export default function Home() {
   const practiceEndRef = useRef<() => void>(() => {});
   const stablePracticeEnd = useCallback(() => practiceEndRef.current(), []);
 
-  const { play, stop: stopPlayback, isPlaying, playingIndex, practicePass } = useScorePlayer(
-    score,
-    bpm,
-    concertPitch,
-    tuning,
-    stablePracticeEnd,
-  );
-  const { toggle: toggleMetronome, stop: stopMetronome, isRunning: metronomeRunning, currentBeat } = useMetronome(beatsPerBar, bpm);
+  const {
+    play,
+    stop: stopPlayback,
+    isPlaying,
+    playingIndex,
+    practicePass,
+  } = useScorePlayer(score, bpm, concertPitch, tuning, stablePracticeEnd);
+  const {
+    toggle: toggleMetronome,
+    stop: stopMetronome,
+    isRunning: metronomeRunning,
+    currentBeat,
+  } = useMetronome(beatsPerBar, bpm);
 
   const {
     scorePhrases,
@@ -355,15 +376,14 @@ export default function Home() {
    *
    * 恢复后的行为刻意如此：草稿本身仍未保存，所以恢复完页面照常显示「未保存」。
    */
-  const { pendingDraft, showDraftBanner, discardDraft, takeDraftForRestore } =
-    useScoreDraft({
-      score,
-      scoreTitle,
-      tuning,
-      currentScoreId,
-      isDirty,
-      untitledTitle: UNTITLED_TITLE,
-    });
+  const { pendingDraft, showDraftBanner, discardDraft, takeDraftForRestore } = useScoreDraft({
+    score,
+    scoreTitle,
+    tuning,
+    currentScoreId,
+    isDirty,
+    untitledTitle: UNTITLED_TITLE,
+  });
 
   /** 恢复上次没保存的草稿（草稿本身未保存，恢复后仍显示「未保存」）。 */
   function handleRestoreDraft() {
@@ -375,9 +395,7 @@ export default function Home() {
     // 本机 id（local-xxx）在 server 模式下发给后端只会 404：
     // 与 handleLoadScore 同一处理——置 null 让保存走「新建」。
     setCurrentScoreId(
-      storageMode === "server" && draft.scoreId?.startsWith("local-")
-        ? null
-        : draft.scoreId,
+      storageMode === "server" && draft.scoreId?.startsWith("local-") ? null : draft.scoreId,
     );
     setEditingIndex(null);
     showInfo("已恢复上次未保存的草稿，记得保存");
@@ -467,9 +485,7 @@ export default function Home() {
 
       const target = e.target as HTMLElement;
       const isTextInput =
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable;
+        target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
 
       if (e.key === "z" && !e.shiftKey) {
         if (isTextInput) return;
@@ -591,9 +607,7 @@ export default function Home() {
   ) {
     commitScore((prev) =>
       prev.map((n, i) =>
-        i === index
-          ? { ...n, duration: value.duration, jianpuDot: value.dotted }
-          : n,
+        i === index ? { ...n, duration: value.duration, jianpuDot: value.dotted } : n,
       ),
     );
     if (editingIndex === index) setEditingIndex(null);
@@ -607,9 +621,7 @@ export default function Home() {
    */
   function handleLinkLianmei(kind: (typeof LIANMEI_OPTIONS)[number]["kind"]) {
     if (editingIndex === null) return;
-    commitScore((prev) =>
-      normalizeLianmei(linkLianmei(prev, editingIndex, kind)),
-    );
+    commitScore((prev) => normalizeLianmei(linkLianmei(prev, editingIndex, kind)));
   }
 
   function handleClearLianmei() {
@@ -669,7 +681,6 @@ export default function Home() {
     }
   }
 
-
   /** 判定通过顺手记一笔练琴，不然「练了多久」还要用户自己再填一遍。 */
   const handleFollowLog = useCallback(
     (seconds: number) => {
@@ -722,7 +733,11 @@ export default function Home() {
         try {
           // 署名只在「首次发布」时写入：每次保存都带上当前昵称的话，
           // 别人打开你的社区谱随手保存一次，作者就变成他了。
-          await api.updateScore(currentScoreId, { title: scoreTitle, notes: score, tuning });
+          await api.updateScore(currentScoreId, {
+            title: scoreTitle,
+            notes: score,
+            tuning,
+          });
         } catch (err) {
           // 403 = 这首谱不是本机凭证发布的（别人的谱 / 换过设备 / 无主老谱）。
           // 直接报错会让人以为坏了，实际意图通常是「我想基于它改一版」，
@@ -956,7 +971,10 @@ export default function Home() {
       prev.map((t) => (t.key === "favorites" ? { ...t, loadingMore: true } : t)),
     );
     try {
-      const page = await api.listFavoritesPage({ limit: 50, offset: tab.scores.length });
+      const page = await api.listFavoritesPage({
+        limit: 50,
+        offset: tab.scores.length,
+      });
       setLoadTabs((prev) =>
         prev.map((t) => {
           if (t.key !== "favorites") return t;
@@ -1009,7 +1027,8 @@ export default function Home() {
               ? {
                   ...t,
                   scores: t.scores.filter((s) => s.id !== id),
-                  total: t.total === null || t.total === undefined ? t.total : Math.max(0, t.total - 1),
+                  total:
+                    t.total === null || t.total === undefined ? t.total : Math.max(0, t.total - 1),
                 }
               : t,
           ),
@@ -1081,26 +1100,31 @@ export default function Home() {
 
         if (!communityFailed) {
           tabs.push({
-          key: "community",
-          label: "社区曲谱",
-          scores: serverList,
-          readOnly: true,
-          // 只读是「不让你删别人的谱」，自己发布的仍要能删（否则发布即不可撤回）
-          myScoreIds: serverList.filter((s) => isMyScore(s.id)).map((s) => s.id),
-          // 登录者的账号 id：换设备发的谱，靠它也能认出是「我的」
-          myUserId: myId,
-          // 总数与翻页：只有第一页时用户会以为社区就这么几首
-          total: serverPageTotal,
-          // 社区列表默认按更新时间；用户切到「最热」时由 onCommunitySortChange 重拉
-          sort: "recent",
-          // 关键词 / 定弦过滤的客户端回显，初始为空（不做过滤）
-          query: "",
-          tuning: null,
-          onLoadMore: handleLoadMoreCommunity,
+            key: "community",
+            label: "社区曲谱",
+            scores: serverList,
+            readOnly: true,
+            // 只读是「不让你删别人的谱」，自己发布的仍要能删（否则发布即不可撤回）
+            myScoreIds: serverList.filter((s) => isMyScore(s.id)).map((s) => s.id),
+            // 登录者的账号 id：换设备发的谱，靠它也能认出是「我的」
+            myUserId: myId,
+            // 总数与翻页：只有第一页时用户会以为社区就这么几首
+            total: serverPageTotal,
+            // 社区列表默认按更新时间；用户切到「最热」时由 onCommunitySortChange 重拉
+            sort: "recent",
+            // 关键词 / 定弦过滤的客户端回显，初始为空（不做过滤）
+            query: "",
+            tuning: null,
+            onLoadMore: handleLoadMoreCommunity,
           });
         }
         if (localList.length > 0) {
-          tabs.push({ key: "local", label: "本机", scores: localList, showMigrate: true });
+          tabs.push({
+            key: "local",
+            label: "本机",
+            scores: localList,
+            showMigrate: true,
+          });
         }
         if (communityFailed) {
           // 说清楚「社区那一栏为什么没有」，而不是让用户以为谱丢了
@@ -1178,7 +1202,9 @@ export default function Home() {
       setLoadTabs((prev) =>
         prev.map((t) => ({
           ...t,
-          scores: t.scores.map((s) => (s.id === id ? { ...s, owner_user_id: claimed.owner_user_id } : s)),
+          scores: t.scores.map((s) =>
+            s.id === id ? { ...s, owner_user_id: claimed.owner_user_id } : s,
+          ),
         })),
       );
       showInfo("已认领到我的账号，之后换设备也能改删它");
@@ -1350,316 +1376,336 @@ export default function Home() {
     if (phrase !== null) practiceSticking(phrase);
   }, [commitScore, showInfo, practiceSticking]);
 
-
   return (
     <>
       <SkipLink />
       <div className="flex min-h-dvh flex-col">
-      <SiteNav />
-      {/*
-       * 宽度必须容得下「谱面行宽」的最大档。
-       *
-       * 2026-11-29 实测到一个静默失效：`main` 写死 `max-w-3xl`（768px），
-       * 而谱面「宽」档是 68rem = 1088px。于是三档实测是
-       *   窄 574px / 中 718px / **宽 718px** ← 宽档与中档完全一样
-       * 用户点「宽」以为能多放几个音，其实什么都没发生，也没有任何提示。
-       *
-       * 现在按 `WIDTH_MAX_REM[layoutPref.width]` 动态算外框宽度：
-       * 选哪档，外框就撑到那一档 + 行内边距（px-4/sm:px-6 = 24px×2 = 48px）。
-       * 上限仍然封顶在 `max-w-[80rem]`（1280px），避免超宽屏上一行排成
-       * 一条细线——阅读宽度超过这个数，眼睛要来回扫。
-       */}
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6"
-        style={{
-          maxWidth: `min(80rem, ${WIDTH_MAX_REM[layoutPref.width]}rem + 3rem)`,
-        }}
-      >
-      {/*
-       * 页面主标题。品牌顶栏是导航，不是标题——它每个页面都一样，
-       * 读屏与 SEO 需要一个说明「这一页是什么」的 h1。
-       */}
-      <header className="mb-5">
-        <h1 className="font-serif text-[26px] font-bold tracking-[0.06em] text-[#f3e9d6] sm:text-[30px]">
-          太音 · 古琴打谱
-        </h1>
-        <p className="mt-1.5 text-[15px] tracking-[0.08em] text-[var(--jade)]/80">
-          把看不懂的老谱，变成能弹的曲子
-        </p>
+        <SiteNav />
         {/*
-         * 第二句：回答「为什么这件事难，跟我有什么关系」。
+         * 宽度必须容得下「谱面行宽」的最大档。
          *
-         * 2026-11-29 实测：只读 H1 + 第一句，得到的信息是
-         * 「一个把老谱变成曲子的古琴工具」——**为什么难、难在哪**没有，
-         * 用户不会觉得这跟自己有关。
+         * 2026-11-29 实测到一个静默失效：`main` 写死 `max-w-3xl`（768px），
+         * 而谱面「宽」档是 68rem = 1088px。于是三档实测是
+         *   窄 574px / 中 718px / **宽 718px** ← 宽档与中档完全一样
+         * 用户点「宽」以为能多放几个音，其实什么都没发生，也没有任何提示。
          *
-         * 这句给一个具体事实：一个音有好几处落点。它同时解释了
-         * 「古琴谱为什么长得像天书」和「写谱为什么是苦活」——
-         * 也就是这个产品存在的理由。
-         *
-         * 「7」是实测数字：正调下 `translate_jianpu(number=1, octave=0)`
-         * 返回 7 个**同八度**的弦×徽位组合。这个数改过两次，每次都因为
-         * 筛选口径变了：134 是不按音高筛的全部物理位置；34 是按音级筛
-         * （八度不算）；7 才是按音高（音级 + 八度）筛的结果。
-         * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核，别再手改。
+         * 现在按 `WIDTH_MAX_REM[layoutPref.width]` 动态算外框宽度：
+         * 选哪档，外框就撑到那一档 + 行内边距（px-4/sm:px-6 = 24px×2 = 48px）。
+         * 上限仍然封顶在 `max-w-[80rem]`（1280px），避免超宽屏上一行排成
+         * 一条细线——阅读宽度超过这个数，眼睛要来回扫。
          */}
-        <p className="mt-2 max-w-xl text-[13px] leading-relaxed tracking-wider text-stone-400">
-          古琴一个音在琴上有多处落点——敲一个「1」，同一个八度里就有 7 处能弹出它。
-          所以古琴谱记的不是音高，是<strong className="text-stone-300">动作</strong>。
-        </p>
-      </header>
-
-      {/*
-       * ── 首屏：一句话 + 两个按钮（2026-11-18 按「一句话原则」重写） ──
-       *
-       * ## 旧版错在哪
-       *
-       * 实测量过：1440×900 的首屏里有 **407 个字、34 个文本块**，而真正的操作区
-       * （减字键盘）不在首屏——要滚到 978px 才看得到。文档里自己写着
-       * 「不会用：首屏是『选音色→点指法→点弦徽』，对路人是重交互」，一直没改。
-       *
-       * 一个新手（假设他毫无耐心、也不懂古琴术语）打开页面，只需要回答一个问题：
-       * **「我能用它干什么，从哪点开始？」** 别的都是噪声。
-       *
-       * ## 现在只有三层信息
-       *
-       * 1. 一句话说清是什么（标题区已有，这里不重复）
-       * 2. 两个动作：听不懂就先听（最低门槛），会一点就开始打（主路径）
-       * 3. 「第一次用？」折叠着三行说明——想看的人点开，不想看的人永远不用见
-       *
-       * 三入口（不会弹 / 会弹 / 在学）不再铺成一屏列表：那是产品经理的分类，
-       * 不是用户的心智。他只要知道「先听」还是「自己打」。
-       */}
-      {/* ── 全局错误 / 中性提示 ── */}
-      {/* ── 未保存草稿恢复提示（只在编辑区还空着时出现） ── */}
-      {showDraftBanner && pendingDraft && (
-        <div className="no-print mt-4 w-full rounded-xl border border-amber-700/30 bg-[var(--paper)] shadow-sm">
-          <div className="ty-panel-accent" />
-          <div className="flex items-center gap-2 px-3 py-2">
-            <p className="flex-1 text-[11px] leading-relaxed tracking-wider text-stone-700">
-              上次有未保存的草稿：《{pendingDraft.title}》· {pendingDraft.notes.length} 个音 ·{" "}
-              {formatDraftAge(pendingDraft.updatedAt)}
-            </p>
-            <button
-              type="button"
-              onClick={handleRestoreDraft}
-              className="px-2 py-1 text-[10px] tracking-wider whitespace-nowrap rounded border border-amber-700/40 text-stone-700 hover:text-stone-900 hover:border-amber-700/60 transition-all"
-            >
-              恢复
-            </button>
-            <button
-              type="button"
-              onClick={handleDiscardDraft}
-              className="px-2 py-1 text-[10px] tracking-wider whitespace-nowrap rounded border border-amber-700/20 text-stone-400 hover:text-red-600 transition-all"
-            >
-              丢弃
-            </button>
-          </div>
-        </div>
-      )}
-      {errorMessage && (
-        <div className="no-print mt-4 w-full rounded-lg border border-red-400/30 bg-red-900/20 px-3 py-2 text-[14px] tracking-wider text-red-200/80">
-          {errorMessage}
-        </div>
-      )}
-      {infoMessage && (
-        <div className="no-print mt-4 w-full rounded-lg border border-emerald-500/30 bg-emerald-900/20 px-3 py-2 text-[14px] tracking-wider text-emerald-200/80">
-          {infoMessage}
-        </div>
-      )}
-
-      <h2 className="sr-only">曲谱</h2>
-      {/*
-       * 一张纸 = 谱面 + 谱下工具。
-       *
-       * ## 为什么把工具栏也包进来（2026-11-28 二次整理）
-       *
-       * 上一版：谱面是宣纸、工具栏在谱面与键盘之间又是一张深色卡，
-       * 手机上呈现「纸 → 深 → 纸」三段，像三张不相关的卡片堆起来。
-       * 而工具栏本来就在讲「这张谱」的事（标题、存档、导出），
-       * 与谱面是一体的，拆成两张卡只是历史原因。
-       *
-       * ## 为什么导出不会把按钮截进去
-       *
-       * 导出截的是 `#score-area` 这一整棵子树。所以这里分两层：
-       *   `#score-area`（ref）只包**纸面内容** —— 最外那个 div 不接 id/ref；
-       *   标题栏与工具栏在它**兄弟位置**，视觉上同处一张纸。
-       * 压制方式见下方 inner div 的注释，别把 id 挪到外层。
-       */}
-      <div
-        className="mt-6 w-full overflow-hidden rounded-xl border border-amber-700/25 bg-[var(--paper)] shadow-xl shadow-black/30"
-        style={{ maxWidth: `${WIDTH_MAX_REM[layoutPref.width]}rem` }}
-      >
-        {score.length > 0 && (
-          <div className="no-print border-b border-stone-200/80 px-4 pt-3 pb-2 sm:px-8">
-              {/* ── 谱面排版：布局 / 疏密 / 行宽（只影响显示与导出，不进打印稿）
-                   排版是「这张谱怎么排」，与谱面同处一张纸，但导出时不入画。 */}
-              {score.length > 0 && (
-                <div className="no-print flex w-full flex-wrap items-center gap-x-2 gap-y-1.5">
-                  <span className="text-[13px] tracking-wider text-stone-500">谱面</span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {LAYOUT_OPTIONS.map((o) => {
-                      const active = layoutPref.layout === o.id;
-                      return (
-                        <button
-                          key={o.id}
-                          onClick={() => setLayoutPref({ layout: o.id as ScoreLayout })}
-                          aria-pressed={active}
-                          title={o.hint}
-                          className={`min-h-[36px] rounded-md border px-2.5 text-[13px] tracking-wider transition-all ${
-                            active
-                              ? "border-stone-500 bg-stone-800/10 font-medium text-stone-900"
-                              : "border-stone-300 text-stone-600 hover:border-stone-500 hover:text-stone-900"
-                          }`}
-                        >
-                          {o.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <span className="ml-auto flex items-center gap-2">
-                    <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
-                      疏密
-                      <select
-                        value={layoutPref.density}
-                        onChange={(e) =>
-                          setLayoutPref({ density: e.target.value as ScoreDensity })
-                        }
-                        aria-label="谱面疏密"
-                        title="音符之间的间距"
-                        className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
-                      >
-                        {DENSITY_OPTIONS.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
-                      行宽
-                      <select
-                        value={layoutPref.width}
-                        onChange={(e) =>
-                          setLayoutPref({ width: e.target.value as ScoreWidth })
-                        }
-                        aria-label="谱面行宽"
-                        title="一行能放多少音；宽档一屏看得更多"
-                        className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
-                      >
-                        {WIDTH_OPTIONS.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </span>
-                </div>
-              )}
-          </div>
-        )}
-        <div
-          id="score-area"
-          ref={exportRef}
-          className={score.length === 0 ? "px-4 py-2 sm:px-8" : "px-4 py-6 sm:px-8 sm:py-8"}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6"
+          style={{
+            maxWidth: `min(80rem, ${WIDTH_MAX_REM[layoutPref.width]}rem + 3rem)`,
+          }}
         >
-        <ScoreView notes={score} beatsPerBar={beatsPerBar} layout={layoutPref.layout} density={layoutPref.density} onRemove={handleRemove} onEdit={handleEdit} onSeekLyric={handleSeekLyric} onChangeDuration={handleChangeDuration} editingIndex={editingIndex} playingIndex={playingIndex ?? followHighlight} />
-        {score.length === 0 ? (
-          /*
-           * 空谱 = 首屏引导，只有这一处。
-           *
-           * 2026-11-29：此前这里写「暂无音符 · 载入示例」，上面另有一张
-           * 「先听一首 / 开始打谱」的引导卡，两张卡都在教同一件事，
-           * 还各自带一组示例入口——同一功能两份入口，正是「一屏很吵」的来源。
-           *
-           * 现在合并成一张纸上的三层：先听（最低门槛）→ 自己打（主路径）→
-           * 折叠着给想深入的人看。纸面本身就是引导，不再额外叠卡片。
-           */
-          <div className="py-4 text-center">
-            <p className="text-[16px] leading-relaxed tracking-wider text-stone-600">
-              这张谱还是空的
+          {/*
+           * 页面主标题。品牌顶栏是导航，不是标题——它每个页面都一样，
+           * 读屏与 SEO 需要一个说明「这一页是什么」的 h1。
+           */}
+          <header className="mb-5">
+            <h1 className="font-serif text-[26px] font-bold tracking-[0.06em] text-[#f3e9d6] sm:text-[30px]">
+              太音 · 古琴打谱
+            </h1>
+            <p className="mt-1.5 text-[15px] tracking-[0.08em] text-[var(--jade)]/80">
+              把看不懂的老谱，变成能弹的曲子
             </p>
-            <p className="mt-1.5 text-[14px] tracking-wider text-stone-400">
-              先听一首找找感觉，或者直接在下面的键盘上敲
-            </p>
-
             {/*
-             * 首屏必须有「减字」本身（2026-11-29）。
+             * 第二句：回答「为什么这件事难，跟我有什么关系」。
              *
-             * 实测：此前整页从上到下没有任何一个减字——用户打开一个古琴打谱工具，
-             * 看到的是「这张谱还是空的」和三个按钮，看不出这是做什么的。
-             * 这个方块是这个产品唯一的独特产物，必须让它在第一屏被看见，
-             * 而且要被**拆开讲**：不拆，用户只会觉得「这字体挺好看」。
+             * 2026-11-29 实测：只读 H1 + 第一句，得到的信息是
+             * 「一个把老谱变成曲子的古琴工具」——**为什么难、难在哪**没有，
+             * 用户不会觉得这跟自己有关。
+             *
+             * 这句给一个具体事实：一个音有好几处落点。它同时解释了
+             * 「古琴谱为什么长得像天书」和「写谱为什么是苦活」——
+             * 也就是这个产品存在的理由。
+             *
+             * 「7」是实测数字：正调下 `translate_jianpu(number=1, octave=0)`
+             * 返回 7 个**同八度**的弦×徽位组合。这个数改过两次，每次都因为
+             * 筛选口径变了：134 是不按音高筛的全部物理位置；34 是按音级筛
+             * （八度不算）；7 才是按音高（音级 + 八度）筛的结果。
+             * `scripts/verify-public-numbers.mjs` 直接跑 WASM 复核，别再手改。
              */}
-            <div className="mt-6 border-y border-stone-200/80 py-5 text-left">
-              <JianziAnatomy />
-            </div>
+            <p className="mt-2 max-w-xl text-[13px] leading-relaxed tracking-wider text-stone-400">
+              古琴一个音在琴上有多处落点——敲一个「1」，同一个八度里就有 7 处能弹出它。
+              所以古琴谱记的不是音高，是
+              <strong className="text-stone-300">动作</strong>。
+            </p>
+          </header>
 
-            <div className="mx-auto mt-5 flex max-w-md flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleListenExample}
-                className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
-              >
-                先听一首
-              </button>
-              <button
-                type="button"
-                onClick={jumpToKeyboard}
-                className="min-h-[46px] flex-1 rounded-lg border border-amber-700/40 px-4 text-[15px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
-              >
-                开始打谱
-              </button>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5">
-              <span className="text-[13px] tracking-wider text-stone-400">示例</span>
-              {EXAMPLE_SCORES.slice(0, 3).map((ex) => (
+          {/*
+           * ── 首屏：一句话 + 两个按钮（2026-11-18 按「一句话原则」重写） ──
+           *
+           * ## 旧版错在哪
+           *
+           * 实测量过：1440×900 的首屏里有 **407 个字、34 个文本块**，而真正的操作区
+           * （减字键盘）不在首屏——要滚到 978px 才看得到。文档里自己写着
+           * 「不会用：首屏是『选音色→点指法→点弦徽』，对路人是重交互」，一直没改。
+           *
+           * 一个新手（假设他毫无耐心、也不懂古琴术语）打开页面，只需要回答一个问题：
+           * **「我能用它干什么，从哪点开始？」** 别的都是噪声。
+           *
+           * ## 现在只有三层信息
+           *
+           * 1. 一句话说清是什么（标题区已有，这里不重复）
+           * 2. 两个动作：听不懂就先听（最低门槛），会一点就开始打（主路径）
+           * 3. 「第一次用？」折叠着三行说明——想看的人点开，不想看的人永远不用见
+           *
+           * 三入口（不会弹 / 会弹 / 在学）不再铺成一屏列表：那是产品经理的分类，
+           * 不是用户的心智。他只要知道「先听」还是「自己打」。
+           */}
+          {/* ── 全局错误 / 中性提示 ── */}
+          {/* ── 未保存草稿恢复提示（只在编辑区还空着时出现） ── */}
+          {showDraftBanner && pendingDraft && (
+            <div className="no-print mt-4 w-full rounded-xl border border-amber-700/30 bg-[var(--paper)] shadow-sm">
+              <div className="ty-panel-accent" />
+              <div className="flex items-center gap-2 px-3 py-2">
+                <p className="flex-1 text-[11px] leading-relaxed tracking-wider text-stone-700">
+                  上次有未保存的草稿：《{pendingDraft.title}》· {pendingDraft.notes.length} 个音 ·{" "}
+                  {formatDraftAge(pendingDraft.updatedAt)}
+                </p>
                 <button
-                  key={ex.id}
-                  onClick={() => handleLoadExample(ex.id)}
-                  className="min-h-[34px] rounded-md border border-stone-300/80 px-2.5 text-[13px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
+                  type="button"
+                  onClick={handleRestoreDraft}
+                  className="px-2 py-1 text-[10px] tracking-wider whitespace-nowrap rounded border border-amber-700/40 text-stone-700 hover:text-stone-900 hover:border-amber-700/60 transition-all"
                 >
-                  {ex.title.replace("（片段）", "")}
+                  恢复
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="px-2 py-1 text-[10px] tracking-wider whitespace-nowrap rounded border border-amber-700/20 text-stone-400 hover:text-red-600 transition-all"
+                >
+                  丢弃
+                </button>
+              </div>
             </div>
+          )}
+          {errorMessage && (
+            <div className="no-print mt-4 w-full rounded-lg border border-red-400/30 bg-red-900/20 px-3 py-2 text-[14px] tracking-wider text-red-200/80">
+              {errorMessage}
+            </div>
+          )}
+          {infoMessage && (
+            <div className="no-print mt-4 w-full rounded-lg border border-emerald-500/30 bg-emerald-900/20 px-3 py-2 text-[14px] tracking-wider text-emerald-200/80">
+              {infoMessage}
+            </div>
+          )}
 
-            <details className="mx-auto mt-5 max-w-md text-left">
-              <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
-                第一次用？看这几行
-              </summary>
-              <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
-                <li>· 想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）</li>
-                <li>· 想自己打：下面键盘点几下就出一个字</li>
-                <li>· 整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面</li>
-                <li>
-                  · 关于「打谱」：琴人说的打谱，是对着古谱考订版本、定节奏句读，最后得到一个定本；
-                  这里是帮你把这件事做得快一点（不用纸笔、随时能听能改），
-                  <strong className="font-semibold">不替你做判断</strong>，也不是记谱排版软件
-                </li>
-              </ul>
-            </details>
-          </div>
-        ) : (
-          <ExportFooter title={scoreTitle} tuning={tuningLabel} />
-        )}
-        </div>
-        {/*
-         * 工具栏始终显示，但**内容随有没有谱变化**。
-         *
-         * 2026-11-29 实测：空谱时这块 143px，里面「撤销 / 重做 / 标题 /
-         * 发布」全是灰的，只有「加载」与「示例」有用。而首次用户恰恰
-         * 需要「加载」——他可能已经有一首存在社区或本机了。
-         *
-         * 第一版我整块隐藏，7 条测试当场红：它们都在空谱时点「加载曲谱」。
-         * **隐藏了一个唯一有用的入口，去省一个禁用按钮的高度**，是错的。
-         * 现在改成组件内按 `hasNotes` 分别渲染（见 save-load-toolbar.tsx）。
-         */}
-        <div className="no-print border-t border-stone-200/80 px-4 py-3 sm:px-8">
+          <h2 className="sr-only">曲谱</h2>
+          {/*
+           * 一张纸 = 谱面 + 谱下工具。
+           *
+           * ## 为什么把工具栏也包进来（2026-11-28 二次整理）
+           *
+           * 上一版：谱面是宣纸、工具栏在谱面与键盘之间又是一张深色卡，
+           * 手机上呈现「纸 → 深 → 纸」三段，像三张不相关的卡片堆起来。
+           * 而工具栏本来就在讲「这张谱」的事（标题、存档、导出），
+           * 与谱面是一体的，拆成两张卡只是历史原因。
+           *
+           * ## 为什么导出不会把按钮截进去
+           *
+           * 导出截的是 `#score-area` 这一整棵子树。所以这里分两层：
+           *   `#score-area`（ref）只包**纸面内容** —— 最外那个 div 不接 id/ref；
+           *   标题栏与工具栏在它**兄弟位置**，视觉上同处一张纸。
+           * 压制方式见下方 inner div 的注释，别把 id 挪到外层。
+           */}
+          <div
+            className="mt-6 w-full overflow-hidden rounded-xl border border-amber-700/25 bg-[var(--paper)] shadow-xl shadow-black/30"
+            style={{ maxWidth: `${WIDTH_MAX_REM[layoutPref.width]}rem` }}
+          >
+            {score.length > 0 && (
+              <div className="no-print border-b border-stone-200/80 px-4 pt-3 pb-2 sm:px-8">
+                {/* ── 谱面排版：布局 / 疏密 / 行宽（只影响显示与导出，不进打印稿）
+                   排版是「这张谱怎么排」，与谱面同处一张纸，但导出时不入画。 */}
+                {score.length > 0 && (
+                  <div className="no-print flex w-full flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="text-[13px] tracking-wider text-stone-500">谱面</span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {LAYOUT_OPTIONS.map((o) => {
+                        const active = layoutPref.layout === o.id;
+                        return (
+                          <button
+                            key={o.id}
+                            onClick={() => setLayoutPref({ layout: o.id as ScoreLayout })}
+                            aria-pressed={active}
+                            title={o.hint}
+                            className={`min-h-[36px] rounded-md border px-2.5 text-[13px] tracking-wider transition-all ${
+                              active
+                                ? "border-stone-500 bg-stone-800/10 font-medium text-stone-900"
+                                : "border-stone-300 text-stone-600 hover:border-stone-500 hover:text-stone-900"
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="ml-auto flex items-center gap-2">
+                      <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
+                        疏密
+                        <select
+                          value={layoutPref.density}
+                          onChange={(e) =>
+                            setLayoutPref({
+                              density: e.target.value as ScoreDensity,
+                            })
+                          }
+                          aria-label="谱面疏密"
+                          title="音符之间的间距"
+                          className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
+                        >
+                          {DENSITY_OPTIONS.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-1 text-[13px] tracking-wider text-stone-500">
+                        行宽
+                        <select
+                          value={layoutPref.width}
+                          onChange={(e) =>
+                            setLayoutPref({
+                              width: e.target.value as ScoreWidth,
+                            })
+                          }
+                          aria-label="谱面行宽"
+                          title="一行能放多少音；宽档一屏看得更多"
+                          className="min-h-[36px] rounded-md border border-stone-300 bg-transparent px-2 text-[13px] tracking-wider text-stone-800 outline-none focus:border-amber-700/60"
+                        >
+                          {WIDTH_OPTIONS.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            <div
+              id="score-area"
+              ref={exportRef}
+              className={score.length === 0 ? "px-4 py-2 sm:px-8" : "px-4 py-6 sm:px-8 sm:py-8"}
+            >
+              <ScoreView
+                notes={score}
+                beatsPerBar={beatsPerBar}
+                layout={layoutPref.layout}
+                density={layoutPref.density}
+                onRemove={handleRemove}
+                onEdit={handleEdit}
+                onSeekLyric={handleSeekLyric}
+                onChangeDuration={handleChangeDuration}
+                editingIndex={editingIndex}
+                playingIndex={playingIndex ?? followHighlight}
+              />
+              {score.length === 0 ? (
+                /*
+                 * 空谱 = 首屏引导，只有这一处。
+                 *
+                 * 2026-11-29：此前这里写「暂无音符 · 载入示例」，上面另有一张
+                 * 「先听一首 / 开始打谱」的引导卡，两张卡都在教同一件事，
+                 * 还各自带一组示例入口——同一功能两份入口，正是「一屏很吵」的来源。
+                 *
+                 * 现在合并成一张纸上的三层：先听（最低门槛）→ 自己打（主路径）→
+                 * 折叠着给想深入的人看。纸面本身就是引导，不再额外叠卡片。
+                 */
+                <div className="py-4 text-center">
+                  <p className="text-[16px] leading-relaxed tracking-wider text-stone-600">
+                    这张谱还是空的
+                  </p>
+                  <p className="mt-1.5 text-[14px] tracking-wider text-stone-400">
+                    先听一首找找感觉，或者直接在下面的键盘上敲
+                  </p>
+
+                  {/*
+                   * 首屏必须有「减字」本身（2026-11-29）。
+                   *
+                   * 实测：此前整页从上到下没有任何一个减字——用户打开一个古琴打谱工具，
+                   * 看到的是「这张谱还是空的」和三个按钮，看不出这是做什么的。
+                   * 这个方块是这个产品唯一的独特产物，必须让它在第一屏被看见，
+                   * 而且要被**拆开讲**：不拆，用户只会觉得「这字体挺好看」。
+                   */}
+                  <div className="mt-6 border-y border-stone-200/80 py-5 text-left">
+                    <JianziAnatomy />
+                  </div>
+
+                  <div className="mx-auto mt-5 flex max-w-md flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={handleListenExample}
+                      className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
+                    >
+                      先听一首
+                    </button>
+                    <button
+                      type="button"
+                      onClick={jumpToKeyboard}
+                      className="min-h-[46px] flex-1 rounded-lg border border-amber-700/40 px-4 text-[15px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
+                    >
+                      开始打谱
+                    </button>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="text-[13px] tracking-wider text-stone-400">示例</span>
+                    {EXAMPLE_SCORES.slice(0, 3).map((ex) => (
+                      <button
+                        key={ex.id}
+                        onClick={() => handleLoadExample(ex.id)}
+                        className="min-h-[34px] rounded-md border border-stone-300/80 px-2.5 text-[13px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
+                      >
+                        {ex.title.replace("（片段）", "")}
+                      </button>
+                    ))}
+                  </div>
+
+                  <details className="mx-auto mt-5 max-w-md text-left">
+                    <summary className="cursor-pointer select-none text-[13px] tracking-wider text-stone-400">
+                      第一次用？看这几行
+                    </summary>
+                    <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-stone-500">
+                      <li>
+                        ·
+                        想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）
+                      </li>
+                      <li>· 想自己打：下面键盘点几下就出一个字</li>
+                      <li>· 整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面</li>
+                      <li>
+                        ·
+                        关于「打谱」：琴人说的打谱，是对着古谱考订版本、定节奏句读，最后得到一个定本；
+                        这里是帮你把这件事做得快一点（不用纸笔、随时能听能改），
+                        <strong className="font-semibold">不替你做判断</strong>
+                        ，也不是记谱排版软件
+                      </li>
+                    </ul>
+                  </details>
+                </div>
+              ) : (
+                <ExportFooter title={scoreTitle} tuning={tuningLabel} />
+              )}
+            </div>
+            {/*
+             * 工具栏始终显示，但**内容随有没有谱变化**。
+             *
+             * 2026-11-29 实测：空谱时这块 143px，里面「撤销 / 重做 / 标题 /
+             * 发布」全是灰的，只有「加载」与「示例」有用。而首次用户恰恰
+             * 需要「加载」——他可能已经有一首存在社区或本机了。
+             *
+             * 第一版我整块隐藏，7 条测试当场红：它们都在空谱时点「加载曲谱」。
+             * **隐藏了一个唯一有用的入口，去省一个禁用按钮的高度**，是错的。
+             * 现在改成组件内按 `hasNotes` 分别渲染（见 save-load-toolbar.tsx）。
+             */}
+            <div className="no-print border-t border-stone-200/80 px-4 py-3 sm:px-8">
               <SaveLoadToolbar
                 title={scoreTitle}
                 storageMode={storageMode}
@@ -1688,386 +1734,394 @@ export default function Home() {
                 onUndo={undo}
                 onRedo={redo}
               />
-        </div>
-      </div>
+            </div>
+          </div>
 
-      {/* 2026-11-28：「只想记一个字」引导已移除。它和主路径平排在首屏，
+          {/* 2026-11-28：「只想记一个字」引导已移除。它和主路径平排在首屏，
           两个入口同重量，正是「一页塞满功能」的来源。敲单字的能力仍在键盘区，
           需要图 / 矢量直接用工具栏的导出按钮，不必再放一张引导卡。 */}
 
-      <h2 className="sr-only">录入减字</h2>
-      {/* ── 主卡片 —— 宣纸质感 ── */}
-      <div
-        id="keyboard-area"
-        className="no-print mt-5 w-full scroll-mt-[72px] rounded-xl border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30 ty-panel"
-      >
-        {/* 卡片顶部装饰线（朱砂色） */}
-        <div className="ty-panel-accent" />
+          <h2 className="sr-only">录入减字</h2>
+          {/* ── 主卡片 —— 宣纸质感 ── */}
+          <div
+            id="keyboard-area"
+            className="no-print mt-5 w-full scroll-mt-[72px] rounded-xl border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30 ty-panel"
+          >
+            {/* 卡片顶部装饰线（朱砂色） */}
+            <div className="ty-panel-accent" />
 
-        <div className="p-5">
-          {editingIndex !== null && (
-            <div className="mb-3">
-              <div className="flex items-center justify-between">
-                <p className="text-[10px] tracking-wider text-amber-600/60">
-                  正在编辑第 {editingIndex + 1} 音 · 确认后更新
-                </p>
-                <button
-                  onClick={() => setEditingIndex(null)}
-                  className="text-[10px] tracking-wider text-stone-400 hover:text-stone-600 transition-colors underline underline-offset-2"
-                >
-                  取消编辑
-                </button>
-              </div>
-
-              {/* ── 联袂指法：与后一个音成组 ── */}
-              {editingIndex + 1 < score.length && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[9px] tracking-wider text-rose-700/70">
-                    与后一音联袂
-                  </span>
-                  {LIANMEI_OPTIONS.map((o) => {
-                    const linked = score[editingIndex].lianmei;
-                    const isThisHead =
-                      linked?.kind === o.kind &&
-                      linked.headId === score[editingIndex].id;
-                    const fits =
-                      lianmeiRelationInfo &&
-                      relationFits(o.kind, lianmeiRelationInfo.relation);
-                    return (
-                      <button
-                        key={o.kind}
-                        onClick={() => handleLinkLianmei(o.kind)}
-                        aria-pressed={isThisHead}
-                        title={o.hint}
-                        className={`px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border transition-all ${
-                          isThisHead
-                            ? "border-rose-500/60 bg-rose-100 text-rose-800"
-                            : fits
-                              ? "border-rose-400/30 text-rose-700/70 hover:border-rose-500/60"
-                              : "border-stone-400/30 text-stone-400"
-                        }`}
-                      >
-                        {o.kind}
-                      </button>
-                    );
-                  })}
-                  {score[editingIndex].lianmei && (
+            <div className="p-5">
+              {editingIndex !== null && (
+                <div className="mb-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10px] tracking-wider text-amber-600/60">
+                      正在编辑第 {editingIndex + 1} 音 · 确认后更新
+                    </p>
                     <button
-                      onClick={handleClearLianmei}
-                      className="px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border border-stone-400/30 text-stone-500 hover:text-stone-700 transition-all"
+                      onClick={() => setEditingIndex(null)}
+                      className="text-[10px] tracking-wider text-stone-400 hover:text-stone-600 transition-colors underline underline-offset-2"
                     >
-                      解组
+                      取消编辑
                     </button>
+                  </div>
+
+                  {/* ── 联袂指法：与后一个音成组 ── */}
+                  {editingIndex + 1 < score.length && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[9px] tracking-wider text-rose-700/70">
+                        与后一音联袂
+                      </span>
+                      {LIANMEI_OPTIONS.map((o) => {
+                        const linked = score[editingIndex].lianmei;
+                        const isThisHead =
+                          linked?.kind === o.kind && linked.headId === score[editingIndex].id;
+                        const fits =
+                          lianmeiRelationInfo && relationFits(o.kind, lianmeiRelationInfo.relation);
+                        return (
+                          <button
+                            key={o.kind}
+                            onClick={() => handleLinkLianmei(o.kind)}
+                            aria-pressed={isThisHead}
+                            title={o.hint}
+                            className={`px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border transition-all ${
+                              isThisHead
+                                ? "border-rose-500/60 bg-rose-100 text-rose-800"
+                                : fits
+                                  ? "border-rose-400/30 text-rose-700/70 hover:border-rose-500/60"
+                                  : "border-stone-400/30 text-stone-400"
+                            }`}
+                          >
+                            {o.kind}
+                          </button>
+                        );
+                      })}
+                      {score[editingIndex].lianmei && (
+                        <button
+                          onClick={handleClearLianmei}
+                          className="px-2 py-1 min-h-[32px] text-[10px] tracking-wider rounded border border-stone-400/30 text-stone-500 hover:text-stone-700 transition-all"
+                        >
+                          解组
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {lianmeiRelationInfo && (
+                    <p
+                      data-lianmei-relation
+                      className={`mt-1 text-[9px] tracking-wider ${
+                        lianmeiRelationInfo.relation === "不合"
+                          ? "text-rose-700/80"
+                          : "text-emerald-800/70"
+                      }`}
+                    >
+                      {lianmeiRelationInfo.description}
+                    </p>
                   )}
                 </div>
               )}
-              {lianmeiRelationInfo && (
-                <p
-                  data-lianmei-relation
-                  className={`mt-1 text-[9px] tracking-wider ${
-                    lianmeiRelationInfo.relation === "不合"
-                      ? "text-rose-700/80"
-                      : "text-emerald-800/70"
-                  }`}
-                >
-                  {lianmeiRelationInfo.description}
+
+              {/*
+               * 录入方式不再在这一页重复挂一份。
+               *
+               * 2026-11-28：原先这里塞了「简谱转减字」和「减字码入谱」两个完整录入器，
+               * 与 `/translate` 页是同一套组件——同一功能两份入口、两份状态，
+               * 主页因此变成「十二件事挤一屏」。现在这里只留一句指路，
+               * 录入在独立页做完后经 `workbench-bridge` 带回（该链路早已存在）。
+               */}
+              {/*
+               * 指路收成一行细字，不再是一块带边框的提示条。
+               *
+               * 键盘是这一页的主工作区，它上面每一块 40px 的横条都是从键盘抢走的
+               * 高度。这条信息（"整段简谱去另一页录"）只需要被看到一次，用一行
+               * 小字贴着键盘顶边即可，不值得单独占一个区块。
+               */}
+              {editingIndex === null && (
+                <p className="mb-3 text-[13px] leading-relaxed tracking-wider text-stone-500">
+                  整段简谱可以在{" "}
+                  <Link
+                    href="/translate"
+                    className="text-amber-800 underline underline-offset-2 hover:text-amber-950"
+                  >
+                    简谱转减字
+                  </Link>{" "}
+                  页录完带回
                 </p>
               )}
+
+              {/*
+               * key 随 editingIndex 变化强制键盘组件完全重建，确保 useState 初始值携带新数据。
+               * defaultNote 为 undefined 时键盘表现正常（追加模式）。
+               */}
+              <JianzipuKeyboard
+                key={editingIndex ?? "default"}
+                defaultNote={editingIndex !== null ? score[editingIndex] : undefined}
+                onAppend={handleAppend}
+              />
             </div>
-          )}
-
-          {/*
-           * 录入方式不再在这一页重复挂一份。
-           *
-           * 2026-11-28：原先这里塞了「简谱转减字」和「减字码入谱」两个完整录入器，
-           * 与 `/translate` 页是同一套组件——同一功能两份入口、两份状态，
-           * 主页因此变成「十二件事挤一屏」。现在这里只留一句指路，
-           * 录入在独立页做完后经 `workbench-bridge` 带回（该链路早已存在）。
-           */}
-          {/*
-           * 指路收成一行细字，不再是一块带边框的提示条。
-           *
-           * 键盘是这一页的主工作区，它上面每一块 40px 的横条都是从键盘抢走的
-           * 高度。这条信息（"整段简谱去另一页录"）只需要被看到一次，用一行
-           * 小字贴着键盘顶边即可，不值得单独占一个区块。
-           */}
-          {editingIndex === null && (
-            <p className="mb-3 text-[13px] leading-relaxed tracking-wider text-stone-500">
-              整段简谱可以在{" "}
-              <Link
-                href="/translate"
-                className="text-amber-800 underline underline-offset-2 hover:text-amber-950"
-              >
-                简谱转减字
-              </Link>{" "}
-              页录完带回
-            </p>
-          )}
-
-          {/*
-           * key 随 editingIndex 变化强制键盘组件完全重建，确保 useState 初始值携带新数据。
-           * defaultNote 为 undefined 时键盘表现正常（追加模式）。
-           */}
-          <JianzipuKeyboard
-            key={editingIndex ?? "default"}
-            defaultNote={editingIndex !== null ? score[editingIndex] : undefined}
-            onAppend={handleAppend}
-          />
-        </div>
-      </div>
-
-      <div className="w-full min-w-0 flex flex-col items-stretch">
-      {/*
-       * 演奏控制台默认收起（2026-11-28）。
-       *
-       * 速度/拍号/定弦/基准音是「调过一次就不再动」的设置，却常驻在首屏，
-       * 把真正高频的播放键挤在一堆滑杆中间。收起后首屏只留「播放 / 节拍」
-       * 一行，需要调的时候再展开。`<details>` 而不是自绘折叠：键盘与读屏
-       * 的展开语义浏览器已经处理好。
-       */}
-      <div id="sec-console" className="ty-panel no-print mt-4 w-full px-4 py-3">
-        <div className="mb-2 flex items-center gap-2">
-          <h2 className="ty-section-title">演奏控制台</h2>
-          <span className="ty-section-sub">速度 · 节拍 · 定弦 · 基准音</span>
-        </div>
-
-        {/* ── 播放 / 节拍 / 拍号：高频操作常驻，不进折叠 ── */}
-        <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-          <button
-            onClick={isPlaying ? handleStop : handlePlay}
-            disabled={score.length === 0}
-            aria-label={isPlaying ? "停止播放" : "播放"}
-            title={score.length === 0 ? "先敲一个音，或点上方「先听一首」载入示例曲，才能播放" : "空格键播放 / 停止"}
-            className="min-h-[44px] rounded-lg bg-amber-800 px-5 text-[14px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
-          >
-            {isPlaying ? "■ 停止" : "▶ 播放"}
-          </button>
-          <button
-            onClick={toggleMetronome}
-            aria-label={metronomeRunning ? "停止节拍器" : "启动节拍器"}
-            aria-pressed={metronomeRunning}
-            className={`min-h-[44px] rounded-lg border px-3 text-[14px] tracking-wider transition-all ${
-              metronomeRunning
-                ? "border-amber-600/60 bg-amber-800/30 text-amber-100"
-                : "border-amber-700/30 text-[var(--ty-aux)] hover:border-amber-600/50 hover:text-amber-100"
-            }`}
-          >
-            {metronomeRunning ? "■ 节拍中" : "节拍"}
-          </button>
-          <label className="flex cursor-pointer select-none items-center gap-1.5 text-[14px] tracking-wider text-[var(--ty-aux)]">
-            <input
-              type="checkbox"
-              checked={linkMetronome}
-              onChange={(e) => setLinkMetronome(e.target.checked)}
-              className="accent-amber-600"
-              aria-label="播放时联动节拍器"
-            />
-            播放带节拍
-          </label>
-          <span className="text-[14px] tracking-wider text-[var(--ty-aux)]">拍号</span>
-          <select
-            value={beatsPerBar}
-            onChange={(e) => setBeatsPerBar(parseInt(e.target.value, 10))}
-            aria-label="拍号"
-            className="min-h-[44px] rounded-lg border border-amber-700/25 bg-transparent px-2 text-[14px] tracking-wider text-amber-100/80 outline-none focus:border-amber-600/50"
-          >
-            <option value={3}>3/4</option>
-            <option value={4}>4/4</option>
-            <option value={6}>6/8</option>
-          </select>
-        </div>
-
-        {/* ── 拍点高亮（节拍器/联动播放时显示，重拍为朱砂色） ── */}
-        {metronomeRunning && (
-          <div className="no-print mb-2 flex w-full items-center justify-start gap-2" aria-hidden>
-            {Array.from({ length: beatsPerBar }, (_, i) => {
-              const active = currentBeat === i;
-              const isDown = i === 0;
-              return (
-                <span
-                  key={i}
-                  className={`inline-block rounded-full transition-all duration-100 ${
-                    active
-                      ? isDown
-                        ? "w-3.5 h-3.5 bg-[var(--vermillion)] shadow-[0_0_10px_var(--vermillion)]"
-                        : "w-3 h-3 bg-amber-300 shadow-[0_0_6px_var(--vermillion)]"
-                      : "w-3 h-3 bg-amber-700/30"
-                  }`}
-                />
-              );
-            })}
           </div>
-        )}
 
-        <details className="mt-1">
-          <summary className="cursor-pointer select-none text-[14px] tracking-wider text-[var(--ty-aux)]">
-            更多设置：速度 · 定弦 · 基准音
-          </summary>
-        <div className="ty-console mt-3">
-          {/* 导出选项（仅在有音符时显示） */}
-          {score.length > 0 && (
-        <div className="no-print w-full flex flex-wrap items-center justify-end gap-3">
-          <label className="flex items-center gap-1.5 text-[10px] tracking-wider text-amber-600/50 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={exportWithCountIn}
-              onChange={(e) => setExportWithCountIn(e.target.checked)}
-              aria-label="导出音频时包含 2 小节预备拍"
-              className="accent-amber-600"
-            />
-            导出音频含预备拍
-          </label>
-        </div>
-      )}
+          <div className="w-full min-w-0 flex flex-col items-stretch">
+            {/*
+             * 演奏控制台默认收起（2026-11-28）。
+             *
+             * 速度/拍号/定弦/基准音是「调过一次就不再动」的设置，却常驻在首屏，
+             * 把真正高频的播放键挤在一堆滑杆中间。收起后首屏只留「播放 / 节拍」
+             * 一行，需要调的时候再展开。`<details>` 而不是自绘折叠：键盘与读屏
+             * 的展开语义浏览器已经处理好。
+             */}
+            <div id="sec-console" className="ty-panel no-print mt-4 w-full px-4 py-3">
+              <div className="mb-2 flex items-center gap-2">
+                <h2 className="ty-section-title">演奏控制台</h2>
+                <span className="ty-section-sub">速度 · 节拍 · 定弦 · 基准音</span>
+              </div>
 
+              {/* ── 播放 / 节拍 / 拍号：高频操作常驻，不进折叠 ── */}
+              <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={isPlaying ? handleStop : handlePlay}
+                  disabled={score.length === 0}
+                  aria-label={isPlaying ? "停止播放" : "播放"}
+                  title={
+                    score.length === 0
+                      ? "先敲一个音，或点上方「先听一首」载入示例曲，才能播放"
+                      : "空格键播放 / 停止"
+                  }
+                  className="min-h-[44px] rounded-lg bg-amber-800 px-5 text-[14px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
+                >
+                  {isPlaying ? "■ 停止" : "▶ 播放"}
+                </button>
+                <button
+                  onClick={toggleMetronome}
+                  aria-label={metronomeRunning ? "停止节拍器" : "启动节拍器"}
+                  aria-pressed={metronomeRunning}
+                  className={`min-h-[44px] rounded-lg border px-3 text-[14px] tracking-wider transition-all ${
+                    metronomeRunning
+                      ? "border-amber-600/60 bg-amber-800/30 text-amber-100"
+                      : "border-amber-700/30 text-[var(--ty-aux)] hover:border-amber-600/50 hover:text-amber-100"
+                  }`}
+                >
+                  {metronomeRunning ? "■ 节拍中" : "节拍"}
+                </button>
+                <label className="flex cursor-pointer select-none items-center gap-1.5 text-[14px] tracking-wider text-[var(--ty-aux)]">
+                  <input
+                    type="checkbox"
+                    checked={linkMetronome}
+                    onChange={(e) => setLinkMetronome(e.target.checked)}
+                    className="accent-amber-600"
+                    aria-label="播放时联动节拍器"
+                  />
+                  播放带节拍
+                </label>
+                <span className="text-[14px] tracking-wider text-[var(--ty-aux)]">拍号</span>
+                <select
+                  value={beatsPerBar}
+                  onChange={(e) => setBeatsPerBar(parseInt(e.target.value, 10))}
+                  aria-label="拍号"
+                  className="min-h-[44px] rounded-lg border border-amber-700/25 bg-transparent px-2 text-[14px] tracking-wider text-amber-100/80 outline-none focus:border-amber-600/50"
+                >
+                  <option value={3}>3/4</option>
+                  <option value={4}>4/4</option>
+                  <option value={6}>6/8</option>
+                </select>
+              </div>
 
+              {/* ── 拍点高亮（节拍器/联动播放时显示，重拍为朱砂色） ── */}
+              {metronomeRunning && (
+                <div
+                  className="no-print mb-2 flex w-full items-center justify-start gap-2"
+                  aria-hidden
+                >
+                  {Array.from({ length: beatsPerBar }, (_, i) => {
+                    const active = currentBeat === i;
+                    const isDown = i === 0;
+                    return (
+                      <span
+                        key={i}
+                        className={`inline-block rounded-full transition-all duration-100 ${
+                          active
+                            ? isDown
+                              ? "w-3.5 h-3.5 bg-[var(--vermillion)] shadow-[0_0_10px_var(--vermillion)]"
+                              : "w-3 h-3 bg-amber-300 shadow-[0_0_6px_var(--vermillion)]"
+                            : "w-3 h-3 bg-amber-700/30"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              )}
 
-      {/* ── 速度（BPM）调节 ── */}
-      <div className="no-print w-full flex items-center gap-3 py-1.5">
-        <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
-          速度 {bpm} BPM
-        </span>
-        <input
-          type="range"
-          min={40}
-          max={200}
-          step={1}
-          value={bpm}
-          onChange={(e) => setBpm(parseInt(e.target.value, 10))}
-          aria-label="播放速度（BPM）"
-          className="flex-1 accent-amber-600 h-2"
-        />
-      </div>
+              <details className="mt-1">
+                <summary className="cursor-pointer select-none text-[14px] tracking-wider text-[var(--ty-aux)]">
+                  更多设置：速度 · 定弦 · 基准音
+                </summary>
+                <div className="ty-console mt-3">
+                  {/* 导出选项（仅在有音符时显示） */}
+                  {score.length > 0 && (
+                    <div className="no-print w-full flex flex-wrap items-center justify-end gap-3">
+                      <label className="flex items-center gap-1.5 text-[10px] tracking-wider text-amber-600/50 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={exportWithCountIn}
+                          onChange={(e) => setExportWithCountIn(e.target.checked)}
+                          aria-label="导出音频时包含 2 小节预备拍"
+                          className="accent-amber-600"
+                        />
+                        导出音频含预备拍
+                      </label>
+                    </div>
+                  )}
 
-      {/* ── 定弦（调式）：七根空弦各自的音高。同一组减字换定弦就换音高，
+                  {/* ── 速度（BPM）调节 ── */}
+                  <div className="no-print w-full flex items-center gap-3 py-1.5">
+                    <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
+                      速度 {bpm} BPM
+                    </span>
+                    <input
+                      type="range"
+                      min={40}
+                      max={200}
+                      step={1}
+                      value={bpm}
+                      onChange={(e) => setBpm(parseInt(e.target.value, 10))}
+                      aria-label="播放速度（BPM）"
+                      className="flex-1 accent-amber-600 h-2"
+                    />
+                  </div>
+
+                  {/* ── 定弦（调式）：七根空弦各自的音高。同一组减字换定弦就换音高，
              所以它跟基准音是两个独立维度：定弦定弦间音程，基准音定整体高低。 ── */}
-      <div className="no-print mt-1 w-full flex items-center gap-3 py-1.5">
-        <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
-          定弦
-        </span>
-        <select
-          value={tuning}
-          onChange={(e) => setTuning(e.target.value as TuningId)}
-          aria-label="定弦（调式）"
-          title={`${getTuningById(tuning).hint}\n切换只影响之后录入时按哪种定弦反推音高；已录入音符的简谱不会被改写。保存时随谱一起存。`}
-          className="px-2 py-1 min-h-[44px] text-[10px] tracking-wider rounded border border-amber-700/20 bg-transparent text-amber-100/70 outline-none focus:border-amber-600/50"
-        >
-          {TUNINGS.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <span className="flex-1 truncate text-[10px] tracking-wider text-amber-600/40">
-          {getTuningById(tuning).alias}
-        </span>
-      </div>
+                  <div className="no-print mt-1 w-full flex items-center gap-3 py-1.5">
+                    <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
+                      定弦
+                    </span>
+                    <select
+                      value={tuning}
+                      onChange={(e) => setTuning(e.target.value as TuningId)}
+                      aria-label="定弦（调式）"
+                      title={`${getTuningById(tuning).hint}\n切换只影响之后录入时按哪种定弦反推音高；已录入音符的简谱不会被改写。保存时随谱一起存。`}
+                      className="px-2 py-1 min-h-[44px] text-[10px] tracking-wider rounded border border-amber-700/20 bg-transparent text-amber-100/70 outline-none focus:border-amber-600/50"
+                    >
+                      {TUNINGS.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="flex-1 truncate text-[10px] tracking-wider text-amber-600/40">
+                      {getTuningById(tuning).alias}
+                    </span>
+                  </div>
 
-      {/* ── 基准音（A4）调节：古琴常整床偏低，按自己琴上的实际音高设 ── */}
-      <div className="no-print mt-1 w-full flex items-center gap-3 py-1.5">
-        <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
-          基准音 {concertPitch} Hz
-        </span>
-        <input
-          type="range"
-          min={CONCERT_PITCH_MIN}
-          max={CONCERT_PITCH_MAX}
-          step={1}
-          value={concertPitch}
-          onChange={(e) => setConcertPitch(parseInt(e.target.value, 10))}
-          aria-label="基准音（A4 频率 Hz）"
-          className="flex-1 accent-amber-600 h-2"
-        />
-        <button
-          onClick={() => setConcertPitch(CONCERT_PITCH_DEFAULT)}
-          disabled={concertPitch === CONCERT_PITCH_DEFAULT}
-          className="shrink-0 rounded border border-amber-700/25 px-2 py-0.5 text-[10px] tracking-wider text-amber-700/60 transition-colors hover:text-amber-900 disabled:opacity-30 disabled:hover:text-amber-700/60"
-          title={concertPitch === CONCERT_PITCH_DEFAULT ? "当前已是标准音高 A4=440" : "回到标准音高 A4=440"}
-        >
-          标准
-        </button>
-      </div>
-        </div>
-        </details>
-      </div>
+                  {/* ── 基准音（A4）调节：古琴常整床偏低，按自己琴上的实际音高设 ── */}
+                  <div className="no-print mt-1 w-full flex items-center gap-3 py-1.5">
+                    <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
+                      基准音 {concertPitch} Hz
+                    </span>
+                    <input
+                      type="range"
+                      min={CONCERT_PITCH_MIN}
+                      max={CONCERT_PITCH_MAX}
+                      step={1}
+                      value={concertPitch}
+                      onChange={(e) => setConcertPitch(parseInt(e.target.value, 10))}
+                      aria-label="基准音（A4 频率 Hz）"
+                      className="flex-1 accent-amber-600 h-2"
+                    />
+                    <button
+                      onClick={() => setConcertPitch(CONCERT_PITCH_DEFAULT)}
+                      disabled={concertPitch === CONCERT_PITCH_DEFAULT}
+                      className="shrink-0 rounded border border-amber-700/25 px-2 py-0.5 text-[10px] tracking-wider text-amber-700/60 transition-colors hover:text-amber-900 disabled:opacity-30 disabled:hover:text-amber-700/60"
+                      title={
+                        concertPitch === CONCERT_PITCH_DEFAULT
+                          ? "当前已是标准音高 A4=440"
+                          : "回到标准音高 A4=440"
+                      }
+                    >
+                      标准
+                    </button>
+                  </div>
+                </div>
+              </details>
+            </div>
 
-      {/*
-       * 慢练与跟弹默认收起（2026-11-28）。
-       *
-       * 它只在「已经有谱、要开始练」时才用得上；空谱时把一整块分句按钮
-       * 铺在页面上，对第一次打开的人只是噪声。折叠后首屏干净，
-       * 会练琴的人多点一下就能展开，且状态（句号、档位、进度）都在。
-       */}
-      <details id="sec-practice" className="no-print mt-4 w-full rounded-xl border border-amber-700/20 bg-[#1b1a18]/80 px-4 py-3">
-        <summary className="flex cursor-pointer list-none items-center gap-2">
-          <h2 className="ty-section-title">慢练与跟弹</h2>
-          <span className="ty-section-sub">逐句慢练 · 听你弹得准不准</span>
-        </summary>
-        <div className="mt-3">
-      {/* ── 逐句慢练：按气口切出来的句，点一句就连弹三遍 ── */}
-      <PhrasePractice
-        phrases={scorePhrases}
-        bpm={bpm}
-        tempo={practiceTempo}
-        activeIndex={activePracticeIndex}
-        joinTo={activeJoinTo}
-        joinedTempo={activeJoinTo !== null ? (activePractice?.tempo ?? null) : null}
-        selectedIndex={practiceIndex}
-        pass={practicePass}
-        repeat={activePractice?.repeat ?? PRACTICE_REPEATS}
-        progress={phraseProgress}
-        onTempoChange={setPracticeTempo}
-        onStart={practicePhrase}
-        onStop={stopPractice}
-        onJoin={practiceJoin}
-      />
+            {/*
+             * 慢练与跟弹默认收起（2026-11-28）。
+             *
+             * 它只在「已经有谱、要开始练」时才用得上；空谱时把一整块分句按钮
+             * 铺在页面上，对第一次打开的人只是噪声。折叠后首屏干净，
+             * 会练琴的人多点一下就能展开，且状态（句号、档位、进度）都在。
+             */}
+            <details
+              id="sec-practice"
+              className="no-print mt-4 w-full rounded-xl border border-amber-700/20 bg-[#1b1a18]/80 px-4 py-3"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-2">
+                <h2 className="ty-section-title">慢练与跟弹</h2>
+                <span className="ty-section-sub">逐句慢练 · 听你弹得准不准</span>
+              </summary>
+              <div className="mt-3">
+                {/* ── 逐句慢练：按气口切出来的句，点一句就连弹三遍 ── */}
+                <PhrasePractice
+                  phrases={scorePhrases}
+                  bpm={bpm}
+                  tempo={practiceTempo}
+                  activeIndex={activePracticeIndex}
+                  joinTo={activeJoinTo}
+                  joinedTempo={activeJoinTo !== null ? (activePractice?.tempo ?? null) : null}
+                  selectedIndex={practiceIndex}
+                  pass={practicePass}
+                  repeat={activePractice?.repeat ?? PRACTICE_REPEATS}
+                  progress={phraseProgress}
+                  onTempoChange={setPracticeTempo}
+                  onStart={practicePhrase}
+                  onStop={stopPractice}
+                  onJoin={practiceJoin}
+                />
 
-      {/* ── 跟弹判定：关掉参考音，只听你弹得准不准 ── */}
-      <FollowPlayPanel
-        notes={score}
-        phrase={practiceIndex !== null ? scorePhrases[practiceIndex] : undefined}
-        bpm={bpm}
-        tempo={practiceTempo}
-        concertPitch={concertPitch}
-        tuning={tuning}
-        onBeforeStart={handleFollowBeforeStart}
-        onPass={handleFollowPass}
-        onLog={handleFollowLog}
-        onHighlight={setFollowHighlight}
-      />
-        </div>
-      </details>
+                {/* ── 跟弹判定：关掉参考音，只听你弹得准不准 ── */}
+                <FollowPlayPanel
+                  notes={score}
+                  phrase={practiceIndex !== null ? scorePhrases[practiceIndex] : undefined}
+                  bpm={bpm}
+                  tempo={practiceTempo}
+                  concertPitch={concertPitch}
+                  tuning={tuning}
+                  onBeforeStart={handleFollowBeforeStart}
+                  onPass={handleFollowPass}
+                  onLog={handleFollowLog}
+                  onHighlight={setFollowHighlight}
+                />
+              </div>
+            </details>
 
-      {/* 2026-11-28：社区后端设置搬到 /settings。这里只保留加载对话框（打谱的一部分）。 */}
+            {/* 2026-11-28：社区后端设置搬到 /settings。这里只保留加载对话框（打谱的一部分）。 */}
 
-      {/* ── 加载对话框 ── */}
-      <LoadDialog
-        key={showLoadDialog ? "load-open" : "load-closed"}
-        open={showLoadDialog}
-        onClose={() => setShowLoadDialog(false)}
-        tabs={loadTabs}
-        onLoad={handleLoadScore}
-        onDelete={handleDeleteScore}
-        onClaim={handleClaimScore}
-        // 与星标同理：举报接口要求登录，未登录就别画一个点了必然 401 的按钮
-        onReport={getCurrentUserId() ? handleReportScore : undefined}
-        onMigrate={handleMigrateLocalToCommunity}
-        migrating={migrating}
-        migrateMsg={migrateMsg}
-        favoriteIds={favoriteIds}
-        // 未登录不传回调 = 对话框不画星标。收藏接口要求登录态，
-        // 画一个点了必然 401 的星星，比不画更让人怀疑功能坏了。
-        onToggleFavorite={getCurrentUserId() ? handleToggleFavorite : undefined}
-        onCommunitySortChange={handleCommunitySortChange}
-        onCommunityFilterChange={handleCommunityFilterChange}
-      />
+            {/* ── 加载对话框 ── */}
+            <LoadDialog
+              key={showLoadDialog ? "load-open" : "load-closed"}
+              open={showLoadDialog}
+              onClose={() => setShowLoadDialog(false)}
+              tabs={loadTabs}
+              onLoad={handleLoadScore}
+              onDelete={handleDeleteScore}
+              onClaim={handleClaimScore}
+              // 与星标同理：举报接口要求登录，未登录就别画一个点了必然 401 的按钮
+              onReport={getCurrentUserId() ? handleReportScore : undefined}
+              onMigrate={handleMigrateLocalToCommunity}
+              migrating={migrating}
+              migrateMsg={migrateMsg}
+              favoriteIds={favoriteIds}
+              // 未登录不传回调 = 对话框不画星标。收藏接口要求登录态，
+              // 画一个点了必然 401 的星星，比不画更让人怀疑功能坏了。
+              onToggleFavorite={getCurrentUserId() ? handleToggleFavorite : undefined}
+              onCommunitySortChange={handleCommunitySortChange}
+              onCommunityFilterChange={handleCommunityFilterChange}
+            />
+          </div>
+        </main>
 
-
-      </div>
-      </main>
-
-      <SiteFooter />
-      <BackToTop />
+        <SiteFooter />
+        <BackToTop />
       </div>
     </>
   );

@@ -26,7 +26,7 @@
  * 截图会漂——哪天渲染改了，图上还是旧的，而且没人看得出来。
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { JianziBlock } from "./jianzi-block";
 import type { JianziState } from "@/lib/types";
 
@@ -112,19 +112,102 @@ const SLOT_GLOW: Record<Part["slot"], string> = {
  *
  * 桌面是「左字右表」，手机是上下堆叠——拆字本身要能在大字旁边
  * 指清楚位置，挤成两列就没法看了。
+ *
+ * # 「像小人一样」（2026-12-03）
+ *
+ * 这个方块是产品唯一不可替代的产物。静态摆着，用户只会觉得「字体挺好看」；
+ * 让他看见它**在动**，才会意识到这不是一个汉字，是一个活的机构。
+ *
+ * 动法四条，全都小到不破坏字形识别：
+ *
+ * 1. 入场：一条扫描线从上到下过一遍（像在「读」这个字），
+ *    四个角标接着 1→4 依次盖章落下。
+ * 2. 待机：标本框的辉光呼吸（6.5s）——不是闪烁，是呼吸，让人知道它是「开着」的。
+ * 3. 指针在字上移动：整个字跟着指针往那个方向抬 3px、转 1.2度，
+ *    同时两个 HUD 角往外张开一点。这是「小人」的那点活气。
+ * 4. 指针进到右边某一行：字的对应象限亮起来，角标记变实心。
+ *
+ * 所有位移都写在 CSS 里并且能被 prefers-reduced-motion 一次性关掉；
+ * 第 3 条用 ref 直写 style，不经过 React state——指针每动 1px 就重渲染
+ * 一次整个组件，会让这个本来就在首屏的东西变得比动画本身还卡。
  */
 export function JianziAnatomy() {
   /** 当前指到第几维（null = 没有指任何一维）。 */
   const [active, setActive] = useState<number | null>(null);
 
+  const frameRef = useRef<HTMLDivElement>(null);
+  const glyphRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * 指针跟动。
+   *
+   * 归一化到 -1~1 再乘最大位移，而不是直接用像素偏移：
+   * 用像素的话在手机（168px）上一个小手势就把字甩出去 20px，字形当场认不出。
+   */
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    // 触屏的 pointermove 是滑动手势，不是「指到哪」——跟动会让字在滑动时乱扭。
+    if (e.pointerType === "touch") return;
+    const frame = frameRef.current;
+    const glyph = glyphRef.current;
+    if (!frame || !glyph) return;
+
+    const rect = frame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+    const ny = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+
+    frame.setAttribute("data-live", "");
+    glyph.style.transform = `translate3d(${(nx * 3).toFixed(2)}px, ${(ny * 3).toFixed(
+      2,
+    )}px, 0) rotate(${(nx * 1.2).toFixed(2)}deg)`;
+  }
+
+  function handlePointerLeave() {
+    frameRef.current?.removeAttribute("data-live");
+    // 置空而不是写 translate3d(0,0,0)：置空后交还给 CSS 的 transition，
+    // 从当前角度「弹」回原位，而不是瞬移。
+    if (glyphRef.current) glyphRef.current.style.transform = "";
+  }
+
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-7">
       {/* 左：一个大减字，四角标 + 象限高亮 */}
-      <div className="relative shrink-0">
+      <div
+        ref={frameRef}
+        className="ty-anatomy-frame relative shrink-0"
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+      >
         <div
           className="relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
-          style={{ width: "clamp(120px, 15vw, 168px)", height: "clamp(120px, 15vw, 168px)" }}
+          style={{
+            width: "clamp(120px, 15vw, 168px)",
+            height: "clamp(120px, 15vw, 168px)",
+          }}
         >
+          {/*
+           * 扫描线：入场时从上到下过一次，1.4s 结束，不循环。
+           * 循环的扫描线是监控大屏的语汇，不是书法的。
+           */}
+          <span aria-hidden className="ty-anatomy-scan" />
+
+          {/*
+           * 巡游：四个象限在入场末段依次亮一下（1 → 2 → 3 → 4）。
+           * 两个意义：一是把角标与象限连起来（光就落在被编号的那一角），
+           * 二是演示「一个方块 = 四个角」——这比扫描线更在讲内容。
+           * 延迟接在角标盖章之后（后者 420ms 起、隔 140ms），
+           * 所以读到的顺序是：读字 → 编号 → 逐角指认。
+           */}
+          <div aria-hidden className="ty-anatomy-tour">
+            {PARTS.map((p, i) => (
+              <span
+                key={p.slot}
+                className={SLOT_GLOW[p.slot]}
+                style={{ animationDelay: `${980 + i * 220}ms` }}
+              />
+            ))}
+          </div>
+
           {/* 高亮层垫在字下面，不遮笔画 */}
           {active !== null && (
             <span
@@ -132,15 +215,20 @@ export function JianziAnatomy() {
               className={`pointer-events-none absolute bg-amber-500/12 ${SLOT_GLOW[PARTS[active].slot]}`}
             />
           )}
-          <JianziBlock state={DEMO} fontSize="clamp(72px, 9vw, 104px)" />
+          <div ref={glyphRef} className="ty-anatomy-glyph">
+            <JianziBlock state={DEMO} fontSize="clamp(72px, 9vw, 104px)" />
+          </div>
         </div>
         {PARTS.map((p, i) => (
           <span
             key={p.slot}
             aria-hidden
-            className={`absolute ${SLOT_POS[p.slot]} flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium transition-colors ${
-              active === i ? "bg-amber-700 text-[var(--paper)]" : "bg-stone-800/85 text-[var(--paper)]"
+            className={`ty-anatomy-badge absolute ${SLOT_POS[p.slot]} flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium transition-colors ${
+              active === i
+                ? "bg-amber-700 text-[var(--paper)]"
+                : "bg-stone-800/85 text-[var(--paper)]"
             }`}
+            style={{ animationDelay: `${420 + i * 140}ms` }}
           >
             {i + 1}
           </span>
