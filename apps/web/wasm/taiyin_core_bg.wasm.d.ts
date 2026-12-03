@@ -37,6 +37,7 @@ export const lianmei_relation: (a: number, b: number) => [number, number];
 export const link_lianmei: (a: number, b: number) => [number, number];
 export const lookup_pinyin: (a: number, b: number) => [number, number];
 export const normalize_lianmei: (a: number, b: number) => [number, number];
+export const notation_place_pitches: (a: number, b: number) => [number, number];
 export const parse_jianpu: (a: number, b: number) => [number, number];
 export const parse_jianzi_text: (a: number, b: number) => [number, number];
 export const parse_rapid_input: (a: number, b: number) => [number, number];

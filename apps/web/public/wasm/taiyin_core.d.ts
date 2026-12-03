@@ -1,6 +1,10 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
+ * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
+ */
+export function get_jianpu_units(input_json: string): string;
+/**
  * 减字 → 实际音高与简谱唱名 —— 物理模型只在 Rust 一份。
  *
  * 输入 JSON: `{"stringNumber":4,"toneType":"按","hui":9,"fenFraction":null,
@@ -32,16 +36,24 @@ export function board_dots(input_json: string): string;
  */
 export function board_dot_at(input_json: string): string;
 /**
- * 按拍号切分小节 —— 返回**边界**，不返回音符。
+ * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
  *
- * 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
- * 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+ * 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
+ * 或 `{"match":null}`。
  *
- * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
- * 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
- * （简谱、歌词、编辑态那些与切分无关）。
+ * 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
+ * 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
+ * 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
+ *
+ * 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
+ * 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
+ * pitchOkRatio、offset、passed、summary）
+ *
+ * 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
+ * 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
  */
-export function group_into_bars(input_json: string): string;
+export function judge_take(input_json: string): string;
 /**
  * 采样流切音 —— 音量台阶 + 静音断续（不看音高跳变）。
  *
@@ -110,11 +122,16 @@ export function explain_jianzi(input_json: string): string;
  */
 export function short_caption(input_json: string): string;
 /**
- * 徽位 + 分位的位置描述（供前端同步渲染路径复用同一套文案）。
+ * 按拍号切分小节 —— 返回**边界**，不返回音符。
  *
- * 输入：`{"hui":"七","fen":"六分"}`；输出：`"七徽六分 · 七徽与八徽之间，过七徽 6 成"`
+ * 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
+ * 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+ *
+ * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
+ * （简谱、歌词、编辑态那些与切分无关）。
  */
-export function describe_hui_position(input_json: string): string;
+export function group_into_bars(input_json: string): string;
 /**
  * 拍号标签 → 每小节拍数。`"6/8"` 返回 6（不是 3，与节拍器语义一致）。
  */
@@ -177,24 +194,11 @@ export function lookup_pinyin(input_json: string): string;
  */
 export function recognize_sheet(input_json: string): string;
 /**
- * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
+ * 徽位 + 分位的位置描述（供前端同步渲染路径复用同一套文案）。
  *
- * 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
- * 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
- * 或 `{"match":null}`。
- *
- * 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
- * 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
- * 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
- *
- * 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
- * 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
- * pitchOkRatio、offset、passed、summary）
- *
- * 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
- * 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
+ * 输入：`{"hui":"七","fen":"六分"}`；输出：`"七徽六分 · 七徽与八徽之间，过七徽 6 成"`
  */
-export function judge_take(input_json: string): string;
+export function describe_hui_position(input_json: string): string;
 /**
  * 编排结果的一句话文案（「已编排：少 3 次换弦、少 2 次音色切换」）。
  *
@@ -209,9 +213,10 @@ export function describe_arrangement(input_json: string): string;
  */
 export function describe_phrases(input_json: string): string;
 /**
- * 5 个谱面结构记号及其释义。
+ * 本月范围。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
  */
-export function structure_marks(): string;
+export function practice_month_range(input_json: string): string;
 /**
  * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
  * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
@@ -247,14 +252,13 @@ export function practice_next_tempo(input_json: string): string;
  */
 export function practice_nearest_tempo(input_json: string): string;
 /**
- * 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
- * → `{"key":"local|花非花|12"}`。
- */
-export function practice_score_progress_key(input_json: string): string;
-/**
  * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
  */
 export function translate_jianpu_to_jianzi(input_json: string): string;
+/**
+ * 5 个谱面结构记号及其释义。
+ */
+export function structure_marks(): string;
 /**
  * 减字状态 → 字体可渲染的减字文本（「大九勾四」）。
  *
@@ -335,10 +339,10 @@ export function format_score_text(input_json: string): string;
  */
 export function practice_week_range(input_json: string): string;
 /**
- * 本月范围。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ * 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
+ * → `{"key":"local|花非花|12"}`。
  */
-export function practice_month_range(input_json: string): string;
+export function practice_score_progress_key(input_json: string): string;
 /**
  * 记一条成绩（只升不降）。输入 `{"prevBest":0.8,"tempo":0.9}`
  * → `{"changed":true,"best":0.9}`；没升档时 `changed:false` 且 `best` 是原值。
@@ -370,28 +374,27 @@ export function practice_sticking_points(input_json: string): string;
  */
 export function translate_jianpu_sequence_to_jianzi(input_json: string): string;
 /**
- * 整段简谱的**全局指法编排**（Viterbi 动态规划）。
+ * 把一首「外来谱」的绝对音高搬进 1=F 简谱网格（转谱的第一段）。
  *
- * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
- * 输出 JSON:
- * `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
- *   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
- *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}]}`
+ * 输入 JSON: `{"pitches": [60, 62, 64], "fifths": 0}`
+ * 输出 JSON: `{"offset": 5, "keyOffset": 5, "octaveOffset": 0,
+ *             "notes": [{"number": 1, "octave": 0}, null],
+ *             "issues": [{"index": 1, "midi": 61, "reason": "chromatic"}]}`
  *
- * 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
- * 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
- * 换取整句少换把、少跨弦。两个字段（候选 / 选中）出自同一次计算，
- * 前端照单全收，不需要按索引去猜另一份数据。
- *
- * `stats` / `greedy_stats` 是同一段简谱两条路径的活动量（换弦、同指挪位、
- * 技法切换），界面据此把「编排到底省了什么」说成琴人能懂的话；
- * `identical_to_greedy` 让界面在没有改善时不必硬夸。
- *
- * `phrases` 是按气口切出来的乐句（前一个音留了两拍及以上即为一处气口），
- * 逐句带上 `start` / `end`（**输入数组**的下标，含两端）、音数与活动量。
- * 长曲一句一句练，界面据此标出「第几句」以及哪一句最赶。
+ * `notes` 与 `pitches` **等长**：表示不了的音是 `null`，不是被剔掉——
+ * 时值与歌词都靠下标对齐，压缩一个音会让后面全部错位一格。
  */
-export function arrange_jianpu_sequence_to_jianzi(input_json: string): string;
+export function notation_place_pitches(input_json: string): string;
+/**
+ * 联袂成组归一化 —— 清掉删除/插入后不成立的联袂关系。
+ *
+ * 输入 JSON: `{"notes":[{"id":"a","lianmei":{"kind":"同声","headId":"a"}}]}`
+ * 输出 JSON: `{"notes":[...],"changed":false}`
+ *
+ * `changed == false` 时调用方应沿用原数组引用：渲染路径每帧都会跑它，
+ * 每次返回新数组会让 React 认为谱面一直在变。
+ */
+export function normalize_lianmei(input_json: string): string;
 /**
  * 解析所有成立的联袂组。输入 `{"notes":[...]}` → `{"groups":[...]}`。
  */
@@ -443,9 +446,28 @@ export function duration_to_beats(input_json: string): string;
  */
 export function parse_jianpu(input_json: string): string;
 /**
- * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
+ * 整段简谱的**全局指法编排**（Viterbi 动态规划）。
+ *
+ * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
+ * 输出 JSON:
+ * `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
+ *   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
+ *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}]}`
+ *
+ * 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
+ * 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
+ * 换取整句少换把、少跨弦。两个字段（候选 / 选中）出自同一次计算，
+ * 前端照单全收，不需要按索引去猜另一份数据。
+ *
+ * `stats` / `greedy_stats` 是同一段简谱两条路径的活动量（换弦、同指挪位、
+ * 技法切换），界面据此把「编排到底省了什么」说成琴人能懂的话；
+ * `identical_to_greedy` 让界面在没有改善时不必硬夸。
+ *
+ * `phrases` 是按气口切出来的乐句（前一个音留了两拍及以上即为一处气口），
+ * 逐句带上 `start` / `end`（**输入数组**的下标，含两端）、音数与活动量。
+ * 长曲一句一句练，界面据此标出「第几句」以及哪一句最赶。
  */
-export function get_jianpu_units(input_json: string): string;
+export function arrange_jianpu_sequence_to_jianzi(input_json: string): string;
 /**
  * 按时值切句 —— 谱面画「第 N 句」、按句循环慢练都要用同一组句界。
  *
@@ -516,16 +538,6 @@ export function parse_rapid_input(input_json: string): string;
  * 输出 JSON: `{"散":["rightAction","stringNumber","structureMark"],"泛":[...],"按":[...]}`
  */
 export function get_rapid_slots(): string;
-/**
- * 联袂成组归一化 —— 清掉删除/插入后不成立的联袂关系。
- *
- * 输入 JSON: `{"notes":[{"id":"a","lianmei":{"kind":"同声","headId":"a"}}]}`
- * 输出 JSON: `{"notes":[...],"changed":false}`
- *
- * `changed == false` 时调用方应沿用原数组引用：渲染路径每帧都会跑它，
- * 每次返回新数组会让 React 认为谱面一直在变。
- */
-export function normalize_lianmei(input_json: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -567,6 +579,7 @@ export interface InitOutput {
   readonly link_lianmei: (a: number, b: number) => [number, number];
   readonly lookup_pinyin: (a: number, b: number) => [number, number];
   readonly normalize_lianmei: (a: number, b: number) => [number, number];
+  readonly notation_place_pitches: (a: number, b: number) => [number, number];
   readonly parse_jianpu: (a: number, b: number) => [number, number];
   readonly parse_jianzi_text: (a: number, b: number) => [number, number];
   readonly parse_rapid_input: (a: number, b: number) => [number, number];

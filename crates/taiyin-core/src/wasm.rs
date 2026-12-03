@@ -55,6 +55,23 @@ pub fn translate_jianpu_sequence_to_jianzi(input_json: &str) -> String {
     serde_json::json!({ "candidates_per_note": result }).to_string()
 }
 
+/// 把一首「外来谱」的绝对音高搬进 1=F 简谱网格（转谱的第一段）。
+///
+/// 输入 JSON: `{"pitches": [60, 62, 64], "fifths": 0}`
+/// 输出 JSON: `{"offset": 5, "keyOffset": 5, "octaveOffset": 0,
+///             "notes": [{"number": 1, "octave": 0}, null],
+///             "issues": [{"index": 1, "midi": 61, "reason": "chromatic"}]}`
+///
+/// `notes` 与 `pitches` **等长**：表示不了的音是 `null`，不是被剔掉——
+/// 时值与歌词都靠下标对齐，压缩一个音会让后面全部错位一格。
+#[wasm_bindgen]
+pub fn notation_place_pitches(input_json: &str) -> String {
+    match crate::notation::place_json(input_json) {
+        Ok(out) => out,
+        Err(e) => json_error(&e),
+    }
+}
+
 /// 整段简谱的**全局指法编排**（Viterbi 动态规划）。
 ///
 /// 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
