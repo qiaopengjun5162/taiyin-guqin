@@ -1047,3 +1047,106 @@ ready 之后渲染，条带则先铺 14 根中性占位条（`PLACEHOLDER_CELLS`
 **还剩什么**：到这一节为止，`docs/rust-migration-phase0.md` 里记录的代码侧待办**清零**。
 下一批如果还要往核心搬，得先回答「它有没有跨端消费者 / 在不在每帧路径上 / 风险在不在
 实现语言里」（§18.3 三条），而不是按「前端越薄越好」硬推。
+
+## 21. 批 3 续：`practice-progress` 档位口径归位核心（2026-12-03）
+
+§20.6 刚写下「待办清零」，这一节又动了刀，所以先说清楚它**不是新需求**：§20 把练琴记录的
+日历口径搬走了，却把**同一个面板的另一半口径**（每句练到第几档）留在了 TS。
+结果是这张卡片上一半的数字由 Rust 算、一半由 JS 算——两个来源各自都对，合起来没人能保证同源。
+
+按 §18.3 三条自查，它不该沿用「待办清零」的结论：
+
+| 问题 | 回答 |
+| --- | --- |
+| 跨端消费者 | 现在只有网页一端。**这一条不成立**，不为它编理由 |
+| 在不在每帧路径上 | 不在。全部由点击、一遍走完、判定通过这些**事件**触发；`stickingPoints` 只在 `useMemo` 里按状态变化重算，与已走 WASM 的句界同频 |
+| 风险在不在实现语言里 | **在**。旧数据里的 0.75×、「0 档」在 JS 里是 falsy、`recordTempo` 要保住对象引用让 React 跳过重渲染——这三处全是语言细节，抄第二份必然分叉 |
+
+### 21.1 迁走的东西
+
+新模块 `crates/taiyin-core/src/practice_progress.rs`（550 行，其中 18 个单测），
+`wasm.rs` 加 10 个小导出（`practice_tempo_ladder` / `_is_cleared` / `_next_tempo` /
+`_nearest_tempo` / `_score_progress_key` / `_record_tempo` / `_join_tempo` /
+`_cleared_count` / `_next_uncleared_index` / `_sticking_points`）。
+
+| 核心函数 | 顶掉的 TS | 口径要点 |
+| --- | --- | --- |
+| `TEMPO_LADDER` | 同名常量 | 等距 0.1；判定一律读核心，TS 那份只用来铺按钮 |
+| `is_cleared` | `isCleared` | `>= 1 - 1e-6`；`NaN` 不满足 `>=`，与 JS 一致 |
+| `next_tempo` | `nextTempo` | **第一个严格更大的档位**，不是下标 +1：旧数据 0.75 → 0.8，不能退回 0.7 |
+| `nearest_tempo` | `nearestTempo` | 吸附到最近档；`0.65` 的实际落点见 21.2① |
+| `score_progress_key` | `scoreProgressKey` | `id\|曲名\|音数`，曲名两端空格不计；降级时是**空串** |
+| `record_tempo` | `recordTempo` | 只升不降；返回 `Option`，`None` 让薄壳保住原对象引用 |
+| `join_tempo` | `joinTempo` | 取两句里更慢的；0（没练过）按手选档位算 |
+| `cleared_count` / `next_uncleared_index` | 同名 | 未记过的句子按 0 处理 |
+| `sticking_points` | `stickingPoints` | 练过、未到原速；档位升序、同档按谱面顺序；`limit <= 0` 不限制 |
+
+`apps/web/src/lib/practice-progress.ts` 从 189 行变成 246 行（**又长了一点**）：
+口径换成一道 `CORE` 类型化门面 + `callCore`，剩下的仍是 `localStorage` 那一层，一行没动。
+
+### 21.2 迁移中撞到的三件事
+
+① **「等距」在浮点上不存在。** `nearestTempo(0.65)` 看着该落 0.6，实际落 0.7：
+`0.7 - 0.65 = 0.04999999999999993`，`0.65 - 0.6 = 0.050000000000000044`。
+Rust 与 JS 在这一点上**行为完全相同**，所以断言写的是「等于核心的行为」，
+注释也写明「不是这里新换的规矩」——把注释写成「等距取更慢那档」会是句漂亮但不真的话。
+
+② **`serde_json::json!` 的键序是字典序，不是书写序。** `{"changed":true,"best":0.9}`
+实际输出成 `{"best":0.9,"changed":true}`。桥接测试因此改用 `Value` 比较而不是比字符串：
+调用方一律 `JSON.parse`，键序本来就不是契约，比字符串等于把一个不存在的承诺钉进测试。
+
+③ **薄壳的降级把失败变得安静，连测试都会被它骗。** 见 L-043：
+测试里那行 `const KEY = scoreProgressKey(...)` 写在**模块级**，执行时引擎还没起来，
+拿到降级值 `""`；于是「存进去能读回来」「内容坏了当没练过」全部写到同一个空键上，
+彼此覆盖、各自绿。修法是把 KEY 挪进 `beforeAll` 并断言非空。
+
+### 21.3 降级方向：一律朝「没练过」退化
+
+`practice-log` 的降级可以「返回空」因为空是真值（SSR 时记录确实读不到）。
+这里不行——面板在，用户在看，每个函数都得选一个方向。选法是同一个：
+
+| 函数 | 降级值 | 为什么是这个方向 |
+| --- | --- | --- |
+| `isCleared` | `false` | 不凭空画出「已到原速」的朱砂线 |
+| `nextTempo` | `null` | 按钮变不可点，好过按一个跳错方向的档 |
+| `nearestTempo` | 原样返回 | 吸附只是修饰，不自作主张抬档 |
+| `scoreProgressKey` | `""` | 空键从来没被写过，读回 `{}`；换成 `local\|\|0` 会让这份谱读到**另一份谱**的成绩 |
+| `recordTempo` | 原引用 | 不覆盖已有记录，也不引发重渲染 |
+| `joinTempo` | 手选档位 | 那是人刚刚亲手拨上去的 |
+| `clearedCount` | `0` | 少报成绩，不多报 |
+| `nextUnclearedIndex` | `0`（有句子时） | 让人从开头再走一遍，而不是说「全过了，没什么可练」 |
+| `stickingPoints` | `[]` | 编不出理由的「卡点」没有可用价值 |
+
+一句话：**整套 UI 的风险不是「少报」，是「假报」。**
+
+### 21.4 档梯仍是两份，但有一行对照
+
+`TEMPO_LADDER` 留在 TS 是没法避免的：它在 `TEMPO_LADDER.map(...)` 里铺按钮，
+静态导出预渲染那一帧也必须拿得到值——从 WASM 读意味着 SSR 直接崩。
+所以保留两份，另加一条真值对照：
+
+```ts
+expect(coreTempoLadder()).toEqual([...TEMPO_LADDER]);
+```
+
+它补的是「等距 0.1」那条断言的漏：只比间距的话，整条表往上挪 0.1 也照样绿。
+`coreTempoLadder()` 在引擎未就绪时返回 `null` 而不是 `[]`，就是为了让这条断言**红得起来**。
+
+### 21.5 验收
+
+| 项 | 结果 |
+| --- | --- |
+| Rust 单测 | `cargo test --lib practice_progress` **18 passed**；全 crate **451 passed** |
+| WASM | 重建三份产物 + `wasm-manifest.json`（源码 30 个文件）；探针胶水 **67 个导出** |
+| 前端单测 | 全量 **125 文件 / 1652 例**（迁移前 1645） |
+| 覆盖率 | **94.49 / 91.6 / 84.23 / 92.86**（阈值 94/91/84/92；分支比 §20.6 的 84.26 低 0.03，来自薄壳新增的降级分支） |
+| 其它闸门 | `cargo fmt --check`、`clippy -D warnings`、`tsc --noEmit`、`eslint --max-warnings 0`、`just verify-contracts`（Agent 文档 / 对外数字）、`verify-wasm-fresh`、`verify-wasm` 全绿 |
+
+### 21.6 边界
+
+- `readProgress` / `writeProgress` **不迁**：直接摸 `localStorage`，是浏览器事实不是口径，
+  与「时区留在 JS」同一条边界。
+- `TEMPO_LADDER` 留在 TS（见 21.4），靠一行对照而不是靠人记得。
+- 这一批**没有**降低任何阈值、没有加 `#[allow]`、没有 `catch` 掉新增的异常路径。
+- 迁移前先把 18 条 vitest 用例跑成基线；迁移后 Rust 侧 18 条 + 前端 25 条（原 18 条 +
+  档梯对照 1 条 + 降级契约 6 条），不是「换了个地方重写一遍」。
