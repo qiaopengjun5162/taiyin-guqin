@@ -856,3 +856,107 @@ pub fn practice_last_gap_days(input_json: &str) -> String {
         Err(e) => json_error(&e),
     }
 }
+
+// ──────────────────────────────────────────────
+// 逐句慢练的档位口径（2026-12-03 从 practice-progress.ts 迁入）
+// ──────────────────────────────────────────────
+//
+// 同样是「小函数、各自导出」：慢练面板要档梯、要「再快一档」、要卡点列表，
+// 三条路径用的判定完全不同。包成一个 `practice_plan` 会让调用方每次多拿
+// 它不用的东西，也会把「卡点取前几个」这种展示决策挪进核心。
+//
+// 前端只剩两件事：`localStorage` 的读写（浏览器事实），以及把档梯铺成按钮。
+
+/// 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
+#[wasm_bindgen]
+pub fn practice_tempo_ladder() -> String {
+    match crate::practice_progress::tempo_ladder_json() {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
+#[wasm_bindgen]
+pub fn practice_is_cleared(input_json: &str) -> String {
+    match crate::practice_progress::is_cleared_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
+#[wasm_bindgen]
+pub fn practice_next_tempo(input_json: &str) -> String {
+    match crate::practice_progress::next_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+#[wasm_bindgen]
+pub fn practice_nearest_tempo(input_json: &str) -> String {
+    match crate::practice_progress::nearest_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
+/// → `{"key":"local|花非花|12"}`。
+#[wasm_bindgen]
+pub fn practice_score_progress_key(input_json: &str) -> String {
+    match crate::practice_progress::score_progress_key_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 记一条成绩（只升不降）。输入 `{"prevBest":0.8,"tempo":0.9}`
+/// → `{"changed":true,"best":0.9}`；没升档时 `changed:false` 且 `best` 是原值。
+#[wasm_bindgen]
+pub fn practice_record_tempo(input_json: &str) -> String {
+    match crate::practice_progress::record_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
+/// → `{"tempo":0.7}`。
+#[wasm_bindgen]
+pub fn practice_join_tempo(input_json: &str) -> String {
+    match crate::practice_progress::join_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
+#[wasm_bindgen]
+pub fn practice_cleared_count(input_json: &str) -> String {
+    match crate::practice_progress::cleared_count_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
+#[wasm_bindgen]
+pub fn practice_next_uncleared_index(input_json: &str) -> String {
+    match crate::practice_progress::next_uncleared_index_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
+/// → `{"points":[{"index":1,"best":0.6},…]}`。
+#[wasm_bindgen]
+pub fn practice_sticking_points(input_json: &str) -> String {
+    match crate::practice_progress::sticking_points_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}

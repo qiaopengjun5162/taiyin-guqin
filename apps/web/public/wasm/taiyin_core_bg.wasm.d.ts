@@ -16,12 +16,7 @@ export const detect_pitch: (a: number, b: number) => [number, number];
 export const duration_to_beats: (a: number, b: number) => [number, number];
 export const encode_jianzi_batch: (a: number, b: number) => [number, number];
 export const encode_midi: (a: number, b: number) => [number, number, number, number];
-export const encode_wav: (
-  a: number,
-  b: number,
-  c: number,
-  d: number,
-) => [number, number, number, number];
+export const encode_wav: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const explain_jianzi: (a: number, b: number) => [number, number];
 export const find_concordance: (a: number, b: number) => [number, number];
 export const format_score_text: (a: number, b: number) => [number, number, number, number];
@@ -45,11 +40,21 @@ export const normalize_lianmei: (a: number, b: number) => [number, number];
 export const parse_jianpu: (a: number, b: number) => [number, number];
 export const parse_jianzi_text: (a: number, b: number) => [number, number];
 export const parse_rapid_input: (a: number, b: number) => [number, number];
+export const practice_cleared_count: (a: number, b: number) => [number, number];
+export const practice_is_cleared: (a: number, b: number) => [number, number];
+export const practice_join_tempo: (a: number, b: number) => [number, number];
 export const practice_last_gap_days: (a: number, b: number) => [number, number];
 export const practice_month_range: (a: number, b: number) => [number, number];
+export const practice_nearest_tempo: (a: number, b: number) => [number, number];
+export const practice_next_tempo: (a: number, b: number) => [number, number];
+export const practice_next_uncleared_index: (a: number, b: number) => [number, number];
 export const practice_recent_days: (a: number, b: number) => [number, number];
+export const practice_record_tempo: (a: number, b: number) => [number, number];
+export const practice_score_progress_key: (a: number, b: number) => [number, number];
+export const practice_sticking_points: (a: number, b: number) => [number, number];
 export const practice_streak_days: (a: number, b: number) => [number, number];
 export const practice_summarize: (a: number, b: number) => [number, number];
+export const practice_tempo_ladder: () => [number, number];
 export const practice_week_range: (a: number, b: number) => [number, number];
 export const puzi_to_note: (a: number, b: number) => [number, number];
 export const recognize_sheet: (a: number, b: number) => [number, number];

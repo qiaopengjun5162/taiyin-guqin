@@ -231,6 +231,27 @@ export function practice_recent_days(input_json: string): string;
  */
 export function practice_last_gap_days(input_json: string): string;
 /**
+ * 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
+ */
+export function practice_tempo_ladder(): string;
+/**
+ * 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
+ */
+export function practice_is_cleared(input_json: string): string;
+/**
+ * 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
+ */
+export function practice_next_tempo(input_json: string): string;
+/**
+ * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+ */
+export function practice_nearest_tempo(input_json: string): string;
+/**
+ * 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
+ * → `{"key":"local|花非花|12"}`。
+ */
+export function practice_score_progress_key(input_json: string): string;
+/**
  * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
  */
 export function translate_jianpu_to_jianzi(input_json: string): string;
@@ -294,11 +315,7 @@ export function encode_midi(input_json: string): Uint8Array;
  * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
  * 用户只会看到「打不开」。
  */
-export function encode_wav(
-  samples: Float32Array,
-  channels: number,
-  sample_rate: number,
-): Uint8Array;
+export function encode_wav(samples: Float32Array, channels: number, sample_rate: number): Uint8Array;
 /**
  * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
  *
@@ -322,6 +339,29 @@ export function practice_week_range(input_json: string): string;
  * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
  */
 export function practice_month_range(input_json: string): string;
+/**
+ * 记一条成绩（只升不降）。输入 `{"prevBest":0.8,"tempo":0.9}`
+ * → `{"changed":true,"best":0.9}`；没升档时 `changed:false` 且 `best` 是原值。
+ */
+export function practice_record_tempo(input_json: string): string;
+/**
+ * 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
+ * → `{"tempo":0.7}`。
+ */
+export function practice_join_tempo(input_json: string): string;
+/**
+ * 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
+ */
+export function practice_cleared_count(input_json: string): string;
+/**
+ * 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
+ */
+export function practice_next_uncleared_index(input_json: string): string;
+/**
+ * 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
+ * → `{"points":[{"index":1,"best":0.6},…]}`。
+ */
+export function practice_sticking_points(input_json: string): string;
 /**
  * 将一串简谱音符批量翻译为候选减字。
  *
@@ -506,12 +546,7 @@ export interface InitOutput {
   readonly duration_to_beats: (a: number, b: number) => [number, number];
   readonly encode_jianzi_batch: (a: number, b: number) => [number, number];
   readonly encode_midi: (a: number, b: number) => [number, number, number, number];
-  readonly encode_wav: (
-    a: number,
-    b: number,
-    c: number,
-    d: number,
-  ) => [number, number, number, number];
+  readonly encode_wav: (a: number, b: number, c: number, d: number) => [number, number, number, number];
   readonly explain_jianzi: (a: number, b: number) => [number, number];
   readonly find_concordance: (a: number, b: number) => [number, number];
   readonly format_score_text: (a: number, b: number) => [number, number, number, number];
@@ -535,11 +570,21 @@ export interface InitOutput {
   readonly parse_jianpu: (a: number, b: number) => [number, number];
   readonly parse_jianzi_text: (a: number, b: number) => [number, number];
   readonly parse_rapid_input: (a: number, b: number) => [number, number];
+  readonly practice_cleared_count: (a: number, b: number) => [number, number];
+  readonly practice_is_cleared: (a: number, b: number) => [number, number];
+  readonly practice_join_tempo: (a: number, b: number) => [number, number];
   readonly practice_last_gap_days: (a: number, b: number) => [number, number];
   readonly practice_month_range: (a: number, b: number) => [number, number];
+  readonly practice_nearest_tempo: (a: number, b: number) => [number, number];
+  readonly practice_next_tempo: (a: number, b: number) => [number, number];
+  readonly practice_next_uncleared_index: (a: number, b: number) => [number, number];
   readonly practice_recent_days: (a: number, b: number) => [number, number];
+  readonly practice_record_tempo: (a: number, b: number) => [number, number];
+  readonly practice_score_progress_key: (a: number, b: number) => [number, number];
+  readonly practice_sticking_points: (a: number, b: number) => [number, number];
   readonly practice_streak_days: (a: number, b: number) => [number, number];
   readonly practice_summarize: (a: number, b: number) => [number, number];
+  readonly practice_tempo_ladder: () => [number, number];
   readonly practice_week_range: (a: number, b: number) => [number, number];
   readonly puzi_to_note: (a: number, b: number) => [number, number];
   readonly recognize_sheet: (a: number, b: number) => [number, number];
@@ -563,26 +608,21 @@ export interface InitOutput {
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
 /**
- * Instantiates the given `module`, which can either be bytes or
- * a precompiled `WebAssembly.Module`.
- *
- * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
- *
- * @returns {InitOutput}
- */
+* Instantiates the given `module`, which can either be bytes or
+* a precompiled `WebAssembly.Module`.
+*
+* @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+*
+* @returns {InitOutput}
+*/
 export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
 
 /**
- * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
- * for everything else, calls `WebAssembly.instantiate` directly.
- *
- * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
- *
- * @returns {Promise<InitOutput>}
- */
-export default function __wbg_init(
-  module_or_path?:
-    | { module_or_path: InitInput | Promise<InitInput> }
-    | InitInput
-    | Promise<InitInput>,
-): Promise<InitOutput>;
+* If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+* for everything else, calls `WebAssembly.instantiate` directly.
+*
+* @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+*
+* @returns {Promise<InitOutput>}
+*/
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:ebb068d13ea1e4049052975b75daef0cfd9ca498363a20d0c55f1cb85e7324a2",
+  "sourceFingerprint": "sha256:b562bc1eeaa37265d1bac0b7d8a2e6d1ac68fda08ef2d47672adfd1cbf07ab02",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",
@@ -27,6 +27,7 @@
     "crates/taiyin-core/src/play_along.rs",
     "crates/taiyin-core/src/playback.rs",
     "crates/taiyin-core/src/practice_log.rs",
+    "crates/taiyin-core/src/practice_progress.rs",
     "crates/taiyin-core/src/props.rs",
     "crates/taiyin-core/src/puzi.rs",
     "crates/taiyin-core/src/score_text.rs",
@@ -35,12 +36,12 @@
     "crates/taiyin-core/src/wav.rs"
   ],
   "wasm": {
-    "bytes": 614279,
-    "sha256": "c6fa8f68e4479409db57ae793ad5a1d56c53f808e584585b743957c8aa134d58"
+    "bytes": 645274,
+    "sha256": "6c2f396eee4d9f8a2486b186b046c06e6dd370b1f770184b023de06ed9debb0b"
   },
   "glue": {
-    "bytes": 57228,
-    "sha256": "3c90b61cd5e888ef86b57eeab8786de22361272bb8ff33faced7f945e670ab27"
+    "bytes": 63942,
+    "sha256": "7db81a9127c52139ad33bc6e36292ecdc344f57ea1f82947b33b2991d9fb642e"
   },
   "publicExports": [
     "analyze_jianzi_frequency",
@@ -82,11 +83,21 @@
     "parse_jianpu",
     "parse_jianzi_text",
     "parse_rapid_input",
+    "practice_cleared_count",
+    "practice_is_cleared",
+    "practice_join_tempo",
     "practice_last_gap_days",
     "practice_month_range",
+    "practice_nearest_tempo",
+    "practice_next_tempo",
+    "practice_next_uncleared_index",
     "practice_recent_days",
+    "practice_record_tempo",
+    "practice_score_progress_key",
+    "practice_sticking_points",
     "practice_streak_days",
     "practice_summarize",
+    "practice_tempo_ladder",
     "practice_week_range",
     "puzi_to_note",
     "recognize_sheet",
