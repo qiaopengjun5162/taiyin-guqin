@@ -664,6 +664,27 @@ function describe_phrases(input_json) {
 }
 
 /**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+function practice_week_range(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_week_range(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * 本月范围。输入 `{"date":"2026-12-03"}`，
  * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
  * @param {string} input_json
@@ -815,26 +836,6 @@ function practice_next_tempo(input_json) {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.practice_next_tempo(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
- * @param {string} input_json
- * @returns {string}
- */
-function practice_nearest_tempo(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_nearest_tempo(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1094,18 +1095,49 @@ function format_score_text(input_json) {
 }
 
 /**
- * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * 印刷段头要写的字。
+ *
+ * 输入：`{"titles":[null,"入慢"]}`
+ * 输出：`{"headings":["一","二、入慢"]}`
+ *
+ * 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算（同一张编号表），
+ * 前端不另抄一份「一二三」——否则纸上写「三」、导出文本写「四」时没人会发现。
  * @param {string} input_json
  * @returns {string}
  */
-function practice_week_range(input_json) {
+function score_section_headings(input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.score_section_headings(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+function practice_nearest_tempo(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_week_range(ptr0, len0);
+        const ret = wasm.practice_nearest_tempo(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1852,6 +1884,7 @@ module.exports = {
   describe_hui_position,
   describe_arrangement,
   describe_phrases,
+  practice_week_range,
   practice_month_range,
   practice_summarize,
   practice_streak_days,
@@ -1860,7 +1893,6 @@ module.exports = {
   practice_tempo_ladder,
   practice_is_cleared,
   practice_next_tempo,
-  practice_nearest_tempo,
   translate_jianpu_to_jianzi,
   structure_marks,
   jianzi_to_text,
@@ -1870,7 +1902,8 @@ module.exports = {
   encode_midi,
   encode_wav,
   format_score_text,
-  practice_week_range,
+  score_section_headings,
+  practice_nearest_tempo,
   practice_score_progress_key,
   practice_record_tempo,
   practice_join_tempo,

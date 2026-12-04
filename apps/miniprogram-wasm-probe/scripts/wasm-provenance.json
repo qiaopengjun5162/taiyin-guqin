@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:cc1b23135137b8c8fa5378f51638d349c80e130927d121c0e5a004b2dac64952",
+  "sourceFingerprint": "sha256:cfa8099508062ccb257d800ac95c8300c92388a6e0f4259e568ac142014fe0bf",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",
@@ -37,12 +37,12 @@
     "crates/taiyin-core/src/wav.rs"
   ],
   "wasm": {
-    "bytes": 657230,
-    "sha256": "16410c1fe744f2c8fb44636c00e4bb14810f47078425ef6a1cbedbae7ee53670"
+    "bytes": 660078,
+    "sha256": "735a19f9db2c5c4b25d30b3f92d21776e97364bf8fe204f1aba1dc72cc40de3f"
   },
   "glue": {
-    "bytes": 65101,
-    "sha256": "6622f7c4d7ce29c3bab7e98e33841a88e169bebb4136f5e29988cfbd3c04d447"
+    "bytes": 66201,
+    "sha256": "e5ffc92f3de0c1c443400d79d085e975f307d67a2dedc4ae9651200ee69481fd"
   },
   "publicExports": [
     "analyze_jianzi_frequency",
@@ -106,6 +106,7 @@
     "recognize_single",
     "right_action_info",
     "score_puzi_summary",
+    "score_section_headings",
     "segment_notes",
     "segment_sheet",
     "short_caption",

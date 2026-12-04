@@ -976,13 +976,54 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
     size: A4 portrait;
   }
 
+  /* 整张纸都是纸色。
+   *
+   * `color-scheme: light` 是必需的：layout 里声明了 `colorScheme: "dark"`
+   * （屏幕上确实是深墨底），打印时浏览器用它在**整页铺一层 #121212**，
+   * 再画 body 的背景——于是纸上是一块米色矩形浮在墨底上。
+   * 首条填充指令就是 `.0706 .0706 .0706 rg`（= #121212），2026-12-04 自 PDF
+   * 内容流里读出来的。声明 light 后画布底色就不再是墨色。
+   */
+  html {
+    color-scheme: light !important;
+    background: #f8f3eb !important;
+  }
+
   body {
     background: #f8f3eb !important;
     color: #1c1b1a !important;
   }
 
-  /* 只打印乐谱区：其余（品牌印章、工具栏、导出选项）连同布局空白一并隔离，
-     避免谱纸顶部留出大段空当。visibility 而非 display，是不动 #score-area 内部排版。 */
+  /* `.no-print` 在组件里用了二十多处（导航、存取栏、键盘、滚动提示），
+     却一直没有定义过：旧写法靠下面那条 `body * { visibility: hidden }` 兜底，
+     元素看不见，**但还占着版面高度**——一首八音的小谱印出三页、后两页全白
+     （2026-12-04 用 Chromium 打 A4 实测，`pdfinfo` 报 Pages: 3）。
+     补上定义，让这些元素连同它们占的高度一起消失。 */
+  .no-print {
+    display: none !important;
+  }
+
+  /* 只打印乐谱区：把「不含 #score-area 的整棵子树」从排版里摘掉。
+     用 display 而不是 visibility，页面高度才等于谱纸高度、分页才准。
+     `:not(#score-area *)` 保住谱面内部的元素；`:has()` 不可用的浏览器会丢弃
+     这一条，退回下面的 visibility 方案——仍然印得对，只是可能多出空白页。 */
+  body *:not(#score-area):not(#score-area *):not(:has(#score-area)) {
+    display: none !important;
+  }
+
+  /* 包着谱纸的祖先（卡片、页容器、main）只留下定位作用：圆角、描边、投影、
+     内边距都是屏幕上的装饰，印到纸上就是纸外面又套了一张纸。
+     留白交给 @page 的边距。 */
+  body *:has(#score-area) {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  /* 兜底，也是 `:has()` 不可用时的退路 */
   body * {
     visibility: hidden;
   }
@@ -990,17 +1031,16 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   #score-area * {
     visibility: visible;
   }
+
+  /* 谱纸回到正常文档流：旧写法把它绝对定位到 (0,0)，内容比一页高的谱
+     在分页时会被裁掉或重叠。让它跟着文档流走，浏览器才知道在哪断页。 */
   #score-area {
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static;
+    display: block;
     width: 100%;
     max-width: 100% !important;
     margin: 0 !important;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -1008,11 +1048,45 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   #score-area [data-note-column] {
     page-break-inside: avoid;
     break-inside: avoid;
+    /* 正在编辑 / 正在播放的记号不上纸：焦点环与选中底色只是在说
+       「刚才点了哪个音」，照着弹的人不需要这张便条。 */
+    box-shadow: none !important;
+    background-color: transparent !important;
+  }
+
+  /* 谱面容器自带一层 `--paper`（#f5efe6），而整页纸是 #f8f3eb：色差很小但看得见，
+     印出来是一块比纸略深的矩形，像贴了一页便签。纸上只有一张纸。 */
+  #score-area [data-score-layout] {
+    background-color: transparent !important;
   }
 
   /* 小节换行 / 等宽小节：一个小节整体不跨页。音符列已经单独设了 avoid，
      但只设音符会出现「一节的前半页尾、后半页首」——小节线跟着断，读谱会断句。 */
   #score-area [data-bar-group] {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* 谱头不能与谱分家：谱头留在页尾、段首那一行被挤到下一页，
+     印出来的第一页就是一张无主的纸。 */
+  #score-area [data-print-score-head] {
+    page-break-after: avoid;
+    break-after: avoid;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* 段头不能孤行：段号落在页尾、段首那一音翻到页首，读谱的人会把段断错。
+     （浏览器对 break-after: avoid 的支持不一致，两条都写。） */
+  #score-area [data-section-heading] {
+    page-break-after: avoid;
+    break-after: avoid;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* 后记是一整段，被劈成两半就不再是一段话 */
+  #score-area [data-print-score-postscript] {
     page-break-inside: avoid;
     break-inside: avoid;
   }
@@ -1026,13 +1100,14 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
     -webkit-print-color-adjust: exact;
   }
 
+  /* 屏幕上那层金色/朱砂的装饰底色（`body::after` 的三团径向渐变 + blur）
+     会被打印出来：旧规则只换了 `content`，`inset: 0`、渐变和 `filter` 都还在，
+     于是每页纸上都浮着几团脏影子。纸上什么都不该有——署名由谱尾的
+     `ExportFooter` 印在正文末尾，不需要这一层。 */
   body::after {
-    content: "太音智能 · 减字谱排版";
-    position: fixed;
-    bottom: 10mm;
-    right: 12mm;
-    font-size: 8pt;
-    color: #999;
-    font-family: "Noto Serif SC", serif;
+    content: none;
+    background: none !important;
+    filter: none !important;
+    animation: none !important;
   }
 }

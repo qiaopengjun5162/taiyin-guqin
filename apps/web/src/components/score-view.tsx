@@ -53,6 +53,7 @@ export function ScoreView({
   showNoteIndex = true,
   editingIndex,
   playingIndex,
+  printHeadings,
 }: {
   notes: NoteColumn[];
   beatsPerBar?: number;
@@ -73,6 +74,14 @@ export function ScoreView({
   showNoteIndex?: boolean;
   editingIndex?: number | null;
   playingIndex?: number | null;
+  /**
+   * 纸上要印的段头（`noteIndex → "一、入慢"`）。
+   *
+   * 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算出来
+   * （`sectionHeadingsByNote`），组件自己不产段号、也不抄一张编号表。
+   * 不给或引擎未就绪就退化为「只有段名」。
+   */
+  printHeadings?: ReadonlyMap<number, string>;
 }) {
   /*
    * 空谱：什么都不画。
@@ -145,7 +154,13 @@ export function ScoreView({
         const label = sectionLabel(note);
         // 段头通栏：flex-wrap 里占满一整行，下一音自然另起一行
         if (label)
-          flat.push(<SectionHeading key={`sec-${index}`} label={label} />);
+          flat.push(
+            <SectionHeading
+              key={`sec-${index}`}
+              label={label}
+              printed={printHeadings?.get(index)}
+            />,
+          );
         flat.push(renderColumn(note, index));
       });
     });
@@ -160,8 +175,11 @@ export function ScoreView({
        * 小节是不可拆的原子，拆开它画一条通栏线，就把一整节劈成两半。
        * 代价是段头可能比段首那一音早半个小节出现——比起把谱拆碎，这更合细看。
        */
-      const head = bar.notes.find((note) => note.section);
+      const headAt = bar.notes.findIndex((note) => note.section);
+      const head = headAt >= 0 ? bar.notes[headAt] : null;
       const label = head ? sectionLabel(head) : null;
+      const printed =
+        headAt >= 0 ? printHeadings?.get(bar.startIndex + headAt) : undefined;
       const group = (
         <BarGroup
           key={`bar-group-${barIndex}`}
@@ -178,7 +196,11 @@ export function ScoreView({
       if (!label) return [group];
       return [
         <Fragment key={`sec-${barIndex}`}>
-          <SectionHeading label={label} grid={layout === "equal"} />
+          <SectionHeading
+            label={label}
+            printed={printed}
+            grid={layout === "equal"}
+          />
         </Fragment>,
         group,
       ];
@@ -437,11 +459,22 @@ function sectionLabel(note: NoteColumn): string | null {
 /**
  * 段头 —— 一段开始的地方。
  *
- * 谱面上只写段名、不写段号「一、二、三」：编号的算法在核心
- * （`score_text.rs::chinese_ordinal`），纸上那份文本谱才有。屏幕上再抄一份，
- * 同一张表就有两个副本：哪边改了，屏幕上的「三」就会和纸上的「四」打架。
+ * 屏幕上只写段名、不写段号「一、二、三」：编号的算法在核心
+ * （`score_text.rs::chinese_ordinal`），屏幕上再抄一份，同一张表就有两个副本。
+ *
+ * 纸上是另一回事：印出来的谱是**给别人照着弹**的，「第二段」得能一眼点到。
+ * 所以打印时把核心算好的段号印上（`printed`），屏幕文案同时隐藏。
+ * 段号仍然只有一份——它从核心来，不在这里算。
  */
-function SectionHeading({ label, grid }: { label: string; grid?: boolean }) {
+function SectionHeading({
+  label,
+  printed,
+  grid,
+}: {
+  label: string;
+  printed?: string;
+  grid?: boolean;
+}) {
   return (
     <div
       data-section-heading
@@ -452,7 +485,12 @@ function SectionHeading({ label, grid }: { label: string; grid?: boolean }) {
     >
       <span className="h-px flex-1 bg-amber-700/20" />
       <span className="whitespace-nowrap text-[11px] tracking-[0.18em] text-amber-800/70">
-        {label}
+        {printed && (
+          <span data-section-heading-print className="hidden print:inline">
+            {printed}
+          </span>
+        )}
+        <span className={printed ? "print:hidden" : undefined}>{label}</span>
       </span>
       <span className="h-px flex-1 bg-amber-700/20" />
     </div>
@@ -626,9 +664,9 @@ function NoteColumnView({
         </span>
       )}
 
-      {/* 序号 */}
+      {/* 序号：屏幕上的定位刻度（「第 4 个音」），照着弹的纸上不需要它。 */}
       {showIndex && (
-        <span className="text-[8px] text-stone-400/40 mb-0.5 leading-none">
+        <span className="mb-0.5 text-[8px] leading-none text-stone-400/40 print:hidden">
           {index + 1}
         </span>
       )}

@@ -177,6 +177,39 @@ pub fn format_json(input_json: &str) -> Result<String, String> {
     format_score(&req.notes, &req.options)
 }
 
+/// 印刷段头要写的字。输入 `{"titles":[null,"入慢"]}`，
+/// 输出 `{"headings":["一","二、入慢"]}`。
+///
+/// 屏幕上的段头只写段名（`入慢`），纸上的谱要带段号（`一、入慢`）——
+/// 段号是顺序算出来的，**同一张编号表只能有一个主人**。前端自己想印段号时
+/// 来问核心，而不是在 TS 里再抄一份「一二三」：抄了之后纸上写「三」、
+/// 导出文本写「四」的那天，没人会发现。
+///
+/// `titles` 与段头一一对应，`null` 表示「有段无题」（只印段号）。
+pub fn headings_json(input_json: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct HeadingTitles {
+        #[serde(default)]
+        titles: Vec<Option<String>>,
+    }
+
+    let req: HeadingTitles =
+        serde_json::from_str(input_json).map_err(|e| format!("段头参数解析失败：{e}"))?;
+    let headings: Vec<String> = req
+        .titles
+        .iter()
+        .enumerate()
+        .map(|(index, title)| {
+            let mark = SectionMark {
+                title: title.clone(),
+            };
+            section_heading(&mark, index + 1)
+        })
+        .collect();
+    serde_json::to_string(&serde_json::json!({ "headings": headings }))
+        .map_err(|e| format!("段头序列化失败：{e}"))
+}
+
 /// 一段的四行（简谱 / 减字 / 歌词 / 码）。
 ///
 /// 分段的做法就是「攒一段、落一段」：段首把上一段落下来再写段头，
@@ -539,6 +572,55 @@ mod tests {
         .to_string();
         let text = format_json(&input).unwrap();
         assert!(text.contains("一、引子"), "{text}");
+    }
+
+    #[test]
+    fn print_headings_come_from_the_same_numbering_table() {
+        // 纸上（`headings_json`）与文本（`format_json`）是两条出口，编号只能有一张表。
+        // 同一份段标记分别喂给两边，逐条对齐——哪边改了编号规则都会红。
+        let input = serde_json::json!({
+            "notes": [
+                {"jianpuNumber": "1", "duration": "四分", "jianzi": {},
+                 "section": {"title": "引子"}},
+                {"jianpuNumber": "2", "duration": "四分", "jianzi": {}},
+                {"jianpuNumber": "3", "duration": "四分", "jianzi": {},
+                 "section": {"title": "入慢"}},
+                {"jianpuNumber": "4", "duration": "四分", "jianzi": {}, "section": {}}
+            ]
+        });
+        let text = format_json(&input.to_string()).unwrap();
+        let printed: serde_json::Value =
+            serde_json::from_str(&headings_json(r#"{"titles":["引子","入慢",null]}"#).unwrap())
+                .unwrap();
+        let headings: Vec<&str> = printed["headings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(headings, vec!["一、引子", "二、入慢", "三"]);
+        for heading in &headings {
+            assert!(
+                text.lines().any(|line| line == *heading),
+                "「{heading}」不在文本导出里：{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn print_headings_tolerate_blank_titles() {
+        // 空白标题与「没写」等价：段号照写，别在纸上留下一个孤零零的「、」
+        let out = headings_json(r#"{"titles":["  ", ""]}"#).unwrap();
+        let printed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(printed["headings"][0], "一");
+        assert_eq!(printed["headings"][1], "二");
+    }
+
+    #[test]
+    fn print_headings_of_no_sections_is_an_empty_list() {
+        let out = headings_json("{}").unwrap();
+        let printed: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(printed["headings"].as_array().unwrap().len(), 0);
     }
 
     /// 迁移前的 TS 实现（`apps/web/src/lib/score-export.ts`）在 2026-12-01 产出的文本。

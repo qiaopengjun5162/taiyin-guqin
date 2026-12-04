@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
-import { formatScoreAsText, downloadTextFile } from "../score-export";
+import { formatScoreAsText, downloadTextFile, sectionHeadingsByNote } from "../score-export";
 import { createEmptyState } from "@/lib/jianzi";
 import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import type { NoteColumn, JianziState } from "../types";
@@ -121,6 +121,36 @@ describe("formatScoreAsText", () => {
     expect(plain).not.toContain("一、");
     // 简谱 / 减字 / 空行 / 共 N 音 —— 没有段时多出一行就是加错
     expect(plain.split("\n").length).toBe(4);
+  });
+
+  it("纸上的段头与文本导出用同一张编号表", () => {
+    // 屏幕只写段名，纸上要写「一、入慢」——编号回核心要，不在 TS 里另抄一份
+    const notes = [
+      makeNote({ id: "n1", section: { title: "引子" } }),
+      makeNote({ id: "n2" }),
+      makeNote({ id: "n3", section: {} }),
+    ];
+    const printed = sectionHeadingsByNote(notes);
+    expect(printed.get(0)).toBe("一、引子");
+    expect(printed.has(1)).toBe(false);
+    expect(printed.get(2)).toBe("二");
+
+    // 逐字对齐文本导出：两边一旦分家就会红
+    const text = formatScoreAsText(notes);
+    for (const heading of printed.values()) {
+      expect(text.split("\n")).toContain(heading);
+    }
+  });
+
+  it("段名两端空白不进纸：` 入慢 ` 与 `入慢` 印出来一样", () => {
+    const printed = sectionHeadingsByNote([
+      makeNote({ id: "n1", section: { title: "  入慢  " } }),
+    ]);
+    expect(printed.get(0)).toBe("一、入慢");
+  });
+
+  it("没有分段时纸上的段头表是空的（不去麻烦引擎）", () => {
+    expect(sectionHeadingsByNote([makeNote(), makeNote()]).size).toBe(0);
   });
 
   it("formats jianpu and jianzi lines", () => {

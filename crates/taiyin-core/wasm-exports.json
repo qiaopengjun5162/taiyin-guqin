@@ -1,7 +1,7 @@
 {
   "_comment": "WASM 导出面契约（对外 API 的函数名清单）。由 scripts/verify-wasm-exports.mjs --update 生成，并由同一脚本对账真实产物。新增/删除导出必须走一次 --update，让它出现在 diff 里，而不是躲在 wasm 哈希后面。wasm-bindgen 的管道函数（__ 前缀）不在契约内。",
   "generatedBy": "scripts/verify-wasm-exports.mjs",
-  "count": 68,
+  "count": 69,
   "exports": [
     "analyze_jianzi_frequency",
     "arrange_jianpu_sequence_to_jianzi",
@@ -64,6 +64,7 @@
     "recognize_single",
     "right_action_info",
     "score_puzi_summary",
+    "score_section_headings",
     "segment_notes",
     "segment_sheet",
     "short_caption",

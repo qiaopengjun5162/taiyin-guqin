@@ -102,6 +102,60 @@ export function formatScoreAsText(
   return getWasmSync().format_score_text(JSON.stringify(payload));
 }
 
+/**
+ * 纸上段头该怎么写：`["一、引子", "二", …]`，与 `titles` 一一对应。
+ *
+ * 屏幕上的段头只写段名，纸上的谱要带段号。段号是顺序算出来的，
+ * **同一张编号表只能有一个主人**——所以纸上的字也回核心要（`headings_json`），
+ * 不在 TS 里再抄一份「一二三」。抄了之后，纸上写「三」、文本导出写「四」
+ * 的那天，没有任何一道闸门会红。
+ *
+ * `null` = 有段无题（只印段号）。引擎未就绪时抛错，由调用方降级成「不印段号」。
+ */
+export function sectionHeadings(titles: Array<string | null>): string[] {
+  if (!isWasmReady()) {
+    throw new Error("文本排版核心还没加载好，请稍候重试");
+  }
+  const raw = getWasmSync().score_section_headings(JSON.stringify({ titles }));
+  const parsed = JSON.parse(raw) as { headings?: string[] };
+  return parsed.headings ?? [];
+}
+
+/**
+ * 谱面每一处段首 → 纸上要印的段头（`noteIndex → "一、入慢"`）。
+ *
+ * 屏幕上的段头长在音符上（`NoteColumn.section`），段号却不存在任何地方：
+ * 它是顺序的结果。这里把顺序算一次、按音符下标摊开，供 `ScoreView` 印在纸上。
+ *
+ * 引擎未就绪时返回空表，而不是抛错：谱面照常显示、段名照常显示，
+ * 只是这一刻打印出来没有段号——比让整张谱面渲染失败好得多。
+ *
+ * `engineReady` 由调用方从「引擎加载状态」推出来，而不是在这里自己读：
+ * 引擎就绪那一刻谱子本身没有变，`useMemo` 不会重算。把这个状态当成
+ * 真正的入参，才能在 wasm 下载完的那一刻把段号补上（冷启动大约 4 秒）。
+ */
+export function sectionHeadingsByNote(
+  notes: NoteColumn[],
+  engineReady: boolean = isWasmReady(),
+): Map<number, string> {
+  const marks = notes.flatMap((note, index) =>
+    note.section ? [{ index, title: note.section.title?.trim() || null }] : [],
+  );
+  if (marks.length === 0 || !engineReady) return new Map();
+  let headings: string[];
+  try {
+    headings = sectionHeadings(marks.map((mark) => mark.title));
+  } catch {
+    return new Map();
+  }
+  const printed = new Map<number, string>();
+  marks.forEach((mark, ordinal) => {
+    const heading = headings[ordinal];
+    if (heading) printed.set(mark.index, heading);
+  });
+  return printed;
+}
+
 /** 触发浏览器下载一个文本文件。 */
 export function downloadTextFile(content: string, filename: string): void {
   const blob = new Blob([content], { type: "text/plain;charset=utf-8" });

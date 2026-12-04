@@ -804,6 +804,18 @@ pub fn format_score_text(input_json: &str) -> Result<String, JsError> {
     crate::score_text::format_json(input_json).map_err(|e| JsError::new(&e))
 }
 
+/// 印刷段头要写的字。
+///
+/// 输入：`{"titles":[null,"入慢"]}`
+/// 输出：`{"headings":["一","二、入慢"]}`
+///
+/// 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算（同一张编号表），
+/// 前端不另抄一份「一二三」——否则纸上写「三」、导出文本写「四」时没人会发现。
+#[wasm_bindgen]
+pub fn score_section_headings(input_json: &str) -> Result<String, JsError> {
+    crate::score_text::headings_json(input_json).map_err(|e| JsError::new(&e))
+}
+
 // ──────────────────────────────────────────────
 // 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
 // ──────────────────────────────────────────────

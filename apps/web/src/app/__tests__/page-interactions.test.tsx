@@ -768,6 +768,13 @@ describe("Home · 编辑与删除", () => {
         ?.textContent,
     ).toContain("入慢");
 
+    // 纸上的段头带段号：核心算的那一行只在打印态出现，
+    // 屏幕上的段名同时让位（否则纸上会是「一、入慢入慢」）
+    expect(
+      container.querySelector("#score-area [data-section-heading-print]")
+        ?.textContent,
+    ).toBe("一、入慢");
+
     fireEvent.click(screen.getByLabelText("导出文本"));
     await waitFor(() => expect(h.downloadTextFile).toHaveBeenCalledTimes(1));
     const [text] = h.downloadTextFile.mock.calls[0];
@@ -787,6 +794,46 @@ describe("Home · 编辑与删除", () => {
     fireEvent.click(screen.getByLabelText("此音起一段"));
     expect(
       container.querySelector("#score-area [data-section-heading]"),
+    ).toBeNull();
+  });
+
+  it("打印稿头尾齐了：标题 / 别名 / 定弦 / 解题 / 后记", async () => {
+    const { container } = await loadExample();
+    fireEvent.change(screen.getByLabelText("别名"), {
+      target: { value: "七十二滚拂" },
+    });
+    fireEvent.change(screen.getByLabelText("解题"), {
+      target: { value: "据《天闻阁琴谱》" },
+    });
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "庚子年重打" },
+    });
+
+    const head = container.querySelector("#score-area [data-print-score-head]");
+    expect(head?.textContent).toContain("沧海一声笑");
+    expect(head?.textContent).toContain("别名：七十二滚拂");
+    expect(head?.textContent).toContain("定弦：正调");
+    expect(head?.textContent).toContain("据《天闻阁琴谱》");
+
+    const tail = container.querySelector(
+      "#score-area [data-print-score-postscript]",
+    );
+    expect(tail?.textContent).toContain("庚子年重打");
+
+    // 页脚那份曲名是给截图用的；纸上已有谱头，同一句话不该印两处
+    const footTitle = Array.from(
+      container.querySelectorAll("#export-footer p"),
+    ).find((p) => (p.textContent ?? "").includes("沧海一声笑"));
+    expect(footTitle?.className).toContain("print:hidden");
+  });
+
+  it("空谱不印谱头（不留一张空白的纸眉）", () => {
+    const { container } = render(<Home />);
+    expect(
+      container.querySelector("#score-area [data-print-score-head]"),
+    ).toBeNull();
+    expect(
+      container.querySelector("#score-area [data-print-score-postscript]"),
     ).toBeNull();
   });
 
@@ -838,6 +885,26 @@ describe("Home · 导出 PDF", () => {
 
     fireEvent.click(screen.getByLabelText("导出 PDF"));
     expect(printSpy).toHaveBeenCalledTimes(1);
+
+    printSpy.mockRestore();
+  });
+
+  it("打印期间文档标题换成曲名，打印完还原：存下来的 PDF 不该叫「打谱工具」", async () => {
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    await loadExample();
+
+    const before = document.title;
+    let titleAtPrint = "";
+    printSpy.mockImplementation(() => {
+      titleAtPrint = document.title;
+    });
+
+    fireEvent.click(screen.getByLabelText("导出 PDF"));
+
+    expect(titleAtPrint).toContain("沧海一声笑");
+    expect(titleAtPrint).toContain("太音");
+    // 打印器读完标题就还原，页面不能带着曲名跑下去
+    expect(document.title).toBe(before);
 
     printSpy.mockRestore();
   });

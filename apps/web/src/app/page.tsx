@@ -21,6 +21,11 @@ import { JianziAnatomy } from "@/components/jianzi-anatomy";
 import { SaveLoadToolbar } from "@/components/save-load-toolbar";
 import { LoadDialog, type LoadDialogTab } from "@/components/load-dialog";
 import { ExportFooter } from "@/components/export-footer";
+import {
+  ScorePrintHead,
+  ScorePrintPostscript,
+} from "@/components/score-print-frame";
+import { sectionHeadingsByNote } from "@/lib/score-export";
 import { takeQueuedNotes, takeQueuedPhrase } from "@/lib/workbench-bridge";
 import {
   clearLianmei,
@@ -298,6 +303,20 @@ export default function Home() {
   );
   // 定弦显示名（名字 + 别名/宫音）。导出文本与打印页脚共用同一份写法。
   const tuningLabel = `${getTuningById(tuning).name} · ${getTuningById(tuning).alias}`;
+
+  /**
+   * 纸上要印的段号（`noteIndex → 一、入慢`）。
+   *
+   * 屏幕上的段头只写段名（见 `SectionHeading`），段号只在纸上。段号由核心
+   * 顺次算（与文本导出同一张编号表），这里只负责按音符下标摊开。
+   *
+   * `wasmState` 带着走：引擎就绪那一刻谱子本身没变，不把它当依赖，
+   * 冷启动那四秒里打印出来的谱就会缺段号。
+   */
+  const printHeadings = useMemo(
+    () => sectionHeadingsByNote(score, wasmState === "ready"),
+    [score, wasmState],
+  );
   const [linkMetronome, setLinkMetronome] = useState(true);
   const [exportWithCountIn, setExportWithCountIn] = useState(true);
 
@@ -1778,6 +1797,20 @@ export default function Home() {
               ref={exportRef}
               className={score.length === 0 ? "" : "px-4 py-6 sm:px-8 sm:py-8"}
             >
+              {/*
+               * 谱头与后记只在纸上出现（`hidden print:flex`）：
+               * 明代琴谱的六段式头尾三段，屏幕上的编辑器已经逐项显示，
+               * 而 `#score-area` 又是 PNG / SVG 的截图根——排进去会把「谱面」
+               * 变成「一张带说明的图」。打印 / 导出 PDF 才是它们该在的地方。
+               */}
+              {score.length > 0 && (
+                <ScorePrintHead
+                  title={scoreTitle}
+                  alias={scoreMeta.alias}
+                  tuning={tuningLabel}
+                  annotation={scoreMeta.annotation}
+                />
+              )}
               <ScoreView
                 notes={score}
                 beatsPerBar={beatsPerBar}
@@ -1789,7 +1822,11 @@ export default function Home() {
                 onChangeDuration={handleChangeDuration}
                 editingIndex={editingIndex}
                 playingIndex={playingIndex ?? followHighlight}
+                printHeadings={printHeadings}
               />
+              {score.length > 0 && (
+                <ScorePrintPostscript postscript={scoreMeta.postscript} />
+              )}
               {score.length > 0 && (
                 <ExportFooter title={scoreTitle} tuning={tuningLabel} />
               )}
@@ -2364,7 +2401,7 @@ export default function Home() {
                         题跋
                       </span>
                       <span className="text-[10px] leading-relaxed text-amber-600/60">
-                        印在导出的文本谱上：别名、解题在谱头，后记在谱尾
+                        印在导出的文本谱与打印稿上：别名、解题在谱头，后记在谱尾
                       </span>
                     </div>
                     <div className="flex flex-col gap-2">

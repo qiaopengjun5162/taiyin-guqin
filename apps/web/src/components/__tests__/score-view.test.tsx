@@ -713,5 +713,42 @@ describe("ScoreView", () => {
         unmount();
       }
     });
+
+    it("纸上印段号：核心算的那一行只在打印态出现", () => {
+      const notes = [
+        makeNote({ id: "a", section: { title: "引子" } }),
+        makeNote({ id: "b", section: {} }),
+      ];
+      const printHeadings = new Map([
+        [0, "一、引子"],
+        [1, "二"],
+      ]);
+      const { container } = render(
+        <ScoreView notes={notes} printHeadings={printHeadings} />,
+      );
+
+      const printed = Array.from(
+        container.querySelectorAll("[data-section-heading-print]"),
+      );
+      expect(printed.map((el) => el.textContent)).toEqual(["一、引子", "二"]);
+      expect(printed[0].className).toContain("print:inline");
+
+      // 屏幕上的段名要让位给段号，否则纸上会写成「一、引子引子」
+      for (const head of container.querySelectorAll("[data-section-heading]")) {
+        expect(head.querySelector(".print\\:hidden")).not.toBeNull();
+      }
+    });
+
+    it("没算段号时不自作主张：屏幕上照旧只有段名", () => {
+      const { container } = render(
+        <ScoreView notes={[makeNote({ section: { title: "入慢" } })]} />,
+      );
+      expect(
+        container.querySelector("[data-section-heading-print]"),
+      ).toBeNull();
+      expect(
+        container.querySelector("[data-section-heading]")?.textContent,
+      ).toBe("入慢");
+    });
   });
 });

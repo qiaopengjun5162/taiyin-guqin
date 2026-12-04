@@ -151,10 +151,21 @@ export function useScoreExport({
    *
    * 页面尺寸 / 边距 / 隐藏交互都在 `globals.css` 的 `@media print` 里，
    * 所以这里只需要唤起打印对话框。
+   *
+   * 打印的**文件名与 PDF 属性里的标题取自 `document.title`**，不是谱面里的 h1。
+   * 不换的话，一张《流水》存下来叫「太音 · 古琴（七弦琴）打谱工具」——
+   * 发到琴友群里，谁也不知道哪份是哪首。打印期间换成曲名，结束还原。
    */
   const exportPdf = useCallback(() => {
-    if (typeof window !== "undefined") window.print();
-  }, []);
+    if (typeof window === "undefined") return;
+    const previous = document.title;
+    if (scoreTitle) document.title = `${scoreTitle} · 太音`;
+    try {
+      window.print();
+    } finally {
+      document.title = previous;
+    }
+  }, [scoreTitle]);
 
   return {
     exportPng,

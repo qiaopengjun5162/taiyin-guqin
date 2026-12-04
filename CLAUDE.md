@@ -163,6 +163,12 @@ just ci
 
 - **分段**（分段次与小标题）: 标记长在**音符上**（`NoteColumn.section?: { title }`），不另存「第几个音起一段」的下标表——下标会随插入 / 删除整体漂移，而且是静默漂移（谱还打得出来，段分到了别处）。段号（一 / 二 / 三）**不存**，导出时由 `score_text.rs::chinese_ordinal` 顺次算；界面不抄那份汉字序号表，只显示段名。排版是「攒一段、落一段」：段首先把上一段四行 flush 掉再写段头，段内从零计拍（小节线不跨段）；不分段时仍只有一个块，输出逐字节不变。指纹侧只有 `NOTE_FIELDS.section` 需手动加（`satisfies Record<keyof NoteColumn…>` 会在编译期拦漏）。**改 `score_text.rs` 要重建 WASM**。
 
+- **打印稿 / PDF**（纸上的六段式）: `exportPdf` 只调 `window.print()`——嵌入 MB 级中文字库不现实，浏览器打印会自动子集化嵌入字形，减字矢量无损。纸上头尾由 `components/score-print-frame.tsx` 给：`ScorePrintHead`（标题 / 别名 / 定弦 / 解题，`hidden print:flex`）、`ScorePrintPostscript`（后记，`hidden print:block`），**只活在 print 媒体**——`#score-area` 同时是 PNG / SVG 的截图根，排进去会把「谱面」变成「一张带说明的图」。纸上段号由核心算：WASM 导出 `score_section_headings`（`score_text.rs::headings_json`，入 `{"titles":[null,"入慢"]}` 出 `{"headings":["一","二、入慢"]}`），`score-export.ts::sectionHeadingsByNote` 给出 `Map<音序, "一、入慢">`，`ScoreView` 只在打印态印它，屏幕仍只写段名——编号表只有一份。`ExportFooter` 的曲名与定弦在纸上 `print:hidden`（谱头已经写了），截图不走 print 媒体，照旧入画。
+
+- **`@media print` 的六条硬约束**（改这一段先读）: ① `.no-print` 必须有定义（`display:none !important`）——组件里用了二十多处，此前只有 `visibility:hidden` 兜底，元素看不见却仍占版面高度，一首八音的小谱印出三页、后两页全白（`pdfinfo` 报 Pages: 3）；② 只留谱纸靠 `body *:not(#score-area):not(#score-area *):not(:has(#score-area)) { display:none }`，`#score-area` 改 `position: static`——绝对定位的大块内容分页时会被裁掉或重叠；③ `html { color-scheme: light }` 不能省：`layout.tsx` 声明了 `colorScheme: "dark"`，打印时浏览器用它在**整页铺一层 #121212**再画 body 背景（从 PDF 内容流第一条填充 `.0706 .0706 .0706 rg` 读出来的）；④ `body::after`（金 / 朱砂渐变 + blur）打印时 `content:none`，否则每页浮着几团脏影；⑤ 音符序号（`print:hidden`）、焦点环与选中底色（打印态 `box-shadow:none` / 透明底）不上纸；⑥ `exportPdf` 打印期间把 `document.title` 换成 `<曲名> · 太音`、`finally` 还原——PDF 的文件名与属性标题取自 `document.title`。
+
+- **纸面怎么验**（jsdom 测不了分页）：Playwright `emulateMedia({ media: "print" })` 看计算值，`page.pdf({ format: "A4" })` 出真 PDF 后 `pdfinfo` 看页数、`pdftoppm` 出图看像素（底色、`#121212` 页边、序号、焦点环、谱头顺序）。配套 jsdom 层：`score-print-frame.test.tsx`（头尾内容 + 「全空不留空标签」）、`score-view.test.tsx`（有段号时印 span、没编号时不自作主张）、`page-interactions.test.tsx`（打印稿头尾齐、空谱不印谱头、PDF 换名）、`score-export.test.ts`（纸上段号与文本导出同一张表）。
+
 ## 旋律播放
 
 - **纯逻辑层**: `apps/web/src/lib/player.ts` —— `jianpuToFrequency`（简谱 1 = C4 (MIDI 60)，与 Rust `midi_note` 一致的相对音高约定）、`buildSchedule`（时值+附点 → 秒级调度）。休止符（`"0"`）与无简谱标注的音 `freq: null` 静默但占位时值。

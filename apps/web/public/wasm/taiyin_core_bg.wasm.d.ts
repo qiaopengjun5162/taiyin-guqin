@@ -62,6 +62,7 @@ export const recognize_sheet: (a: number, b: number) => [number, number];
 export const recognize_single: (a: number, b: number) => [number, number];
 export const right_action_info: (a: number, b: number) => [number, number];
 export const score_puzi_summary: (a: number, b: number) => [number, number];
+export const score_section_headings: (a: number, b: number) => [number, number, number, number];
 export const segment_notes: (a: number, b: number) => [number, number];
 export const segment_sheet: (a: number, b: number) => [number, number];
 export const short_caption: (a: number, b: number) => [number, number];

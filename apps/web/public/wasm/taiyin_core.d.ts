@@ -213,6 +213,11 @@ export function describe_arrangement(input_json: string): string;
  */
 export function describe_phrases(input_json: string): string;
 /**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ */
+export function practice_week_range(input_json: string): string;
+/**
  * 本月范围。输入 `{"date":"2026-12-03"}`，
  * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
  */
@@ -247,10 +252,6 @@ export function practice_is_cleared(input_json: string): string;
  * 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
  */
 export function practice_next_tempo(input_json: string): string;
-/**
- * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
- */
-export function practice_nearest_tempo(input_json: string): string;
 /**
  * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
  */
@@ -334,10 +335,19 @@ export function encode_wav(samples: Float32Array, channels: number, sample_rate:
  */
 export function format_score_text(input_json: string): string;
 /**
- * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * 印刷段头要写的字。
+ *
+ * 输入：`{"titles":[null,"入慢"]}`
+ * 输出：`{"headings":["一","二、入慢"]}`
+ *
+ * 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算（同一张编号表），
+ * 前端不另抄一份「一二三」——否则纸上写「三」、导出文本写「四」时没人会发现。
  */
-export function practice_week_range(input_json: string): string;
+export function score_section_headings(input_json: string): string;
+/**
+ * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+ */
+export function practice_nearest_tempo(input_json: string): string;
 /**
  * 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
  * → `{"key":"local|花非花|12"}`。
@@ -604,6 +614,7 @@ export interface InitOutput {
   readonly recognize_single: (a: number, b: number) => [number, number];
   readonly right_action_info: (a: number, b: number) => [number, number];
   readonly score_puzi_summary: (a: number, b: number) => [number, number];
+  readonly score_section_headings: (a: number, b: number) => [number, number, number, number];
   readonly segment_notes: (a: number, b: number) => [number, number];
   readonly segment_sheet: (a: number, b: number) => [number, number];
   readonly short_caption: (a: number, b: number) => [number, number];
