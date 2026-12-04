@@ -41,7 +41,7 @@ import {
  * 它们是与 HTTP 实现无关的纯逻辑，独立成模块后既不被 mock 影响，也能单测。
  */
 import { isBackendUnreachable } from "@/lib/net-error";
-import { localCreateScore } from "@/lib/local-score-store";
+import { hasScoreMeta, localCreateScore } from "@/lib/local-score-store";
 import { jianziToFrequency } from "@/lib/jianzi-pitch";
 import {
   DENSITY_OPTIONS,
@@ -128,6 +128,14 @@ function hasStatus(err: unknown, status: number): boolean {
 const subscribeNoop = () => () => {};
 
 /**
+ * 题跋的长度上限，与服务端 `routes.rs::MAX_ALIAS_LENGTH / MAX_PROSE_LENGTH` 对齐。
+ *
+ * 这里卡一道只是别让人写完两千多字才被服务端退回（422）；真正的判定在服务端。
+ */
+const META_ALIAS_MAX = 60;
+const META_PROSE_MAX = 2000;
+
+/**
  * 数据流：
  *
  *   ScoreView（展示）          JianzipuKeyboard（编辑）
@@ -184,10 +192,14 @@ export default function Home() {
   const {
     score,
     title: scoreTitle,
+    /** 题跋（别名 / 解题 / 后记）。它是**谱的内容**，与标题一样进撤销栈与草稿。 */
+    meta: scoreMeta,
     setScore,
     setTitle: setScoreTitle,
     commitScore,
     commitTitle: commitScoreTitle,
+    setMeta: setScoreMeta,
+    commitMeta: commitScoreMeta,
     undo,
     redo,
     canUndo,
@@ -367,12 +379,19 @@ export default function Home() {
    */
   const [savedFingerprint, setSavedFingerprint] = useState<string | null>(null);
   const currentFingerprint = useMemo(
-    () => scoreFingerprint(scoreTitle, score, tuning),
-    [scoreTitle, score, tuning],
+    () => scoreFingerprint(scoreTitle, score, tuning, scoreMeta),
+    [scoreTitle, score, tuning, scoreMeta],
   );
+  /*
+   * 题跋必须进指纹，否则「只写了一段后记、一个谱字没动」会被判成没改：
+   * 不弹离页确认、不写草稿，关掉标签页这段字就无声地没了。
+   * 基线未建立时同理——只填了别名也算谱上有东西。
+   */
   const isDirty =
     savedFingerprint === null
-      ? score.length > 0 || scoreTitle !== UNTITLED_TITLE
+      ? score.length > 0 ||
+        scoreTitle !== UNTITLED_TITLE ||
+        hasScoreMeta(scoreMeta)
       : savedFingerprint !== currentFingerprint;
 
   // 有未保存修改时，刷新 / 关标签页前拦一下（浏览器弹标准确认框）
@@ -401,6 +420,7 @@ export default function Home() {
       score,
       scoreTitle,
       tuning,
+      meta: scoreMeta,
       currentScoreId,
       isDirty,
       untitledTitle: UNTITLED_TITLE,
@@ -412,6 +432,8 @@ export default function Home() {
     if (!draft) return;
     commitScore(() => draft.notes);
     commitScoreTitle(draft.title);
+    // 旧版草稿没有 meta 字段（写草稿时功能还不存在），缺省当「没写题跋」
+    commitScoreMeta(draft.meta ?? {});
     setTuning(draft.tuning);
     // 本机 id（local-xxx）在 server 模式下发给后端只会 404：
     // 与 handleLoadScore 同一处理——置 null 让保存走「新建」。
@@ -447,6 +469,7 @@ export default function Home() {
   } = useScoreExport({
     score,
     scoreTitle,
+    scoreMeta,
     bpm,
     beatsPerBar,
     concertPitch,
@@ -482,11 +505,12 @@ export default function Home() {
         const data = await api.getScore(sharedId);
         commitScore(() => data.notes);
         commitScoreTitle(data.title);
+        commitScoreMeta(data.meta ?? {});
         setTuning(data.tuning);
         setCurrentScoreId(data.id);
         // 打开分享链接只是「看别人发的谱」，不该立刻提示未保存
         setSavedFingerprint(
-          scoreFingerprint(data.title, data.notes, data.tuning),
+          scoreFingerprint(data.title, data.notes, data.tuning, data.meta),
         );
         // 分享链接打开时把署名亮出来：让人知道这首谱是谁打的
         if (data.author) showInfo(`已载入 ${data.author} 的《${data.title}》`);
@@ -768,6 +792,8 @@ export default function Home() {
             title: scoreTitle,
             notes: score,
             tuning,
+            // 题跋随谱整体覆盖：用户把解题删空，服务端也该跟着空
+            meta: scoreMeta,
           });
         } catch (err) {
           // 403 = 这首谱不是本机凭证发布的（别人的谱 / 换过设备 / 无主老谱）。
@@ -779,6 +805,7 @@ export default function Home() {
             score,
             tuning,
             getStoredAuthor(),
+            scoreMeta,
           );
           setCurrentScoreId(created.id);
           rememberMyScore(created.id);
@@ -790,13 +817,16 @@ export default function Home() {
           score,
           tuning,
           getStoredAuthor(),
+          scoreMeta,
         );
         setCurrentScoreId(created.id);
         // 记住「这首是我发布的」：下次保存才走更新，服务端也认得出是我的凭证
         rememberMyScore(created.id);
       }
       // 保存成功：当前内容成为新的「干净基线」，之后再改动才算未保存
-      setSavedFingerprint(scoreFingerprint(scoreTitle, score, tuning));
+      setSavedFingerprint(
+        scoreFingerprint(scoreTitle, score, tuning, scoreMeta),
+      );
       // 已经存进库里了，草稿不再需要——否则下次打开会提示「恢复」一份早就存好的谱
       clearDraft();
       setSaveStatus("saved");
@@ -815,9 +845,11 @@ export default function Home() {
         return;
       }
       try {
-        const local = localCreateScore(scoreTitle, score, tuning);
+        const local = localCreateScore(scoreTitle, score, tuning, scoreMeta);
         setCurrentScoreId(local.id);
-        setSavedFingerprint(scoreFingerprint(scoreTitle, score, tuning));
+        setSavedFingerprint(
+          scoreFingerprint(scoreTitle, score, tuning, scoreMeta),
+        );
         clearDraft();
         setSaveStatus("saved");
         setTimeout(() => setSaveStatus("idle"), 2000);
@@ -1247,6 +1279,7 @@ export default function Home() {
         setScore([]);
         setScoreTitle(UNTITLED_TITLE);
         setCurrentScoreId(null);
+        setScoreMeta({});
         // 删掉当前谱后编辑区回到空谱，应算「干净」——否则关页会莫名拦一次
         setSavedFingerprint(scoreFingerprint(UNTITLED_TITLE, [], tuning));
         // 谱已经删了，别在下次打开时提示恢复它
@@ -1331,6 +1364,7 @@ export default function Home() {
           : await api.getScore(id);
       commitScore(() => scoreData.notes);
       commitScoreTitle(scoreData.title);
+      commitScoreMeta(scoreData.meta ?? {});
       // 回到这首谱自己的定弦：换定弦后再加载，若沿用当前设置，
       // 接着往里加的音就会按错定弦反推（差半音且不易察觉）。
       setTuning(scoreData.tuning);
@@ -1352,7 +1386,12 @@ export default function Home() {
       setEditingIndex(null);
       // 刚载入的内容就是「干净基线」，不该一进来就提示未保存
       setSavedFingerprint(
-        scoreFingerprint(scoreData.title, scoreData.notes, scoreData.tuning),
+        scoreFingerprint(
+          scoreData.title,
+          scoreData.notes,
+          scoreData.tuning,
+          scoreData.meta,
+        ),
       );
       // 用户已明确选择载入别的谱，旧草稿作废
       clearDraft();
@@ -1422,6 +1461,8 @@ export default function Home() {
     if (isDirty && !confirmDiscard()) return false;
     commitScore(() => example.notes);
     commitScoreTitle(example.title);
+    // 示例曲只有谱与标题，没有题跋；不清掉就会把上一首的解题留在这一首头上
+    commitScoreMeta({});
     setCurrentScoreId(null);
     setEditingIndex(null);
     setSavedFingerprint(scoreFingerprint(example.title, example.notes, tuning));
@@ -2237,6 +2278,70 @@ export default function Home() {
                     >
                       标准
                     </button>
+                  </div>
+
+                  {/*
+                    ── 题跋：别名 / 解题 / 后记 ──
+
+                    这三段是明代琴谱「六段式」里长在谱头谱尾的字：标题 → 别名 →
+                    所用调 → 琴操解题 → 曲谱 → 后记。它们是**谱面的题跋**，
+                    不是「备注」：别人的名字、编谱者对这首曲子的交代，本来就在这里。
+
+                    取舍：
+                    - 只进文本导出。图片是谱面本身，音频是声，都没地方放一段解题。
+                    - 写完多年不动，所以跟「设置」一起收起，不占首屏。
+                    - 与标题一样**逐字不进撤销栈**（每键一帧会把五十帧冲光）；
+                      载入 / 恢复草稿走 commitMeta，那些是换谱，本来就该可撤。
+                  */}
+                  <div className="no-print mt-2 w-full border-t border-amber-700/15 pt-3">
+                    <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
+                        题跋
+                      </span>
+                      <span className="text-[10px] leading-relaxed text-amber-600/35">
+                        印在导出的文本谱上：别名、解题在谱头，后记在谱尾
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <input
+                        value={scoreMeta.alias ?? ""}
+                        onChange={(e) =>
+                          setScoreMeta({ ...scoreMeta, alias: e.target.value })
+                        }
+                        maxLength={META_ALIAS_MAX}
+                        placeholder="别名：别的谱本里还叫什么（如「七十二滚拂」）"
+                        aria-label="别名"
+                        className="w-full rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                      />
+                      <textarea
+                        value={scoreMeta.annotation ?? ""}
+                        onChange={(e) =>
+                          setScoreMeta({
+                            ...scoreMeta,
+                            annotation: e.target.value,
+                          })
+                        }
+                        maxLength={META_PROSE_MAX}
+                        rows={2}
+                        placeholder="解题：这首曲子是什么、据哪个谱本、为何这样处理"
+                        aria-label="解题"
+                        className="w-full resize-y rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                      />
+                      <textarea
+                        value={scoreMeta.postscript ?? ""}
+                        onChange={(e) =>
+                          setScoreMeta({
+                            ...scoreMeta,
+                            postscript: e.target.value,
+                          })
+                        }
+                        maxLength={META_PROSE_MAX}
+                        rows={2}
+                        placeholder="后记：打谱的体会与版本交代"
+                        aria-label="后记"
+                        className="w-full resize-y rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                      />
+                    </div>
                   </div>
                 </div>
               </details>

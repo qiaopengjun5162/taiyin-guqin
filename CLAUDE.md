@@ -159,6 +159,7 @@ just ci
 - **PNG 导出**: `useExportImage` + `SaveLoadToolbar.onExportPng`（按钮「导出」），截图 `#score-area` 区域。
 - **文本导出**: `apps/web/src/lib/score-export.ts` 的 `formatScoreAsText()` 生成两行对照谱（上简谱、下减字），小节分隔逻辑与 `ScoreView` 一致；`downloadTextFile()` 经 Blob 触发下载。入口为 `SaveLoadToolbar.onExportText`（按钮「导出文本」），`page.tsx` 按当前 `beatsPerBar` 导出 `.txt`。
 - **验证方法**: `score-export.test.ts` 覆盖标题/小节线/八度标记/下载触发；`save-load-toolbar.test.tsx` 覆盖两个导出按钮。测试总数：Rust 45 + 前端 135 = **180**。
+- **题跋**（别名 / 琴操解题 / 后记）: 存在 `scores.meta`（JSONB，迁移 `011_add_score_meta.sql`），服务端只校验形状与长度（`routes.rs::validate_meta`：三个已知键、字符串、60 / 2000 字，不认识的键 400）。排版在 `crates/taiyin-core/src/score_text.rs`：谱头 `# 标题` → `别名：` → `定弦：` → `解题：`，谱尾在「共 N 音」之后写 `后记：`。**三段全空时输出必须与旧格式逐字节相同**（golden 用例守着；改这个文件要重建 WASM）。另两处必同步：脏标记指纹 `scoreFingerprint(..., meta)` 与草稿 `ScoreDraft.meta`，漏一处就会「只写了题跋却被判成没改」而静默丢字。
 
 ## 旋律播放
 

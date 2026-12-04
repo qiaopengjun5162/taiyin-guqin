@@ -55,6 +55,40 @@ describe("formatScoreAsText", () => {
     expect(text.split("\n")[1]).toBe("");
   });
 
+  it("题跋按传统次序印在谱头谱尾：别名 → 定弦 → 解题 …… 后记", () => {
+    const notes = [makeNote(), makeNote({ id: "note-2" })];
+    const text = formatScoreAsText(notes, {
+      title: "流水",
+      alias: "七十二滚拂",
+      tuning: "正调 · 1=F",
+      annotation: "据《天闻阁琴谱》。",
+      postscript: "句读从张子谦本。",
+    });
+    const lines = text.split("\n");
+    // 谱头照明代琴谱的次序：标题 → 别名 → 所用调 → 琴操解题，其后空一行
+    expect(lines.slice(0, 5)).toEqual([
+      "# 流水",
+      "别名：七十二滚拂",
+      "定弦：正调 · 1=F",
+      "解题：据《天闻阁琴谱》。",
+      "",
+    ]);
+    // 后记在「共 N 音」之后；谱是谱，题跋是题跋
+    expect(text.endsWith("共 2 音\n\n后记：句读从张子谦本。")).toBe(true);
+  });
+
+  it("题跋只有空白时等于没给（输出与从前逐字节相同）", () => {
+    const notes = [makeNote()];
+    expect(
+      formatScoreAsText(notes, {
+        title: "测试曲",
+        alias: "  ",
+        annotation: "",
+        postscript: "\n ",
+      }),
+    ).toBe(formatScoreAsText(notes, { title: "测试曲" }));
+  });
+
   it("formats jianpu and jianzi lines", () => {
     const notes = [
       makeNote({ jianpuNumber: "5", jianzi: { ...createEmptyState(), toneType: "散", rightAction: "乚", stringNumber: "一" } }),

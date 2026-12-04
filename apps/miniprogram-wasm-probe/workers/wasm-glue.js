@@ -1064,7 +1064,7 @@ function encode_wav(samples, channels, sample_rate) {
  * 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
  * "jianpuDot":false,"lyric":null,"jianzi":{...}}],
  * "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
- * "annotateRhythm":true}}`
+ * "annotateRhythm":true,"alias":"","annotation":"","postscript":""}}`
  * 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
  * 套一层引号只会让调用方多一次 parse。
  *

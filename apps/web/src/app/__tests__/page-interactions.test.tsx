@@ -668,6 +668,42 @@ describe("Home · 保存与加载", () => {
     expect(h.createScore.mock.calls[0][2]).toBe("ruibin");
   });
 
+  it("题跋随首次发布提交，再保存时整体覆盖", async () => {
+    await loadExample();
+    fireEvent.change(screen.getByLabelText("别名"), {
+      target: { value: "七十二滚拂" },
+    });
+    fireEvent.change(screen.getByLabelText("解题"), {
+      target: { value: "据《天闻阁琴谱》" },
+    });
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "一九五六年打谱" },
+    });
+
+    const saveBtn = screen.getByLabelText("保存");
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(1));
+    // 第 5 个参数是题跋（与署名一样是可选的尾参数）
+    expect(h.createScore.mock.calls[0][4]).toEqual({
+      alias: "七十二滚拂",
+      annotation: "据《天闻阁琴谱》",
+      postscript: "一九五六年打谱",
+    });
+
+    // 改一句再存：走 updateScore，题跋作为**整体**跟着过去
+    await waitFor(() => expect(saveBtn.textContent).toBe("已保存"));
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "庚子年重打" },
+    });
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(h.updateScore).toHaveBeenCalledTimes(1));
+    expect(h.updateScore.mock.calls[0][1].meta).toEqual({
+      alias: "七十二滚拂",
+      annotation: "据《天闻阁琴谱》",
+      postscript: "庚子年重打",
+    });
+  });
+
   it("加载蕤宾调的曲谱后定弦跟着切过去", async () => {
     h.listScores.mockResolvedValue([
       {
@@ -1243,6 +1279,18 @@ describe("Home · 未保存保护", () => {
     const evt = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(evt);
     expect(evt.defaultPrevented).toBe(false);
+  });
+
+  it("谱字一个没动、只写了题跋，也算有未保存修改", () => {
+    render(<Home />);
+    // 空谱状态下写一段后记：内容确实变了，不能因为谱是空的就判成「干净」
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "丙午冬月，据《天闻阁琴谱》重打。" },
+    });
+
+    const evt = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(evt);
+    expect(evt.defaultPrevented).toBe(true);
   });
 
   it("保存成功后不再拦页", async () => {

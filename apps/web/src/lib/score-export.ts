@@ -48,6 +48,15 @@ export interface TextExportOptions {
    * 所以时值跟着码走；不标时保持旧格式（只有码），原有的对照谱不受影响。
    */
   annotateRhythm?: boolean;
+  /**
+   * 谱面题跋三项：别名 / 琴操解题 / 后记。
+   *
+   * 排版在核心（`score_text.rs`），这里只负责搬运：空串或不给 = 不写那一行，
+   * 三项全空时输出与原文本逐字节相同（核心有黄金样例守着）。
+   */
+  alias?: string;
+  annotation?: string;
+  postscript?: string;
 }
 
 /**
@@ -80,6 +89,9 @@ export function formatScoreAsText(
       beatsPerBar: options.beatsPerBar ?? 4,
       codes: options.codes ?? null,
       annotateRhythm: options.annotateRhythm ?? false,
+      alias: options.alias ?? null,
+      annotation: options.annotation ?? null,
+      postscript: options.postscript ?? null,
     },
   };
   // 核心的报错本来就是中文、而且指明第几个音（「第 3 个音：时值名『三十二分』

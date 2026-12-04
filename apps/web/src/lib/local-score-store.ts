@@ -8,7 +8,7 @@
  * 数据结构与后端 /api/v1/scores 返回的 Score 完全一致，将来接上后端可直接迁移。
  */
 
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import { DEFAULT_TUNING, isTuningId, type TuningId } from "./tuning";
 
 const STORAGE_KEY = "taiyin.scores.v1";
@@ -25,6 +25,13 @@ export interface StoredScore {
    * 错得很隐蔽——简谱看着像对的，弹出来是另一个音。
    */
   tuning: TuningId;
+  /**
+   * 谱面题跋（别名 / 解题 / 后记）。
+   *
+   * 本机存档与服务器返回的 `Score` **共用**这一个字段名：题跋是谱的内容，
+   * 不是发布时才有的附加信息（与署名不同）。缺省 = 没写。
+   */
+  meta?: ScoreMeta;
   created_at: string;
   updated_at: string;
   /**
@@ -113,10 +120,25 @@ function newId(): string {
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * 题跋里是否有真内容。
+ *
+ * 三项全是空白 = 没写。不存空壳对象：否则「打开了编辑框又关掉」会留下
+ * `{alias:"",annotation:"",postscript:""}`，与「从没写过」变成两种状态，
+ * 导出时还要再判一次空。
+ */
+export function hasScoreMeta(meta: ScoreMeta | undefined): boolean {
+  if (!meta) return false;
+  return Boolean(
+    meta.alias?.trim() || meta.annotation?.trim() || meta.postscript?.trim(),
+  );
+}
+
 export function localCreateScore(
   title: string,
   notes: NoteColumn[],
   tuning: TuningId = DEFAULT_TUNING,
+  meta?: ScoreMeta,
 ): StoredScore {
   const now = new Date().toISOString();
   const score: StoredScore = {
@@ -124,6 +146,7 @@ export function localCreateScore(
     title: title.trim() || "未命名曲谱",
     notes,
     tuning: isTuningId(tuning) ? tuning : DEFAULT_TUNING,
+    ...(hasScoreMeta(meta) ? { meta } : {}),
     created_at: now,
     updated_at: now,
   };
@@ -145,7 +168,7 @@ export function localGetScore(id: string): StoredScore {
 
 export function localUpdateScore(
   id: string,
-  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId },
+  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId; meta?: ScoreMeta },
 ): StoredScore {
   const list = readAll();
   const idx = list.findIndex((s) => s.id === id);
@@ -156,6 +179,12 @@ export function localUpdateScore(
     title: data.title !== undefined ? data.title.trim() || prev.title : prev.title,
     notes: data.notes ?? prev.notes,
     tuning: data.tuning !== undefined && isTuningId(data.tuning) ? data.tuning : prev.tuning,
+    // 题跋整体替换（与服务器同一口径）：删空就是真的不要了。
+    ...(data.meta !== undefined
+      ? hasScoreMeta(data.meta)
+        ? { meta: data.meta }
+        : { meta: undefined }
+      : {}),
     updated_at: new Date().toISOString(),
   };
   list[idx] = next;

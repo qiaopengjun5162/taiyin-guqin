@@ -1,6 +1,7 @@
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import { DEFAULT_TUNING, isTuningId, type TuningId } from "./tuning";
 import {
+  hasScoreMeta,
   localCreateScore,
   localDeleteScore,
   localGetScore,
@@ -224,6 +225,12 @@ export interface ScoreListItem {
 export interface Score extends ScoreListItem {
   notes: NoteColumn[];
   /**
+   * 谱面题跋（别名 / 解题 / 后记）。
+   *
+   * 可选是为了降级：未升级的后端不返回它，老谱也没有。缺省 = 没写。
+   */
+  meta?: ScoreMeta;
+  /**
    * 已被管理员下架。只有谱主和管理员能读到这份数据（外人拿到 id 是 404），
    * 所以这个字段唯独出现在「自己的谱被下架」这一种场景里——界面据此提示原因。
    */
@@ -245,20 +252,31 @@ function normalizeTuning<T extends { tuning: TuningId }>(score: T): T {
  *
  * `author` 只在服务器模式生效：本机存储是私有草稿，署不署名没有意义，
  * 所以本地分支忽略该参数（`localCreateScore` 也不存它）。
+ *
+ * `meta`（题跋）与 `author` 不同：它**是谱的内容**，本机草稿也要存——
+ * 否则用户在本机写的解题，一发布到社区就没了。
  */
 export async function createScore(
   title: string,
   notes: NoteColumn[],
   tuning: TuningId = DEFAULT_TUNING,
   author?: string,
+  meta?: ScoreMeta,
 ): Promise<Score> {
-  if (isBrowserOnlyMode()) return localCreateScore(title, notes, tuning);
+  if (isBrowserOnlyMode()) return localCreateScore(title, notes, tuning, meta);
   const name = author?.trim();
   const res = await fetchWithTimeout(`${resolveBase()}/api/v1/scores`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...ownerHeaders() },
     // 空署名不传字段：让后端落默认匿名，而不是存一个空字符串以外的脏值
-    body: JSON.stringify({ title, notes, tuning, ...(name ? { author: name } : {}) }),
+    body: JSON.stringify({
+      title,
+      notes,
+      tuning,
+      ...(name ? { author: name } : {}),
+      // 题跋全空时不传：服务端默认为空对象，不存空壳。
+      ...(hasScoreMeta(meta) ? { meta } : {}),
+    }),
   });
   return normalizeTuning(await handleResponse<Score>(res));
 }
@@ -370,7 +388,7 @@ export async function getScore(id: string): Promise<Score> {
 
 export async function updateScore(
   id: string,
-  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId; author?: string },
+  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId; author?: string; meta?: ScoreMeta },
 ): Promise<Score> {
   if (isBrowserOnlyMode()) return localUpdateScore(id, data);
   const res = await fetchWithTimeout(`${resolveBase()}/api/v1/scores/${id}`, {

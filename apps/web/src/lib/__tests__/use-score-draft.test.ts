@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useScoreDraft } from "../use-score-draft";
 import { clearDraft, readDraft, writeDraft } from "../draft-store";
-import type { NoteColumn } from "../types";
+import type { NoteColumn, ScoreMeta } from "../types";
 import { createEmptyState } from "../jianzi";
 
 function makeNote(id: string): NoteColumn {
@@ -39,6 +39,7 @@ function baseOptions(overrides: Record<string, unknown> = {}) {
     score: [] as NoteColumn[],
     scoreTitle: UNTITLED,
     tuning: "zhengdiao" as const,
+    meta: {} as ScoreMeta,
     currentScoreId: null,
     isDirty: false,
     untitledTitle: UNTITLED,
@@ -126,6 +127,25 @@ describe("useScoreDraft · 写盘", () => {
     await waitFor(() => expect(readDraft()).not.toBeNull(), { timeout: 2000 });
     expect(readDraft()?.title).toBe("新谱");
     expect(readDraft()?.notes).toHaveLength(1);
+  });
+
+  it("题跋随谱一起落盘：只写了一段后记也得存下来", async () => {
+    // 这正是指纹里要有 meta 的理由——谱字一个没动，但内容变了
+    const { rerender } = renderHook((opts) => useScoreDraft(opts as never), {
+      initialProps: baseOptions(),
+    });
+
+    rerender(
+      baseOptions({
+        isDirty: true,
+        meta: { postscript: "丙午冬月，据《天闻阁琴谱》重打。" },
+      }),
+    );
+
+    await waitFor(() => expect(readDraft()).not.toBeNull(), { timeout: 2000 });
+    expect(readDraft()?.meta).toEqual({
+      postscript: "丙午冬月，据《天闻阁琴谱》重打。",
+    });
   });
 });
 

@@ -128,6 +128,17 @@ struct TextExportOptions {
     beats_per_bar: Option<f64>,
     /// 定弦显示名（如「蕤宾调 · 紧五弦 · 1=B♭」）。不给就不写这一行。
     tuning: Option<String>,
+    /// 别名（一名多叫的写法，如「《流水》又名《七十二滚拂》」）。
+    ///
+    /// 三者（别名 / 解题 / 后记）来自明代琴谱的六段式：标题 → 别名 → 所用调 →
+    /// 琴操解题 → 曲谱 → 后记。它们都是**谱面的题跋**，不是「备注」：
+    /// 传统里别人的名字、编谱者对这首曲子的交代，就长在谱的头尾上。
+    /// 空串与缺省都当「没给」，全部不给时输出与原文本逐字节相同。
+    alias: Option<String>,
+    /// 琴操解题（这首曲子是什么、根据什么、为何这样分段）。写在定弦之后。
+    annotation: Option<String>,
+    /// 后记（打谱者的体会 / 版本交代）。写在谱末「共 N 音」之后。
+    postscript: Option<String>,
     /// 每音的减字码，与 notes 等长；编不出码的位置是 `null`。
     codes: Option<Vec<Option<String>>>,
     /// 给码标上时值（`ad9g4:8.`），让导出的文本能被「减字码入谱」原样读回。
@@ -156,14 +167,30 @@ fn format_score(notes: &[TextNote], opts: &TextExportOptions) -> Result<String, 
     let mut lines: Vec<String> = Vec::new();
 
     // 空串按「没给」处理：TS 那边是 `if (title || tuning)`，"" 是 falsy。
-    let title = opts.title.as_deref().filter(|s| !s.is_empty());
-    let tuning = opts.tuning.as_deref().filter(|s| !s.is_empty());
-    if title.is_some() || tuning.is_some() {
+    let nonempty = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    let title = nonempty(&opts.title);
+    let alias = nonempty(&opts.alias);
+    let tuning = nonempty(&opts.tuning);
+    let annotation = nonempty(&opts.annotation);
+    let postscript = nonempty(&opts.postscript);
+    // 顺序照传统：标题 → 别名 → 所用调 → 解题。四处都空时整块不出现。
+    if title.is_some() || alias.is_some() || tuning.is_some() || annotation.is_some() {
         if let Some(title) = title {
             lines.push(format!("# {title}"));
         }
+        if let Some(alias) = alias {
+            lines.push(format!("别名：{alias}"));
+        }
         if let Some(tuning) = tuning {
             lines.push(format!("定弦：{tuning}"));
+        }
+        if let Some(annotation) = annotation {
+            lines.push(format!("解题：{annotation}"));
         }
         lines.push(String::new());
     }
@@ -257,6 +284,10 @@ fn format_score(notes: &[TextNote], opts: &TextExportOptions) -> Result<String, 
     }
     lines.push(String::new());
     lines.push(format!("共 {} 音", notes.len()));
+    if let Some(postscript) = postscript {
+        lines.push(String::new());
+        lines.push(format!("后记：{postscript}"));
+    }
 
     Ok(lines.join("\n"))
 }
@@ -423,12 +454,14 @@ mod tests {
 
     #[test]
     fn golden_matches_typescript_implementation() {
+        // 题跋三项留空：黄金样例就是「新字段全不给时逐字节不变」的证明。
         let rich = TextExportOptions {
             title: Some("测试曲".into()),
             beats_per_bar: Some(4.0),
             tuning: Some("正调 · 1=F".into()),
             codes: Some(codes()),
             annotate_rhythm: true,
+            ..Default::default()
         };
         assert_eq!(format_score(&rich_notes(), &rich).unwrap(), GOLDEN_RICH);
 
@@ -437,6 +470,67 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(format_score(&rich_notes(), &plain).unwrap(), GOLDEN_PLAIN);
+    }
+
+    /// 六段式的题跋：标题 → 别名 → 定弦 → 解题；后记落在「共 N 音」之后。
+    #[test]
+    fn masthead_and_colophon_follow_the_traditional_order() {
+        let notes = vec![note(
+            Some("1"),
+            "",
+            "四分",
+            false,
+            None,
+            JianziState::default(),
+        )];
+        let opts = TextExportOptions {
+            title: Some("流水".into()),
+            alias: Some("七十二滚拂".into()),
+            tuning: Some("正调 · 1=F".into()),
+            annotation: Some("伯牙所作，取滚拂连绵之势。".into()),
+            postscript: Some("一九五六年据《天闻阁琴谱》打谱。".into()),
+            ..Default::default()
+        };
+        let text = format_score(&notes, &opts).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "# 流水");
+        assert_eq!(lines[1], "别名：七十二滚拂");
+        assert_eq!(lines[2], "定弦：正调 · 1=F");
+        assert_eq!(lines[3], "解题：伯牙所作，取滚拂连绵之势。");
+        assert_eq!(lines[4], "");
+        // 后记在谱末，不在谱头
+        assert!(
+            text.ends_with("共 1 音\n\n后记：一九五六年据《天闻阁琴谱》打谱。"),
+            "{text}"
+        );
+    }
+
+    /// 空串与只有空白都算「没给」——否则用户在界面上点进点出就会多出空行。
+    #[test]
+    fn blank_masthead_fields_are_not_emitted() {
+        let notes = vec![note(
+            Some("1"),
+            "",
+            "四分",
+            false,
+            None,
+            JianziState::default(),
+        )];
+        let with_blanks = TextExportOptions {
+            title: Some("小曲".into()),
+            alias: Some("   ".into()),
+            annotation: Some(String::new()),
+            postscript: Some("\n ".into()),
+            ..Default::default()
+        };
+        let only_title = TextExportOptions {
+            title: Some("小曲".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            format_score(&notes, &with_blanks).unwrap(),
+            format_score(&notes, &only_title).unwrap()
+        );
     }
 
     #[test]
