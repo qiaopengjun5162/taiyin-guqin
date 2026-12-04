@@ -2298,7 +2298,7 @@ export default function Home() {
                       <span className="text-[10px] tracking-wider text-amber-600/50 whitespace-nowrap">
                         题跋
                       </span>
-                      <span className="text-[10px] leading-relaxed text-amber-600/35">
+                      <span className="text-[10px] leading-relaxed text-amber-600/60">
                         印在导出的文本谱上：别名、解题在谱头，后记在谱尾
                       </span>
                     </div>
@@ -2311,7 +2311,7 @@ export default function Home() {
                         maxLength={META_ALIAS_MAX}
                         placeholder="别名：别的谱本里还叫什么（如「七十二滚拂」）"
                         aria-label="别名"
-                        className="w-full rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                        className="w-full rounded border border-amber-700/30 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/35 focus:border-amber-600/50"
                       />
                       <textarea
                         value={scoreMeta.annotation ?? ""}
@@ -2325,7 +2325,7 @@ export default function Home() {
                         rows={2}
                         placeholder="解题：这首曲子是什么、据哪个谱本、为何这样处理"
                         aria-label="解题"
-                        className="w-full resize-y rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                        className="w-full resize-y rounded border border-amber-700/30 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/35 focus:border-amber-600/50"
                       />
                       <textarea
                         value={scoreMeta.postscript ?? ""}
@@ -2339,7 +2339,7 @@ export default function Home() {
                         rows={2}
                         placeholder="后记：打谱的体会与版本交代"
                         aria-label="后记"
-                        className="w-full resize-y rounded border border-amber-700/20 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/25 focus:border-amber-600/50"
+                        className="w-full resize-y rounded border border-amber-700/30 bg-transparent px-2 py-1.5 text-[12px] leading-relaxed text-amber-100/80 outline-none placeholder:text-amber-600/35 focus:border-amber-600/50"
                       />
                     </div>
                   </div>
