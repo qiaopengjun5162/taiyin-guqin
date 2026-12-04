@@ -582,6 +582,64 @@ describe("Home · 保存与加载", () => {
     await waitFor(() => expect(saveBtn.textContent).toBe("已保存"));
   });
 
+  it("后端连不上降级存本机后，不再声称「已发布」，也不给打不开的分享链接", async () => {
+    // 回归：`canShare` 曾经只看 `storageMode === "server"`，而降级存本机后
+    // 它仍是 "server"——界面写着「已发布（公开）」，点分享拿到的是 `?score=local-…`，
+    // 换台设备打开就是 404。
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValue(new TypeError("Failed to fetch"));
+    await loadExample();
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+
+    // 降级要说真话，而不是静默成功
+    await screen.findByText(/已存到本机浏览器/);
+    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    expect(screen.queryByText("已发布（公开）")).toBeNull();
+    expect(screen.getByText("存本机")).toBeTruthy();
+    // 存键也跟着改口径：现在点它只会再试一次发布，不是「已在社区上改」
+    expect(screen.getByLabelText("保存")).toBeTruthy();
+  });
+
+  it("后端一直连不上：再存一次是原地更新，不往本机库里堆重复稿", async () => {
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValue(new TypeError("Failed to fetch"));
+    await loadExample();
+    const rows = () =>
+      JSON.parse(window.localStorage.getItem("taiyin.scores.v1") ?? "[]");
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const firstId = rows()[0].id;
+    expect(firstId.startsWith("local-")).toBe(true);
+
+    // 改一处再存：仍然连不上，但本机库里应该还是那一份
+    fireEvent.change(screen.getByLabelText("曲谱名称"), {
+      target: { value: "改了名的谱" },
+    });
+    fireEvent.click(screen.getByLabelText("保存"));
+    await waitFor(() => expect(rows()[0].title).toBe("改了名的谱"));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].id).toBe(firstId);
+  });
+
+  it("网络恢复后再存：本机稿能发布进社区，分享链接随之出现", async () => {
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await loadExample();
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+    await screen.findByText(/已存到本机浏览器/);
+    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+
+    // 后端回来：同一份稿应该被发布，而不是永远锁在本机
+    h.createScore.mockResolvedValue({ id: "server-id", title: "", notes: [] });
+    fireEvent.click(screen.getByLabelText("保存"));
+    await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("复制分享链接")).toBeTruthy();
+    expect(screen.getByText("已发布（公开）")).toBeTruthy();
+  });
+
   it("保存失败时展示后端错误消息", async () => {
     await loadExample();
     h.createScore.mockRejectedValue(new ApiError("数据库连接失败", 500));

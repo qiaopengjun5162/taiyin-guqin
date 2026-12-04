@@ -224,6 +224,19 @@ CREATE TABLE scores (
 
 `notes` 列以 JSONB 存储前端 `NoteColumn[]` 格式。
 
+### 存储去向与「已发布」的判据（2026-12-04）
+
+- **本机 id 一律带 `local-` 前缀**（`local-score-store::newId`）。它是「这份谱只在这台机器上」的**唯一标记**：
+  带前缀的 id 不能发给后端（必 404），界面也不能说「已发布」。判断端只认前缀，**不认 `storageMode`**——
+  配了后端但连不上时 `storageMode` 仍是 `"server"`，而谱已经降级存进本机了。
+- **保存三条路**（`page.tsx::handleSave`）：已发布 id → `updateScore`（403 另存新谱）；本机 id → 先试
+  `createScore`（网络恢复即入社区）；连不上 → 有本机副本就 `localUpdateScore` 原地更新，
+  没有才新建（否则后端一直不通时每保存一次就多一行同名稿）。
+- **UI 口径**：`canShare` = 服务器模式 + 有 id + 非本机；工具栏 `localOnly` 把按钮与说明改成
+  「保存 / 存本机」。验证：`page-interactions.test.tsx` 三条用例 + `local-score-store.test.ts`
+  （前缀）+ `save-load-toolbar.test.tsx`（`localOnly`）；真浏览器复核用**本机没起后端**的开发环境
+  点一次保存即可（正好命中降级路径）。
+
 ### API 端点
 
 | 方法 | 路由 | 说明 |

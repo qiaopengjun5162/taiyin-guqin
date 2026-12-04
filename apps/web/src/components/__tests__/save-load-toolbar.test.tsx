@@ -65,6 +65,26 @@ describe("SaveLoadToolbar", () => {
     expect(container.textContent).toContain("存本机");
   });
 
+  it("localOnly：后端配着、但这份谱只在本机，口径必须是「存本机」", () => {
+    const { container, getByLabelText } = render(
+      <SaveLoadToolbar
+        title="只在本地"
+        onTitleChange={vi.fn()}
+        onSave={vi.fn()}
+        onLoad={vi.fn()}
+        hasNotes
+        saveStatus="idle"
+        storageMode="server"
+        localOnly
+      />,
+    );
+    // 此刻社区里没有这首：说「发布」或「已发布」都是在骗人
+    expect(getByLabelText("保存")).toBeTruthy();
+    expect(container.textContent).toContain("存本机");
+    expect(container.textContent).not.toContain("存即公开");
+    expect(container.textContent).not.toContain("已发布");
+  });
+
   it("calls onUndo and onRedo when clicked", () => {
     const onUndo = vi.fn();
     const onRedo = vi.fn();

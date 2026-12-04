@@ -36,6 +36,15 @@ describe("local-score-store（纯前端模式曲谱存储）", () => {
     expect(localCreateScore("   ", NOTES).title).toBe("未命名曲谱");
   });
 
+  it("本机 id 一律带 local- 前缀，且不重复", () => {
+    // 前缀是 `page.tsx` 判断「这份谱只在本机」的唯一依据：一旦漏掉前缀，
+    // 界面就会把本机稿当成已发布的谱，给出打不开的分享链接（2026-12-04 修）。
+    expect(localCreateScore("甲", NOTES).id.startsWith("local-")).toBe(true);
+    expect(localCreateScore("乙", NOTES).id.startsWith("local-")).toBe(true);
+    const [a, b] = localListScores().map((s) => s.id);
+    expect(a).not.toBe(b);
+  });
+
   it("列表按 updated_at 倒序（最近改的在前）", async () => {
     const first = localCreateScore("旧曲", NOTES);
     await new Promise((r) => setTimeout(r, 5));

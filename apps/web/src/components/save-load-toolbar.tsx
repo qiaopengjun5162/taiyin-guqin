@@ -33,6 +33,15 @@ interface SaveLoadToolbarProps {
   /** server=存后端；browser=静态站点无后端，存本机浏览器 */
   storageMode?: "server" | "browser";
   /**
+   * 当前这首谱**只在本机**（`local-…`），还没进社区。
+   *
+   * 不能只看 `storageMode`：配了后端但刚才连不上时它会降级存本机，而
+   * `storageMode` 仍是 `"server"`——按钮写着「发布到社区」、下面写着
+   * 「已发布（公开）」，实际社区里根本没这首（2026-12-04 复查）。
+   * 「谱存在哪儿」由这首谱自己说了算，`storageMode` 只说明「本页配了后端」。
+   */
+  localOnly?: boolean;
+  /**
    * 核心引擎（WASM）还在加载。
    *
    * 导出里的 MIDI 由核心算字节，引擎没就绪时点下去只会失败。慢网络下这个
@@ -89,10 +98,13 @@ export function SaveLoadToolbar({
   onUndo,
   onRedo,
   storageMode = "server",
+  localOnly = false,
   enginePending = false,
 }: SaveLoadToolbarProps) {
   const exportRef = useRef<HTMLDetailsElement>(null);
   const t = useT();
+  // 对用户说话的口径：本机谱一律按「存本机」说，哪怕后端配着。
+  const target = localOnly ? "browser" : storageMode;
 
   // 导出下拉：点外部关闭（details 不会自己关）
   useEffect(() => {
@@ -184,7 +196,9 @@ export function SaveLoadToolbar({
               onClick={onUndo}
               disabled={!canUndo}
               aria-label="撤销"
-              title={canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")}
+              title={
+                canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")
+              }
               className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               ← {t("toolbar.undo")}
@@ -194,7 +208,9 @@ export function SaveLoadToolbar({
               onClick={onRedo}
               disabled={!canRedo}
               aria-label="重做"
-              title={canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")}
+              title={
+                canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")
+              }
               className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t("toolbar.redo")} →
@@ -227,11 +243,11 @@ export function SaveLoadToolbar({
           <button
             onClick={onSave}
             disabled={saveStatus === "saving"}
-            aria-label={storageMode === "server" ? "发布到社区" : "保存"}
+            aria-label={target === "server" ? "发布到社区" : "保存"}
             title={
               !hasNotes
                 ? t("toolbar.saveTitleEmpty")
-                : storageMode === "server"
+                : target === "server"
                   ? t("toolbar.saveTitleServer")
                   : t("toolbar.saveTitleBrowser")
             }
@@ -243,7 +259,7 @@ export function SaveLoadToolbar({
                 ? t("toolbar.saved")
                 : saveStatus === "error"
                   ? t("toolbar.saveFailed")
-                  : storageMode === "server"
+                  : target === "server"
                     ? t("toolbar.publish")
                     : t("toolbar.save")}
           </button>
@@ -296,7 +312,8 @@ export function SaveLoadToolbar({
             </summary>
             <div className="absolute right-0 bottom-full z-30 mb-1.5 w-60 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
               {visibleExports.map((it) => {
-                const busy = isExporting || (it.aria === "导出音频" && isExportingAudio);
+                const busy =
+                  isExporting || (it.aria === "导出音频" && isExportingAudio);
                 const blocked = busy || enginePending;
                 return (
                   <button
@@ -310,8 +327,12 @@ export function SaveLoadToolbar({
                     title={enginePending ? t("toolbar.enginePending") : it.hint}
                     className="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-40"
                   >
-                    <span className="text-[14px] tracking-wider text-amber-200/85">{it.label}</span>
-                    <span className="text-[13px] text-stone-500">{it.hint}</span>
+                    <span className="text-[14px] tracking-wider text-amber-200/85">
+                      {it.label}
+                    </span>
+                    <span className="text-[13px] text-stone-500">
+                      {it.hint}
+                    </span>
                   </button>
                 );
               })}
@@ -319,7 +340,6 @@ export function SaveLoadToolbar({
           </details>
         )}
       </div>
-
       {/*
        * 存储去向单独一行，**只在有谱时**出现（2026-12-03）。
        *
@@ -332,10 +352,12 @@ export function SaveLoadToolbar({
        */}
       {hasNotes && (
         <p className="mt-2 text-[13px] leading-relaxed tracking-wider text-stone-500">
-          {storageMode === "server" ? (
+          {target === "server" ? (
             canShare ? (
               <>
-                <span className="text-[#b4402a]">{t("toolbar.storage.published")}</span>
+                <span className="text-[#b4402a]">
+                  {t("toolbar.storage.published")}
+                </span>
                 {t("toolbar.storage.publishedTail")}
               </>
             ) : (
@@ -351,6 +373,7 @@ export function SaveLoadToolbar({
             </>
           )}
         </p>
-      )}    </div>
+      )}{" "}
+    </div>
   );
 }

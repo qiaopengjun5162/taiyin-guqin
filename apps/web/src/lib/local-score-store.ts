@@ -112,12 +112,24 @@ export function getServerScoresSnapshot(): StoredScore[] {
   return EMPTY;
 }
 
+/**
+ * 本机曲谱的 id，**一律带 `local-` 前缀**。
+ *
+ * 前缀不是装饰，是这个文件对外唯一的类型标记：`page.tsx` 用它区分「服务器上的谱」
+ * 与「只在这台机器上的谱」——带前缀的 id 不能发给后端（必 404），界面也不能说
+ * 「已发布」、更不能给出 `?score=local-…` 这种打不开的分享链接（三处判断都读前缀）。
+ *
+ * 原先这里在 `crypto.randomUUID` 可用时返回**裸 UUID**，前缀只出现在兜底分支：
+ * 于是那条约定在真实浏览器里从来没成立过，降级存本机之后工具栏仍然写着
+ * 「已发布（公开）」（2026-12-04 复查）。生成端守住前缀，判断端才不靠猜。
+ */
 function newId(): string {
   const cryptoObj = globalThis.crypto as Crypto | undefined;
-  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
-    return cryptoObj.randomUUID();
-  }
-  return `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const tail =
+    cryptoObj && typeof cryptoObj.randomUUID === "function"
+      ? cryptoObj.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `local-${tail}`;
 }
 
 /**

@@ -46,7 +46,11 @@ import {
  * 它们是与 HTTP 实现无关的纯逻辑，独立成模块后既不被 mock 影响，也能单测。
  */
 import { isBackendUnreachable } from "@/lib/net-error";
-import { hasScoreMeta, localCreateScore } from "@/lib/local-score-store";
+import {
+  hasScoreMeta,
+  localCreateScore,
+  localUpdateScore,
+} from "@/lib/local-score-store";
 import { jianziToFrequency } from "@/lib/jianzi-pitch";
 import {
   DENSITY_OPTIONS,
@@ -215,6 +219,17 @@ export default function Home() {
 
   // 持久化状态
   const [currentScoreId, setCurrentScoreId] = useState<string | null>(null);
+  /**
+   * 当前这首谱是不是**只在本机**（`local-…`）。
+   *
+   * 必须单独判，不能看 `storageMode`：配了后端但连不上时 `storageMode` 仍是
+   * `"server"`，而谱实际上被降级存进了本机。拿 `storageMode` 当「已发布」的
+   * 依据，界面就会写着「已发布（公开）」而社区里根本没有这首，还给出
+   * `?score=local-…` 这种打开必然 404 的分享链接（2026-12-04 复查）。
+   *
+   * 本机 id 一律带 `local-` 前缀（见 `local-score-store::newId`），所以判前缀可靠。
+   */
+  const currentIsLocal = currentScoreId?.startsWith("local-") ?? false;
 
   /**
    * 把「用户当时在改哪首谱」写进反馈的诊断上下文。
@@ -832,12 +847,22 @@ export default function Home() {
    *
    * 只降级「连不上」这一种。服务端回了 401/409/403 等真实判断时照常上报——
    * 那些是业务结论，不是网络故障。
+   *
+   * ## 本机谱（`local-…`）不能发给后端（2026-12-04 复查）
+   *
+   * 上个版本只看「有没有 id」：降级存本机后 `currentScoreId` 是本机 id，下一次保存
+   * 却拿它去 `updateScore` → 服务器必 404 → 既报错又没存上；后端一直不通时更糟，
+   * 每次都再 `localCreateScore` 一份，本机库里同首谱堆成一排。
+   * 现在分三条路：
+   * - 已发布（服务器 id）→ `updateScore`，403 时自动另存为新谱；
+   * - 本机谱 → 先试 `createScore`（能发就发，网络恢复后自动进社区）；
+   * - 连不上 → 有本机副本就**原地更新**，没有才新建。
    */
   async function handleSave() {
     if (score.length === 0) return;
     setSaveStatus("saving");
     try {
-      if (currentScoreId) {
+      if (currentScoreId && !currentIsLocal) {
         try {
           // 署名只在「首次发布」时写入：每次保存都带上当前昵称的话，
           // 别人打开你的社区谱随手保存一次，作者就变成他了。
@@ -898,8 +923,31 @@ export default function Home() {
         return;
       }
       try {
-        const local = localCreateScore(scoreTitle, score, tuning, scoreMeta);
-        setCurrentScoreId(local.id);
+        /*
+         * 已经有本机副本就原地更新。
+         *
+         * 之前这里无条件 `localCreateScore`：后端一直连不上时每按一次保存就在
+         * `taiyin.scores.v1` 里多一行同名谱，用户下次打开「本机」tab 看到的是一排
+         * 一模一样的稿子，还得自己猜哪个是最新的。
+         */
+        let saved;
+        try {
+          saved =
+            currentIsLocal && currentScoreId
+              ? localUpdateScore(currentScoreId, {
+                  title: scoreTitle,
+                  notes: score,
+                  tuning,
+                  meta: scoreMeta,
+                })
+              : localCreateScore(scoreTitle, score, tuning, scoreMeta);
+        } catch (updateErr) {
+          // 本机那份被删了（另一个标签页、或清过存储）：重新存一份，而不是报失败。
+          // 存储本身不可用时不重试——`localCreateScore` 同样会抛，落到外层提示。
+          if (!currentIsLocal) throw updateErr;
+          saved = localCreateScore(scoreTitle, score, tuning, scoreMeta);
+        }
+        setCurrentScoreId(saved.id);
         setSavedFingerprint(
           scoreFingerprint(scoreTitle, score, tuning, scoreMeta),
         );
@@ -920,7 +968,8 @@ export default function Home() {
    * 只有已发布到社区（有服务器 id）的谱才可分享——本机 id 换设备打不开。
    */
   async function handleShareScore() {
-    if (storageMode !== "server" || !currentScoreId) {
+    // 本机谱不能分享：`?score=local-…` 在别的设备上打开必然 404
+    if (storageMode !== "server" || !currentScoreId || currentIsLocal) {
       showError("请先「发布到社区」，再分享链接");
       return;
     }
@@ -1977,12 +2026,17 @@ export default function Home() {
               <SaveLoadToolbar
                 title={scoreTitle}
                 storageMode={storageMode}
+                localOnly={currentIsLocal}
                 onTitleChange={setScoreTitle}
                 onTitleBlur={() => commitScoreTitle(scoreTitle)}
                 onSave={handleSave}
                 onLoad={openLoadDialog}
                 onShare={handleShareScore}
-                canShare={storageMode === "server" && currentScoreId !== null}
+                canShare={
+                  storageMode === "server" &&
+                  currentScoreId !== null &&
+                  !currentIsLocal
+                }
                 onExportPng={exportPng}
                 onExportSvg={exportSvg}
                 onExportText={exportText}
