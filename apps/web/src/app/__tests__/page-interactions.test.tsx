@@ -627,10 +627,13 @@ describe("Home · 保存与加载", () => {
     storeState.storageMode = "server";
     h.createScore.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await loadExample();
+    const rows = () =>
+      JSON.parse(window.localStorage.getItem("taiyin.scores.v1") ?? "[]");
 
     fireEvent.click(screen.getByLabelText("发布到社区"));
     await screen.findByText(/已存到本机浏览器/);
     expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    expect(rows()).toHaveLength(1);
 
     // 后端回来：同一份稿应该被发布，而不是永远锁在本机
     h.createScore.mockResolvedValue({ id: "server-id", title: "", notes: [] });
@@ -638,6 +641,10 @@ describe("Home · 保存与加载", () => {
     await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(2));
     expect(screen.getByLabelText("复制分享链接")).toBeTruthy();
     expect(screen.getByText("已发布（公开）")).toBeTruthy();
+
+    // 发布成功之后，本机那份降级副本要撤下：留着它，「本机」tab 里就多一首同名旧稿，
+    // 下次从那儿打开再保存会再发一份（2026-12-04）
+    await waitFor(() => expect(rows()).toHaveLength(0));
   });
 
   it("保存失败时展示后端错误消息", async () => {

@@ -49,6 +49,7 @@ import { isBackendUnreachable } from "@/lib/net-error";
 import {
   hasScoreMeta,
   localCreateScore,
+  localDeleteScore,
   localUpdateScore,
 } from "@/lib/local-score-store";
 import { jianziToFrequency } from "@/lib/jianzi-pitch";
@@ -855,7 +856,8 @@ export default function Home() {
    * 每次都再 `localCreateScore` 一份，本机库里同首谱堆成一排。
    * 现在分三条路：
    * - 已发布（服务器 id）→ `updateScore`，403 时自动另存为新谱；
-   * - 本机谱 → 先试 `createScore`（能发就发，网络恢复后自动进社区）；
+   * - 本机谱 → 先试 `createScore`（能发就发，网络恢复后自动进社区），
+   *   **发布成功后把本机那份降级副本撤掉**；
    * - 连不上 → 有本机副本就**原地更新**，没有才新建。
    */
   async function handleSave() {
@@ -897,6 +899,21 @@ export default function Home() {
           getStoredAuthor(),
           scoreMeta,
         );
+        /*
+         * 从本机副本发布成功 → 撤下本机那一份（2026-12-04）。
+         *
+         * 留着它就是个陷阱：「本机」tab 里还有一首同名的旧稿，用户下次从那儿打开
+         * 再保存，会再发一份新谱——社区里于是有两首一样的，而他不知道自己发过两次。
+         * 与 `clearDraft()` 同一个道理：存进真去处之后，降级的那份就没有理由还在。
+         */
+        if (currentIsLocal && currentScoreId) {
+          try {
+            localDeleteScore(currentScoreId);
+            showInfo("已发布到社区，本机那份副本已撤下");
+          } catch {
+            // 存储不可用、或另一个标签页已经删了：发布本身已经成功，不该因此报失败
+          }
+        }
         setCurrentScoreId(created.id);
         // 记住「这首是我发布的」：下次保存才走更新，服务端也认得出是我的凭证
         rememberMyScore(created.id);
