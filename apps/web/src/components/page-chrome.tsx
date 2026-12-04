@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n/use-t";
 import { SiteMapFooter } from "./site-map-footer";
 
 /**
- * 首页的「页面框架」：跳转链接、品牌顶栏、页内导航、页脚、回到顶部。
+ * 首页的「页面框架」：跳转链接、页脚、回到顶部。
  *
- * 这五块彼此位置不连续（跳转链接在 main 之外，其余分散在两栏与末尾），
+ * 这三块彼此位置不连续（跳转链接在 main 之外，页脚与回到顶部在末尾），
  * 但都不参与打谱业务，也没有跨块的 state，所以收在一个文件里按位置分别导出。
  * 唯一的 state 是回到顶部的滚动位置，连同监听一起内聚在 BackToTop 里。
+ *
+ * 曾经的「品牌顶栏」与「页内导航」已经不在这里：前者并进了 site-nav
+ * （全站同一套顶栏，避免每页各写一份又开始漂），后者由 block-nav 负责。
  */
 
 /**
@@ -18,22 +22,24 @@ import { SiteMapFooter } from "./site-map-footer";
  * static，与 fixed 打架，焦点态会跑位。
  */
 export function SkipLink() {
+  const t = useT();
   return (
     <a
       href="#main-content"
       className="no-print fixed left-4 top-4 z-[60] -translate-y-24 rounded border border-amber-700/40 bg-[var(--paper)] px-3 py-2 text-[12px] text-[var(--ink)] shadow-lg transition-transform focus:translate-y-0"
     >
-      跳到主内容
+      {t("chrome.skip")}
     </a>
   );
 }
 
 export function SiteFooter() {
+  const t = useT();
   return (
     <footer className="no-print mt-auto w-full border-t border-amber-700/15 px-4 py-6">
       <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3">
         <p className="text-center text-[14px] tracking-[0.12em] text-stone-500">
-          先选音色，再依次拼出完整减字
+          {t("chrome.footer.tagline")}
         </p>
         <SiteMapFooter />
         {/*
@@ -48,7 +54,7 @@ export function SiteFooter() {
           rel="noreferrer noopener"
           className="text-[13px] tracking-wider text-stone-500 underline underline-offset-2 hover:text-amber-100"
         >
-          减字谱字形：忘机减字谱楷体（OFL 1.1）
+          {t("chrome.footer.fontCredit")}
         </a>
       </div>
     </footer>
@@ -56,6 +62,7 @@ export function SiteFooter() {
 }
 
 export function BackToTop() {
+  const t = useT();
   const [showBackToTop, setShowBackToTop] = useState(false);
   useEffect(() => {
     function onScroll() {
@@ -66,15 +73,31 @@ export function BackToTop() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /**
+   * 回到顶部。
+   *
+   * 「减少动态效果」下必须是 `auto`：从这个按钮出现的位置回到顶部通常有一到两屏，
+   * 平滑滚动等于给用户放一段一到两秒的全屏移动——那正是这个偏好想避免的东西。
+   * 动画层里其它所有效果都能被 CSS 一次性关掉，只有这里写在 JS 里，得单独判一次。
+   */
+  function scrollToTop() {
+    const reduce =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  }
+
   if (!showBackToTop) return null;
   return (
     <button
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-      aria-label="回到顶部"
+      onClick={scrollToTop}
+      aria-label={t("chrome.backToTop")}
       className="no-print fixed bottom-6 right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-amber-700/40 bg-[#211f1c]/90 text-amber-200/80 shadow-lg shadow-black/40 backdrop-blur transition-colors hover:text-amber-100 hover:border-amber-600/60"
     >
-      <span aria-hidden className="text-[16px] leading-none">↑</span>
+      <span aria-hidden className="text-[16px] leading-none">
+        ↑
+      </span>
     </button>
   );
 }

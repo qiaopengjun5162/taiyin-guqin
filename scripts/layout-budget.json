@@ -1,17 +1,17 @@
 {
-  "_comment": "由 scripts/verify-layout-budget.mjs --update 生成。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。",
-  "desktop": {
-    "aboveFoldInteractive": 18,
-    "aboveFoldBlocks": 21,
-    "chars": 708,
-    "docHeight": 2403,
-    "navHeight": 61
-  },
-  "mobile": {
-    "aboveFoldInteractive": 8,
-    "aboveFoldBlocks": 18,
-    "chars": 704,
-    "docHeight": 2949,
-    "navHeight": 61
-  }
+    "_comment": "由 scripts/verify-layout-budget.mjs --update 生成（实测 × 1.08）。改动布局后若数字上涨，先问「这一屏是不是又多塞了东西」，再决定是改回还是调预算。2026-12-03（展示层）：首屏从「这张谱还是空的 + 拆字标本」换成一张只读样品谱，拆字讲解收进折叠——纸面高度 575→544px，键盘卡因此整个上浮，手机首屏里多露出了「散 / 泛 / 按」三个键。注意这不是「塞了新控件」：整页可交互 122→122、首屏文字块 15→14 都在减，只是同一批控件从屏下移到了屏上。上一版的教训仍在：2026-11-29 那次手机 9→11 也是同一个机制，不是新内容。",
+    "desktop": {
+        "aboveFoldInteractive": 16,
+        "aboveFoldBlocks": 20,
+        "chars": 482,
+        "docHeight": 1446,
+        "navHeight": 61
+    },
+    "mobile": {
+        "aboveFoldInteractive": 16,
+        "aboveFoldBlocks": 16,
+        "chars": 478,
+        "docHeight": 1731,
+        "navHeight": 61
+    }
 }

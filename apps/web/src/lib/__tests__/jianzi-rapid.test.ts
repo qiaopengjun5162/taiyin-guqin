@@ -41,7 +41,7 @@ describe("normalizeRapidInput", () => {
   });
 
   it("全角字母与数字转半角", () => {
-    expect(normalizeRapidInput("ｄｊｇ４")).toBe("djg4");
+    expect(normalizeRapidInput("ｄｊｇ４")).toBe("djg4"); // text-identity-allow
   });
 });
 

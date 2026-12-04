@@ -11,20 +11,43 @@
  * 「一列、限宽、留白」的版式。主导航不再随页面重复。
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { useT } from "@/lib/i18n/use-t";
 import { BackToTop, SkipLink } from "./page-chrome";
+import { useRevealRef } from "./reveal";
 import { SiteNav } from "./site-nav";
 import { SiteMapFooter } from "./site-map-footer";
 
 export function FeatureShell({
   title,
   description,
+  titleKey,
+  descriptionKey,
   children,
 }: {
   title: string;
   description: string;
+  /** 有词条就优先用词条（中英文都有）；没有则回退到传入的中文字面量。 */
+  titleKey?: MessageKey;
+  descriptionKey?: MessageKey;
   children: ReactNode;
 }) {
+  const t = useT();
+  const heading = titleKey ? t(titleKey) : title;
+  const sub = descriptionKey ? t(descriptionKey) : description;
+
+  /*
+   * 入场：标题先落，卡片隔 90ms 再落。
+   * 两件东西一齐出现就像「一整块图加载完了」；错开一点才有「页面在做开场」。
+   * 延迟只给到 90ms：再长用户已经想往下滚了。
+   *
+   * 用 hook 把 `ty-reveal` 挂到**本来就存在**的那两个元素上，不包一层 div——
+   * 多包一层会改变 `main > div` 这类真实结构，连快照测试都会跟着变。
+   */
+  const headerRef = useRevealRef<HTMLElement>();
+  const cardRef = useRevealRef();
+
   return (
     <div className="flex min-h-dvh flex-col">
       {/*
@@ -46,13 +69,15 @@ export function FeatureShell({
         tabIndex={-1}
         className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 pb-16 pt-8 sm:px-6"
       >
-        <header className="mb-6">
+        <header
+          ref={headerRef}
+          className="ty-reveal mb-6"
+          style={{ "--ty-reveal-delay": "0ms" } as CSSProperties}
+        >
           <h1 className="font-serif text-2xl font-bold tracking-[0.08em] text-[#f3e9d6]">
-            {title}
+            {heading}
           </h1>
-          <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-stone-400">
-            {description}
-          </p>
+          <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-stone-400">{sub}</p>
         </header>
         {/*
          * 内容卡与主页同一种材质：宣纸。
@@ -66,7 +91,11 @@ export function FeatureShell({
          * 判断"现在在浅色纸上"，把 `--ty-aux` 从浅金翻成深棕。换成内联样式后
          * 选择器匹配不到，卡片里的次要文字就全是浅色叠浅色——实测对比度 1.54:1。
          */}
-        <div className="rounded-xl border border-amber-700/25 bg-[var(--paper)] px-5 py-6 shadow-xl shadow-black/30 sm:px-8 sm:py-7">
+        <div
+          ref={cardRef}
+          className="ty-reveal rounded-xl border border-amber-700/25 bg-[var(--paper)] px-5 py-6 shadow-xl shadow-black/30 sm:px-8 sm:py-7"
+          style={{ "--ty-reveal-delay": "90ms" } as CSSProperties}
+        >
           {children}
         </div>
       </main>
@@ -79,7 +108,7 @@ export function FeatureShell({
             rel="noreferrer noopener"
             className="text-[13px] tracking-wider text-stone-500 underline underline-offset-2 hover:text-amber-100"
           >
-            减字谱字形：忘机减字谱楷体（OFL 1.1）
+            {t("chrome.footer.fontCredit")}
           </a>
         </div>
       </footer>

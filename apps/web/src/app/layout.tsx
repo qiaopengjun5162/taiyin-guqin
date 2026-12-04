@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Serif_SC, Ma_Shan_Zheng } from "next/font/google";
 import { PwaRegister } from "@/components/pwa-register";
 import { WasmBootstrap } from "@/components/wasm-bootstrap";
+import { RuntimeBoot } from "@/components/runtime-boot";
+import { InkTapLayer } from "@/components/ink-tap-layer";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -55,8 +57,16 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: `${BASE_PATH}/icons/icon-192.png`, sizes: "192x192", type: "image/png" },
-      { url: `${BASE_PATH}/icons/icon-512.png`, sizes: "512x512", type: "image/png" },
+      {
+        url: `${BASE_PATH}/icons/icon-192.png`,
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        url: `${BASE_PATH}/icons/icon-512.png`,
+        sizes: "512x512",
+        type: "image/png",
+      },
     ],
     apple: `${BASE_PATH}/icons/apple-touch-icon.png`,
   },
@@ -92,6 +102,44 @@ export const viewport: Viewport = {
  */
 const JIANZI_FONT_CSS = `@font-face{font-family:"WangJiJianZiPuKaiTi";src:url("${BASE_PATH}/fonts/WangJiJianZiPuKaiTi.ttf") format("truetype");font-weight:normal;font-style:normal;font-display:swap}`;
 
+/**
+ * 首帧语言标记。
+ *
+ * 静态导出的 HTML 永远写着 `lang="zh-CN"`；用户上次选了英文时，读屏与
+ * 浏览器翻译会按错误语言处理这几十毫秒。这段内联脚本在样式表之前改掉它，
+ * 代价不到 200 字节。没选过语言就保持中文（不按浏览器语言自动切，
+ * 理由见 `lib/i18n/locale.ts`）。
+ *
+ * 只改 `lang` 与 `data-locale`，不碰文字：文案切换由 React 水合后完成，
+ * 在这里改 DOM 文本会与 React 的虚拟 DOM 打架。
+ *
+ * 正因为这段脚本先于 React 改了两个属性，`<html>` 必须带
+ * `suppressHydrationWarning`：不然每个选过英文的用户，**每次刷新**都会在控制台
+ * 留下一条水合不一致的报错。那条报错不致命，却会跟着反馈里的诊断一起交上来，
+ * 让人误以为真有 bug——而它恰恰是「我们自己的报错把真报错藏了」。
+ */
+const LOCALE_BOOT_SCRIPT = `(function(){try{var l=localStorage.getItem("taiyin.locale");if(l!=="en"&&l!=="zh")return;var d=document.documentElement;d.lang=(l==="en")?"en":"zh-CN";d.dataset.locale=l;}catch(e){}})();`;
+
+/**
+ * 首帧「可以做动画」标记。
+ *
+ * 入场动画的初态是 `opacity: 0`。这条初态**必须先于首帧生效**，否则
+ * 用户会先看到内容、再看到它「重新落一次」——那种双闪比没有动画更脏。
+ * 但把初态直接写在 CSS 里又会把「JavaScript 没跑」变成白屏。
+ *
+ * 解法是两段式：CSS 的初态挂在 `html[data-motion="ready"]` 选择器上，
+ * 这个属性只由本脚本在样式表应用前写入。于是——
+ *
+ * - 脚本跑到（正常情况）：首帧就是初态，动画干净；
+ * - 脚本没跑到（JS 被禁 / CSP 拦 / 解析报错）：属性不存在，
+ *   CSS 里那条选择器整体不匹配，内容**直接是最终状态**；
+ * - 用户开了「减少动态效果」：不写这个属性，页面就是静止的。
+ *
+ * 注意与 React 水合的关系：本脚本改了 `<html>` 上的属性而服务端没有，
+ * 所以 `<html>` 必须带 `suppressHydrationWarning`（已有）。
+ */
+const MOTION_BOOT_SCRIPT = `(function(){try{if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;document.documentElement.dataset.motion="ready";}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -100,26 +148,31 @@ export default function RootLayout({
   return (
     <html
       lang="zh-CN"
+      // 见 LOCALE_BOOT_SCRIPT 注释：lang/data-locale 会被内联脚本先改掉
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${notoSerifSC.variable} ${maShanZheng.variable} h-full antialiased`}
     >
       <head>
         {/* 减字谱楷体：路径随部署根变化，见 JIANZI_FONT_CSS 注释 */}
         <style dangerouslySetInnerHTML={{ __html: JIANZI_FONT_CSS }} />
+        {/* 首帧语言：见 LOCALE_BOOT_SCRIPT 注释 */}
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_BOOT_SCRIPT }} />
+        {/* 首帧动效开关：见 MOTION_BOOT_SCRIPT 注释 */}
+        <script dangerouslySetInnerHTML={{ __html: MOTION_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh flex flex-col">
+        {/* 全局墨涟漪：点哪儿哪儿洇开一圈，不碰任何组件自己的 DOM（见 components/ink-tap-layer.tsx） */}
+        <InkTapLayer />
         {/* 只负责注册 Service Worker，不渲染任何内容（见 components/pwa-register.tsx） */}
         <PwaRegister />
         {/* S2 启动预加载 WASM：不渲染内容，让同步 getter 在客户端就绪（见 components/wasm-bootstrap.tsx） */}
         <WasmBootstrap />
+        {/* 诊断钩子 + `<html lang>` 兜底（见 components/runtime-boot.tsx） */}
+        <RuntimeBoot />
         {/* 墨迹晕染 SVG 滤镜（全局不可见，供 ink-bleed 类引用） */}
         <svg xmlns="http://www.w3.org/2000/svg" className="hidden" aria-hidden>
           <filter id="inkbleed">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.03"
-              numOctaves="3"
-              result="noise"
-            />
+            <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" result="noise" />
             <feDisplacementMap
               in="SourceGraphic"
               in2="noise"

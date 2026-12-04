@@ -1,6 +1,7 @@
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import { DEFAULT_TUNING, isTuningId, type TuningId } from "./tuning";
 import {
+  hasScoreMeta,
   localCreateScore,
   localDeleteScore,
   localGetScore,
@@ -143,6 +144,57 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json();
 }
 
+/* ────────────────────────── 用户反馈 ────────────────────────── */
+
+/**
+ * 反馈提交体。字段名与后端 `FeedbackInput` 一一对应（snake_case）。
+ *
+ * 现场字段（route / locale / viewport / context）由 `lib/diagnostics.ts`
+ * 统一采集，调用方不要自己拼——否则同一个问题在不同页面带上的信息不一致，
+ * 事后也就没法比较。
+ */
+export interface FeedbackPayload {
+  kind: "bug" | "idea" | "content" | "other";
+  message: string;
+  contact?: string;
+  route: string;
+  locale: string;
+  app_version: string;
+  user_agent: string;
+  viewport: string;
+  context: Record<string, unknown>;
+  screenshot?: string;
+}
+
+/** 纯前端模式（没配后端）时抛的固定错误，UI 据此直接走「复制报告」分支。 */
+export const FEEDBACK_OFFLINE_MESSAGE = "当前是纯前端版本，没有可提交的后端";
+
+/**
+ * 提交一条反馈。
+ *
+ * 超时给到 15 秒（比普通请求长）：带截图的提交体可以到一两兆，
+ * 慢网络下按 10 秒断开会让用户以为「又失败了」，而其实只差一点。
+ */
+export async function submitFeedback(
+  payload: FeedbackPayload,
+): Promise<{ id: string; created_at: string }> {
+  if (isBrowserOnlyMode()) {
+    // 0 号状态：不是 HTTP 错误，是「没有后端可发」。UI 靠它区分「网络抖了，重试」
+    // 与「这个版本根本发不出去，只能复制」。
+    throw new ApiError(FEEDBACK_OFFLINE_MESSAGE, 0);
+  }
+  const res = await fetchWithTimeout(
+    `${resolveBase()}/api/v1/feedback`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    },
+    15_000,
+  );
+  return handleResponse(res);
+}
+
 export interface ScoreListItem {
   id: string;
   title: string;
@@ -173,6 +225,12 @@ export interface ScoreListItem {
 export interface Score extends ScoreListItem {
   notes: NoteColumn[];
   /**
+   * 谱面题跋（别名 / 解题 / 后记）。
+   *
+   * 可选是为了降级：未升级的后端不返回它，老谱也没有。缺省 = 没写。
+   */
+  meta?: ScoreMeta;
+  /**
    * 已被管理员下架。只有谱主和管理员能读到这份数据（外人拿到 id 是 404），
    * 所以这个字段唯独出现在「自己的谱被下架」这一种场景里——界面据此提示原因。
    */
@@ -194,20 +252,31 @@ function normalizeTuning<T extends { tuning: TuningId }>(score: T): T {
  *
  * `author` 只在服务器模式生效：本机存储是私有草稿，署不署名没有意义，
  * 所以本地分支忽略该参数（`localCreateScore` 也不存它）。
+ *
+ * `meta`（题跋）与 `author` 不同：它**是谱的内容**，本机草稿也要存——
+ * 否则用户在本机写的解题，一发布到社区就没了。
  */
 export async function createScore(
   title: string,
   notes: NoteColumn[],
   tuning: TuningId = DEFAULT_TUNING,
   author?: string,
+  meta?: ScoreMeta,
 ): Promise<Score> {
-  if (isBrowserOnlyMode()) return localCreateScore(title, notes, tuning);
+  if (isBrowserOnlyMode()) return localCreateScore(title, notes, tuning, meta);
   const name = author?.trim();
   const res = await fetchWithTimeout(`${resolveBase()}/api/v1/scores`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...ownerHeaders() },
     // 空署名不传字段：让后端落默认匿名，而不是存一个空字符串以外的脏值
-    body: JSON.stringify({ title, notes, tuning, ...(name ? { author: name } : {}) }),
+    body: JSON.stringify({
+      title,
+      notes,
+      tuning,
+      ...(name ? { author: name } : {}),
+      // 题跋全空时不传：服务端默认为空对象，不存空壳。
+      ...(hasScoreMeta(meta) ? { meta } : {}),
+    }),
   });
   return normalizeTuning(await handleResponse<Score>(res));
 }
@@ -319,7 +388,7 @@ export async function getScore(id: string): Promise<Score> {
 
 export async function updateScore(
   id: string,
-  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId; author?: string },
+  data: { title?: string; notes?: NoteColumn[]; tuning?: TuningId; author?: string; meta?: ScoreMeta },
 ): Promise<Score> {
   if (isBrowserOnlyMode()) return localUpdateScore(id, data);
   const res = await fetchWithTimeout(`${resolveBase()}/api/v1/scores/${id}`, {
@@ -476,10 +545,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
  * 成功后旧会话会被服务端全部吊销，所以这里**不**顺手写登录态——
  * 让用户用新口令走一次正常登录，语义最清楚。
  */
-export async function resetPasswordWithToken(
-  token: string,
-  newPassword: string,
-): Promise<void> {
+export async function resetPasswordWithToken(token: string, newPassword: string): Promise<void> {
   await authRequest<{ ok: true }>("/api/v1/auth/reset-password", {
     token,
     new_password: newPassword,

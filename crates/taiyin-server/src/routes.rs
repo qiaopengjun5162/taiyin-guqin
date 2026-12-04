@@ -24,6 +24,7 @@ use crate::config::ServerConfig;
 use crate::db::AppState;
 use crate::error::{AppError, AppResult};
 use crate::favorites;
+use crate::feedback;
 use crate::llm::{
     LlmConfig, RecognizeRequest, RecognizeResponse, RecognizeSheetCell, RecognizeSheetResponse,
     SelectRequest, SelectResponse, heuristic_selections, recognize_jianzi_with_llm,
@@ -42,6 +43,10 @@ use taiyin_core::jianpu::JianpuNote;
 const MAX_TITLE_LENGTH: usize = 200;
 /// 署名上限：留足「某某琴社·某某」这类写法，又不至于把列表撑爆。
 const MAX_AUTHOR_LENGTH: usize = 40;
+/// 别名上限：一行够用（别名就是一个名字）。
+const MAX_ALIAS_LENGTH: usize = 60;
+/// 解题 / 后记上限：允许成段，但不能长到撑爆导出文本。
+const MAX_PROSE_LENGTH: usize = 2000;
 /// 发布者凭证的请求头。前端首发布时生成，之后改 / 删都要带上同一个值。
 const OWNER_TOKEN_HEADER: &str = "x-owner-token";
 /// 凭证长度上限：UUID 是 36，留足余量但不接受任意长串（避免把 header 当存储用）。
@@ -218,8 +223,17 @@ pub fn app(state: AppState, config: &ServerConfig) -> Router {
             .expect("write rate config must be valid"),
     );
     let scores_collection = post(create_score)
-        .route_layer(GovernorLayer::new(write_limiter))
+        // clone 而不是 move：反馈入口要用同一把限流（见下方 feedback_routes）
+        .route_layer(GovernorLayer::new(write_limiter.clone()))
         .get(list_scores);
+
+    // 反馈提交：与发布共用一把写限流。
+    //
+    // 不另开一组数值：反馈是「用户遇到问题时的应急出口」，它被限流过严
+    // （比如 1/10s）反而会把最该收进来的第一条意见挡掉；与发布同池（1/s，
+    // burst 10）既能挡住脚本，又不会让正常用户等。
+    let feedback_routes =
+        feedback::feedback_routes().route_layer(GovernorLayer::new(write_limiter.clone()));
 
     // 发布配额：与限流互补的**存量**闸门（限流管每秒几次，配额管一共能有几首）。
     let publish_quota = PublishQuota {
@@ -294,6 +308,9 @@ pub fn app(state: AppState, config: &ServerConfig) -> Router {
         .merge(me_route)
         .merge(translate_routes)
         .merge(domain_routes)
+        .merge(feedback_routes)
+        // 管理端反馈：读取 / 详情 / 标记处理状态，全部走 x-admin-token
+        .merge(feedback::admin_feedback_routes())
         // 请求体上限**只有这一处**。之前用 tower-http 的 `RequestBodyLimitLayer::new(5MB)`
         // 是无效配置：`Json` 提取器读的是 axum 自己的 `DefaultBodyLimit`（默认 2MB），
         // 两者取小，于是 2.7MB 的手机截图（base64 后）直接被 413——而这类图正是
@@ -312,7 +329,7 @@ pub fn app(state: AppState, config: &ServerConfig) -> Router {
 
 async fn fetch_score(pool: &PgPool, id: Uuid) -> AppResult<Score> {
     sqlx::query_as::<_, Score>(
-        "SELECT id, title, notes, tuning, author, owner_token, owner_user_id, created_at, updated_at, \
+        "SELECT id, title, notes, tuning, author, meta, owner_token, owner_user_id, created_at, updated_at, \
                 (hidden_at IS NOT NULL) AS hidden \
          FROM scores WHERE id = $1",
     )
@@ -440,7 +457,7 @@ async fn reserve_publish_slot(
 
 /// 管理员口令（从配置塞进请求扩展）。`None` = 管理端未启用。
 #[derive(Clone, Debug)]
-struct AdminAuth(Option<Arc<str>>);
+pub(crate) struct AdminAuth(Option<Arc<str>>);
 
 /// 找回口令的发信件（发信后端 + 重置链接的站点前缀）。
 ///
@@ -483,7 +500,7 @@ fn is_admin(headers: &HeaderMap, admin: &AdminAuth) -> bool {
 ///
 /// 未配置口令时返回 503 而不是 404：这台机器就是**没有**管理入口，
 /// 与其让维护者以为「路径写错了」翻半天，不如直说没开。
-fn require_admin(headers: &HeaderMap, admin: &AdminAuth) -> AppResult<()> {
+pub(crate) fn require_admin(headers: &HeaderMap, admin: &AdminAuth) -> AppResult<()> {
     if admin.0.is_none() {
         return Err(AppError::ServiceUnavailable(
             "管理端未启用：请设置 ADMIN_TOKEN 环境变量后重启服务".into(),
@@ -887,6 +904,37 @@ fn validate_author(author: &str) -> AppResult<()> {
     } else {
         Ok(())
     }
+}
+
+/// 校验谱面题跋（别名 / 解题 / 后记）。
+///
+/// 只认三个键，值必须是字符串，各自有字数上限。**不认识的键直接拒绝**，
+/// 不静默丢弃（ADR-0001：用户意图的载体，不认识就报错）。丢弃的代价很隐蔽：
+/// 用户写完换了设备，回来发现那段话没了，而任何一处都不报错。
+fn validate_meta(meta: &serde_json::Value) -> AppResult<()> {
+    let Some(obj) = meta.as_object() else {
+        return Err(AppError::Validation("题跋必须是一个对象".into()));
+    };
+    for (key, value) in obj {
+        let max = match key.as_str() {
+            "alias" => MAX_ALIAS_LENGTH,
+            "annotation" | "postscript" => MAX_PROSE_LENGTH,
+            other => {
+                return Err(AppError::Validation(format!(
+                    "不认识的题跋字段：{other}（只支持 alias / annotation / postscript）"
+                )));
+            }
+        };
+        let Some(text) = value.as_str() else {
+            return Err(AppError::Validation(format!("题跋字段 {key} 必须是字符串")));
+        };
+        if text.chars().count() > max {
+            return Err(AppError::Validation(format!(
+                "题跋字段 {key} 不能超过 {max} 字"
+            )));
+        }
+    }
+    Ok(())
 }
 
 async fn health_check() -> &'static str {
@@ -1406,6 +1454,9 @@ async fn create_score(
     // 去空白后校验：只有一个空格的署名等于匿名，不该占满长度配额。
     let author = req.author.unwrap_or_default().trim().to_string();
     validate_author(&author)?;
+    // 题跋跟着谱走：省略落空对象（与建表默认值一致），给了就校验形状与长度。
+    let meta = req.meta.unwrap_or_else(|| serde_json::json!({}));
+    validate_meta(&meta)?;
     // 发布必须带着「我是谁」：登录态或本机凭证，二者有其一即可。
     //
     // 以前没带也放行，代价是出现**无主谱**——谁也改不了、删不了，只能管理员
@@ -1430,15 +1481,16 @@ async fn create_score(
     reserve_publish_slot(&mut tx, &caller, quota).await?;
 
     let score = sqlx::query_as::<_, Score>(
-        "INSERT INTO scores (title, notes, tuning, author, owner_token, owner_user_id) \
-         VALUES ($1, $2, $3, $4, $5, $6) \
-         RETURNING id, title, notes, tuning, author, owner_token, owner_user_id, \
+        "INSERT INTO scores (title, notes, tuning, author, meta, owner_token, owner_user_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         RETURNING id, title, notes, tuning, author, meta, owner_token, owner_user_id, \
                    created_at, updated_at, (hidden_at IS NOT NULL) AS hidden",
     )
     .bind(&title)
     .bind(&req.notes)
     .bind(&tuning)
     .bind(&author)
+    .bind(&meta)
     .bind(&caller.owner_token)
     .bind(caller.user_id)
     .fetch_one(&mut *tx)
@@ -1591,17 +1643,23 @@ async fn update_score(
         .map(|a| a.trim().to_string())
         .unwrap_or(existing.author);
     validate_author(&author)?;
+    // 整体替换而不是逐字段合并：用户把「解题」删空就是真的不想要了，
+    // 合并会把旧的又恢复回来。
+    let meta = req.meta.unwrap_or(existing.meta);
+    validate_meta(&meta)?;
 
     let score = sqlx::query_as::<_, Score>(
-        "UPDATE scores SET title = $1, notes = $2, tuning = $3, author = $4, updated_at = now() \
-         WHERE id = $5 \
-         RETURNING id, title, notes, tuning, author, owner_token, owner_user_id, \
+        "UPDATE scores SET title = $1, notes = $2, tuning = $3, author = $4, meta = $5, \
+         updated_at = now() \
+         WHERE id = $6 \
+         RETURNING id, title, notes, tuning, author, meta, owner_token, owner_user_id, \
                    created_at, updated_at, (hidden_at IS NOT NULL) AS hidden",
     )
     .bind(&title)
     .bind(&notes)
     .bind(&tuning)
     .bind(&author)
+    .bind(&meta)
     .bind(id)
     .fetch_one(&state.pool)
     .await?;
@@ -1760,7 +1818,7 @@ async fn claim_score(
     let updated = sqlx::query_as::<_, Score>(
         "UPDATE scores SET owner_user_id = $1 \
          WHERE id = $2 AND (owner_user_id IS NULL OR owner_user_id = $1) \
-         RETURNING id, title, notes, tuning, author, owner_token, owner_user_id, \
+         RETURNING id, title, notes, tuning, author, meta, owner_token, owner_user_id, \
                    created_at, updated_at, (hidden_at IS NOT NULL) AS hidden",
     )
     .bind(caller.user_id)
@@ -2400,12 +2458,46 @@ mod tests {
             notes: json!([]),
             tuning: "zhengdiao".into(),
             author: String::new(),
+            meta: json!({}),
             owner_token: owner_token.map(str::to_string),
             owner_user_id,
             created_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             updated_at: chrono::DateTime::<chrono::Utc>::UNIX_EPOCH,
             hidden: false,
         }
+    }
+
+    #[test]
+    fn meta_validation_caps_and_rejects_unknown_keys() {
+        assert!(validate_meta(&json!({})).is_ok());
+        assert!(
+            validate_meta(&json!({
+                "alias": "七十二滚拂",
+                "annotation": "伯牙所作。",
+                "postscript": "据《天闻阁琴谱》。",
+            }))
+            .is_ok()
+        );
+
+        // 边界：正好到顶合法，多一字拒绝。别名 60、解题与后记 2000。
+        let alias_edge = "琴".repeat(MAX_ALIAS_LENGTH);
+        assert!(validate_meta(&json!({ "alias": alias_edge })).is_ok());
+        let alias_over = "琴".repeat(MAX_ALIAS_LENGTH + 1);
+        assert!(matches!(
+            validate_meta(&json!({ "alias": alias_over })).expect_err("超一字应拒绝"),
+            AppError::Validation(_)
+        ));
+        let prose_edge = "琴".repeat(MAX_PROSE_LENGTH);
+        assert!(
+            validate_meta(&json!({ "annotation": prose_edge, "postscript": prose_edge })).is_ok()
+        );
+
+        // 不认识的键拒绝而不是静默丢弃——丢了用户也看不出来。
+        let err = validate_meta(&json!({ "notes": "顺手塞的" })).expect_err("未知键应拒绝");
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        // 类型必须对：数字当题跋一律拒绝。
+        assert!(validate_meta(&json!({ "alias": 42 })).is_err());
+        assert!(validate_meta(&json!([])).is_err(), "数组不是题跋对象");
     }
 
     #[test]

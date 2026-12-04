@@ -804,3 +804,229 @@ async fn create_score_is_rate_limited_but_list_is_not() {
         "发布限流不该牵连列表读取（挂错位置会让翻页 429）"
     );
 }
+
+/// 题跋（别名 / 解题 / 后记）的存取语义。
+///
+/// 四条都要守住，且没有一条会自己报错：
+///
+/// 1. 建谱带上就存下来，读回来还在（`meta` 是 JSONB 里的一个口袋）；
+/// 2. 更新时**给了就整体替换**——不做字段级合并：合并会在「用户把一段删空」时
+///    把它从库里又恢复回来，用户会以为自己删不掉；
+/// 3. 更新时**没给就保持原样**：老客户端只发 title/notes，不能顺手抹掉题跋；
+/// 4. 不认识的键当场 400，而不是静默丢弃（静默丢弃 = 用户以为存上了）。
+#[tokio::test]
+async fn test_meta_round_trip_and_replacement() {
+    let pool = common::test_pool().await;
+    let owner = unique_owner();
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        llm: Default::default(),
+    };
+
+    async fn read_json(resp: axum::response::Response) -> Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    // 1. 建谱带题跋
+    let meta = json!({
+        "alias": "七十二滚拂",
+        "annotation": "据《天闻阁琴谱》。",
+        "postscript": "丙午冬月重打。",
+    });
+    let body = serde_json::to_string(&json!({
+        "title": "流水",
+        "notes": [{"id": "a", "toneType": "散"}],
+        "meta": meta,
+    }))
+    .unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .header("x-owner-token", &owner)
+                .header("x-forwarded-for", "203.0.113.9")
+                .uri("/api/v1/scores")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let created = read_json(resp).await;
+    assert_eq!(created["meta"], meta, "创建返回里就该带上题跋");
+    let id = created["id"].as_str().unwrap().to_string();
+
+    // 2. 更新只给一个字段 → 整体替换（其余字段被清掉）
+    let body = serde_json::to_string(&json!({ "meta": { "alias": "流水操" } })).unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .header("x-owner-token", &owner)
+                .uri(format!("/api/v1/scores/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let updated = read_json(resp).await;
+    assert_eq!(
+        updated["meta"],
+        json!({ "alias": "流水操" }),
+        "题跋整体替换，不做字段级合并"
+    );
+
+    // 3. 更新不带 meta → 保持原样
+    let body = serde_json::to_string(&json!({ "title": "流水（改）" })).unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .header("x-owner-token", &owner)
+                .uri(format!("/api/v1/scores/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let kept = read_json(resp).await;
+    assert_eq!(
+        kept["meta"],
+        json!({ "alias": "流水操" }),
+        "没给题跋就不该动它"
+    );
+
+    // 读回来也一样（存的是 JSONB，不是请求体原样回显）
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/scores/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let fetched = read_json(resp).await;
+    assert_eq!(fetched["meta"], json!({ "alias": "流水操" }));
+
+    // 4. 不认识的键 → 400
+    let body = serde_json::to_string(&json!({ "meta": { "sections": [] } })).unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .header("x-owner-token", &owner)
+                .uri(format!("/api/v1/scores/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        StatusCode::BAD_REQUEST,
+        "不认识的题跋字段要当场拒绝，不能静默丢弃"
+    );
+
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// 音符上的分段标记必须原样往返。
+///
+/// 服务端把 `notes` 当 JSON 存（`serde_json::Value`），它并不懂「分段」——
+/// 但正因为不懂，**任何一次改成强类型反序列化的重构**都会把不认识的键丢掉，
+/// 段就会在保存那一步无声消失（库里还有谱，只是没了段）。
+/// 这条用例把「存进去什么样、取出来什么样」钉住。
+#[tokio::test]
+async fn test_section_marks_survive_round_trip() {
+    let pool = common::test_pool().await;
+    let owner = unique_owner();
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        llm: Default::default(),
+    };
+
+    async fn read_json(resp: axum::response::Response) -> Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    let notes = json!([
+        {"id": "a", "section": {"title": "引子"}},
+        {"id": "b"},
+        {"id": "c", "section": {}},
+    ]);
+    let body = serde_json::to_string(&json!({ "title": "流水", "notes": notes })).unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .header("x-owner-token", &owner)
+                .header("x-forwarded-for", "203.0.113.10")
+                .uri("/api/v1/scores")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let created = read_json(resp).await;
+    let id = created["id"].as_str().unwrap().to_string();
+
+    let resp = app(state, &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/scores/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let got = read_json(resp).await;
+    let stored = got["notes"].as_array().expect("notes 应该是数组");
+    assert_eq!(stored[0]["section"]["title"], "引子", "段名被丢了：{got}");
+    // 「有段无题」是 `{}`，不能被当成「没分段」清掉
+    assert_eq!(
+        stored[2]["section"],
+        json!({}),
+        "无题段被清成了 null：{got}"
+    );
+    assert!(
+        stored[1].get("section").is_none(),
+        "没分段的音不该被补上 section：{got}"
+    );
+
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+}

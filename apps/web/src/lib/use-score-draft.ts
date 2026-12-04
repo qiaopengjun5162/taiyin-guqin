@@ -24,13 +24,15 @@ import {
   type ScoreDraft,
 } from "./draft-store";
 import { readSharedScoreId } from "./share-link";
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import type { TuningId } from "./tuning";
 
 interface Options {
   score: NoteColumn[];
   scoreTitle: string;
   tuning: TuningId;
+  /** 谱面题跋；与 score/title 一样要进草稿，否则未保存时会被回收标签页偷走。 */
+  meta: ScoreMeta;
   currentScoreId: string | null;
   /** 有未保存修改（页面算好传进来：草稿不该自己再判一遍脏标记）。 */
   isDirty: boolean;
@@ -42,6 +44,7 @@ export function useScoreDraft({
   score,
   scoreTitle,
   tuning,
+  meta,
   currentScoreId,
   isDirty,
   untitledTitle,
@@ -70,10 +73,10 @@ export function useScoreDraft({
   useEffect(() => {
     if (!isDirty) return;
     const timer = setTimeout(() => {
-      writeDraft({ title: scoreTitle, notes: score, tuning, scoreId: currentScoreId });
+      writeDraft({ title: scoreTitle, notes: score, tuning, meta, scoreId: currentScoreId });
     }, 600);
     return () => clearTimeout(timer);
-  }, [isDirty, scoreTitle, score, tuning, currentScoreId]);
+  }, [isDirty, scoreTitle, score, tuning, meta, currentScoreId]);
 
   /** 丢弃待恢复的草稿提示（不删盘上的草稿，等下次编辑覆盖）。 */
   const dismissDraft = useCallback(() => {

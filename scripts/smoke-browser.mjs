@@ -22,12 +22,28 @@
  *   just dev                     # 先起开发服务器（端口 3000）
  *   node scripts/smoke-browser.mjs
  *
+ * 也可以直接对着**构建好的静态产物**跑（CI 就是这么跑的，更接近线上）：
+ *
+ *   pnpm --filter web build
+ *   mkdir -p /tmp/serve-smoke && ln -s "$PWD/apps/web/dist" /tmp/serve-smoke/taiyin-guqin
+ *   (cd /tmp/serve-smoke && npx serve . -l 4175 &)
+ *   SMOKE_URL=http://localhost:4175/taiyin-guqin node scripts/smoke-browser.mjs
+ *
  * 退出码 1 = 有断言失败。
  *
- * ## 为什么放在 scripts/ 而没接 CI
+ * ## 为什么 2026-12-04 才接进 CI
  *
- * 它需要先起 dev server 与浏览器二进制；CI 里加一条会显著拉长反馈时间。
- * 定位是「发布前手动跑一次的验收闸门」，与 `just verify-*` 那类纯静态检查不同层。
+ * 原先的理由是「要起 dev server 与浏览器二进制，会拉长反馈时间」。代价是它成了
+ * **唯一一道全靠人记性的闸门**：台账里那条「手机端键盘在 1128px，红了一个多月
+ * 没人知道」就是它。本地可选执行的检查不是门禁。
+ *
+ * 进门之前先回答了一个问题：它能对**静态产物**跑通吗？能——上面那条 serve 的
+ * 用法实测 43 条全过、rc=0。同时踩到一个假红陷阱：同一份产物改用
+ * `python3 -m http.server` 起，6 条子页面断言全红，报的是
+ * `Directory listing for /taiyin-guqin/jianzipu/`——python 不会把 `/jianzipu`
+ * 映射到 `jianzipu.html`，于是列出了 `dist/jianzipu/` 这个只放 RSC 载荷的目录。
+ * **换静态服务器就会把全绿变成七条红**，所以 CI 里必须与另两道视觉闸门用同一个
+ * `serve`，不能图省事。
  */
 
 import { chromium, devices } from "playwright";
@@ -57,7 +73,9 @@ const check = (name, ok, detail = "") => {
 /** 桌面：渲染 + 可见性 + 布局溢出。 */
 async function desktop(browser) {
   console.log("\n=== 桌面 1440×1000 ===");
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -71,7 +89,12 @@ async function desktop(browser) {
   const sizes = await page.evaluate(() => {
     const out = {};
     for (const el of document.querySelectorAll("*")) {
-      if (!Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      if (
+        !Array.from(el.childNodes).some(
+          (n) => n.nodeType === 3 && n.textContent.trim(),
+        )
+      )
+        continue;
       const r = el.getBoundingClientRect();
       if (r.width < 8 || r.height < 8) continue;
       if (el.closest(".sr-only")) continue;
@@ -90,38 +113,76 @@ async function desktop(browser) {
 
   // 横向溢出
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
   );
   check("无横向溢出", overflow <= 1, `溢出 ${overflow}px`);
 
   // 申请：点了「弦序 + 右手」之后，预览框必须画出**完整真实的**减字
-  await page.evaluate(() => document.querySelector("#keyboard-area")?.scrollIntoView());
+  await page.evaluate(() =>
+    document.querySelector("#keyboard-area")?.scrollIntoView(),
+  );
   await page.waitForTimeout(300);
+
+  /*
+   * 部件面板默认收起（2026-12-03）：要点选部件，先把它展开。
+   *
+   * 收起时 <details> 内的控件是 display:none，Playwright 的 click 要求可见，
+   * 不展开就会一直等到超时。只按标题定位这一个 details——「全部展开」会把
+   * 后面的版面量尺也改掉，那就不是用户看到的几何了。
+   */
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll("#keyboard-area details")) {
+      if (
+        (d.querySelector("summary")?.textContent || "").includes("按部件点选")
+      ) {
+        d.open = true;
+      }
+    }
+  });
+  await page.waitForTimeout(200);
 
   // 只点一个部件：预览不该画出假字
   const fourBtn = page.getByRole("button", { name: "弦序 · 四", exact: true });
   if (await fourBtn.count()) {
     await fourBtn.click();
     await page.waitForTimeout(250);
-    const partial = await page.evaluate(() => document.querySelector(".w-28")?.innerText ?? "");
+    const partial = await page.evaluate(
+      () => document.querySelector(".w-28")?.innerText ?? "",
+    );
     check(
       "只点一个部件时不画出不存在的减字",
-      partial.includes("未完成") || partial.includes("还缺") || partial.includes("选择部件"),
+      // 预览现在用「1/2 步」报进度，而不是早期的「未完成」文案。断言的是
+      // 同一件事：没凑齐就不得声称成字。旧文案一并留着，改了措辞也不会误红。
+      /\d+\/\d+/.test(partial) ||
+        partial.includes("步") ||
+        partial.includes("未完成") ||
+        partial.includes("还缺") ||
+        partial.includes("选择部件"),
       `实际显示：${JSON.stringify(partial)}`,
     );
 
     // 补齐右手：应画出「散勾四」
     await page.getByRole("button", { name: "右手 · 勾", exact: true }).click();
     await page.waitForTimeout(300);
-    const complete = await page.evaluate(() => document.querySelector(".w-28")?.innerText ?? "");
-    check("补齐部件后画出完整减字", complete.includes("散勾四"), `实际：${JSON.stringify(complete)}`);
+    const complete = await page.evaluate(
+      () => document.querySelector(".w-28")?.innerText ?? "",
+    );
+    check(
+      "补齐部件后画出完整减字",
+      complete.includes("散勾四"),
+      `实际：${JSON.stringify(complete)}`,
+    );
 
     // 确认后应进入谱面
     const confirm = page.getByRole("button", { name: /^(确认|更新)$/ }).first();
     check("部件齐了之后「确认」可用", !(await confirm.isDisabled()));
     await confirm.click();
     await page.waitForTimeout(600);
-    const notes = await page.evaluate(() => document.querySelectorAll("[data-note-column]").length);
+    const notes = await page.evaluate(
+      () => document.querySelectorAll("[data-note-column]").length,
+    );
     check("确认后谱面出现音符", notes >= 1, `音符数 ${notes}`);
   } else {
     check("键盘按钮可定位（aria-label 带分区）", false, "找不到「弦序 · 四」");
@@ -139,7 +200,11 @@ async function desktop(browser) {
     }
     return n;
   });
-  check("演奏控制台无控件溢出", ctrlOverflow === 0, `${ctrlOverflow} 个元素越界`);
+  check(
+    "演奏控制台无控件溢出",
+    ctrlOverflow === 0,
+    `${ctrlOverflow} 个元素越界`,
+  );
 
   /*
    * 2026-11-28 拆页：右栏五个折叠面板已各自独立成页。
@@ -150,8 +215,8 @@ async function desktop(browser) {
     const links = Array.from(nav?.querySelectorAll("a") ?? []).map((a) =>
       (a.textContent || "").trim(),
     );
-    const toggles = Array.from(document.querySelectorAll("button")).filter((b) =>
-      /^(收起|＋ )/.test((b.textContent || "").trim()),
+    const toggles = Array.from(document.querySelectorAll("button")).filter(
+      (b) => /^(收起|＋ )/.test((b.textContent || "").trim()),
     ).length;
     return { links, toggles };
   });
@@ -193,7 +258,8 @@ async function desktop(browser) {
     await page.waitForTimeout(1200);
     const bad = await page.evaluate(() => ({
       notes: document.querySelectorAll("[data-note-column]").length,
-      msg: (document.body.innerText.match(/[^\n]*读不通[^\n]*/g) || [])[0] ?? "",
+      msg:
+        (document.body.innerText.match(/[^\n]*读不通[^\n]*/g) || [])[0] ?? "",
     }));
     check(
       "坏码如实报错且不污染谱面",
@@ -208,50 +274,54 @@ async function desktop(browser) {
   }
 
   /*
-   * 拼音输入：敲汉字要有实时预览，候选下拉不能被别的面板盖住。
+   * 录入只有一个框（2026-12-03 重做）。
    *
-   * 2026-11-18 实拍发现两处：
-   * - 拼音模式此前**根本没有预览**——敲了什么看不见，只能靠回车后看谱面变没变；
-   * - 候选下拉虽然写了 `z-50`，但父容器没抬起层级，被下面「我的减字」盖掉一半。
+   * 此前首屏摆着「点选 / 拼音 / 连打」三个模式：默认是最慢的点选（一个按音六次点击），
+   * 最快的那条藏在一个页签里。用户面对的第一道题不是「怎么打谱」，而是「我该用哪个」。
+   * 现在只剩一个输入框，`d7g4` 与「大九勾四」进同一个框。
+   *
+   * 这条检查守两件事：①三种模式按钮不再出现；②同一个框里写汉字仍有实时预览、
+   * 回车能入谱并清空。
    */
-  const pinyinTab = page.getByRole("button", { name: "拼音", exact: true }).first();
-  if (await pinyinTab.count()) {
-    await pinyinTab.click();
-    await page.waitForTimeout(400);
-    const pyInput = page.locator("#keyboard-area input[type=text]").first();
-    await pyInput.fill("大九勾四");
-    await page.waitForTimeout(700);
+  const modeTabs = await page.evaluate(() => {
+    const wanted = ["点选", "拼音", "连打"];
+    return wanted.filter((name) =>
+      Array.from(document.querySelectorAll("#keyboard-area button")).some(
+        (b) => (b.textContent || "").trim() === name,
+      ),
+    );
+  });
+  check(
+    "录入区不再出现 点选 / 拼音 / 连打 三个模式按钮",
+    modeTabs.length === 0,
+    `仍然存在：${modeTabs.join("、")}`,
+  );
+
+  const boxInput = page.locator("#keyboard-area input").first();
+  if ((await boxInput.count()) > 0) {
+    await boxInput.fill("大九勾四");
+    await page.waitForTimeout(600);
     const preview = await page.evaluate(() =>
       Array.from(document.querySelectorAll(".w-28"))
         .map((b) => b.innerText.replace(/\n/g, "/"))
         .join(" | "),
     );
     check(
-      "拼音输入有实时预览",
-      /大九勾四/.test(preview) && !preview.includes("未完成 | 未完成"),
+      "同一个框里写汉字也有实时预览",
+      preview.includes("大九勾四"),
       `预览框：${JSON.stringify(preview)}`,
     );
 
-    // 候选下拉必须在最上层
-    await pyInput.fill("da");
+    await boxInput.press("Enter");
     await page.waitForTimeout(700);
-    const dd = await page.evaluate(() => {
-      const el = document.querySelector(".z-50");
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return { h: Math.round(r.height), onTop: el.contains(top) || el === top };
-    });
+    const leftInBox = await boxInput.inputValue();
     check(
-      "拼音候选下拉浮在最上层（没被别的面板盖住）",
-      dd !== null && dd.onTop && dd.h > 40,
-      dd === null ? "没找到下拉" : `高度 ${dd.h}px，onTop=${dd.onTop}`,
+      "回车入谱后输入框清空（方便接着打下一个）",
+      leftInBox === "",
+      `框里还剩：${JSON.stringify(leftInBox)}`,
     );
-
-    // 打字模式下换成「点选」，避免影响后续断言
-    const pointTab = page.getByRole("button", { name: "点选", exact: true }).first();
-    if (await pointTab.count()) await pointTab.click();
-    await page.waitForTimeout(300);
+  } else {
+    check("录入框可定位", false, "#keyboard-area 里找不到 input");
   }
 
   /*
@@ -276,7 +346,11 @@ async function desktop(browser) {
     const minFs = Math.min(...noteSizing.map((n) => n.fs));
     check(`谱面减字字号 ≥ 32px（实际 ${minFs}px）`, minFs >= 32);
     const overflowed = noteSizing.filter((n) => n.w > n.cw + 1);
-    check("减字不撑破列宽", overflowed.length === 0, `${overflowed.length} 个越界`);
+    check(
+      "减字不撑破列宽",
+      overflowed.length === 0,
+      `${overflowed.length} 个越界`,
+    );
   }
 
   /*
@@ -303,7 +377,8 @@ async function desktop(browser) {
   const storageMode = await page.evaluate(() => {
     const text = document.body.innerText;
     if (text.includes("存本机")) return "browser";
-    if (text.includes("存即公开") || text.includes("已发布（公开）")) return "server";
+    if (text.includes("存即公开") || text.includes("已发布（公开）"))
+      return "server";
     return "unknown";
   });
   await page
@@ -321,7 +396,9 @@ async function desktop(browser) {
   const readSaveLabel = () =>
     page.evaluate(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) =>
-        /^(保存|发布到社区|已保存|保存失败|保存中…)$/.test((b.textContent ?? "").trim()),
+        /^(保存|发布到社区|已保存|保存失败|保存中…)$/.test(
+          (b.textContent ?? "").trim(),
+        ),
       );
       return btn ? (btn.textContent ?? "").trim() : "";
     });
@@ -366,7 +443,9 @@ async function desktop(browser) {
   check(
     "后端连不上时「加载」仍能打开并显示本机谱",
     dialog !== null && /本机|沧海|已保存/.test(dialog.text),
-    dialog === null ? "对话框没打开" : `对话框未含本机谱，内容：${JSON.stringify(dialog.text.slice(0, 80))}`,
+    dialog === null
+      ? "对话框没打开"
+      : `对话框未含本机谱，内容：${JSON.stringify(dialog.text.slice(0, 80))}`,
   );
 
   await page.close();
@@ -385,10 +464,17 @@ async function desktop(browser) {
  */
 async function seqArrange(browser) {
   console.log("\n=== 序列编排 · 说人话 ===");
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(BASE, { waitUntil: "networkidle", timeout: 60000 });
+  // 翻译器 2026-11 从主页搬到了独立页面（commit b0b646a「一件功能一个页面」），
+  // 还去主页找「简谱转减字」只会永远 timeout。
+  await page.goto(`${BASE}/translate`, {
+    waitUntil: "networkidle",
+    timeout: 60000,
+  });
   await page.waitForTimeout(1500);
 
   // 产物层：用页面内 fetch，才走得通浏览器自己的代理设置
@@ -405,15 +491,18 @@ async function seqArrange(browser) {
   );
 
   try {
-    const jpTab = page.getByRole("button", { name: "简谱转减字" }).first();
-    await jpTab.click({ timeout: 8000 });
-    await page.waitForTimeout(400);
-    await page.getByRole("button", { name: "序列", exact: true }).first().click({ timeout: 8000 });
+    await page
+      .getByRole("button", { name: "序列", exact: true })
+      .first()
+      .click({ timeout: 8000 });
     await page.waitForTimeout(300);
 
-    const ta = page.locator("#keyboard-area textarea").first();
+    const ta = page.locator("textarea").first();
     await ta.fill("5 6 1 2 3 5 6 1 2 3");
-    await page.getByRole("button", { name: "翻译", exact: true }).first().click({ timeout: 8000 });
+    await page
+      .getByRole("button", { name: "翻译", exact: true })
+      .first()
+      .click({ timeout: 8000 });
     // 翻译走 WASM，首次要等产物加载
     await page.waitForTimeout(1500);
 
@@ -435,7 +524,11 @@ async function seqArrange(browser) {
     check("序列编排交互可走通", false, String(e).split("\n")[0]);
   }
 
-  check("序列编排全过程无 JS 运行时错误", errors.length === 0, errors.join("; "));
+  check(
+    "序列编排全过程无 JS 运行时错误",
+    errors.length === 0,
+    errors.join("; "),
+  );
   await page.close();
 }
 
@@ -449,7 +542,9 @@ async function seqArrange(browser) {
  */
 async function editingControls(browser) {
   console.log("\n=== 撤销 / 重做 / 节拍器 ===");
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
   await page.goto(BASE, { waitUntil: "networkidle", timeout: 60000 });
   await page.waitForTimeout(1800);
 
@@ -507,27 +602,39 @@ async function mobile(browser) {
   await page.waitForTimeout(1800);
 
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
   );
   check("无横向溢出", overflow <= 1, `溢出 ${overflow}px`);
 
   // 触控目标：手指点得准的下界取 40px（44 是建议值，留一点容差）
   const small = await page.evaluate(() => {
     const bad = [];
-    for (const el of document.querySelectorAll("button, [role=button], select")) {
+    for (const el of document.querySelectorAll(
+      "button, [role=button], select",
+    )) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (r.height < 40 || r.width < 40)
-        bad.push(`${el.textContent?.trim().slice(0, 12)}(${Math.round(r.width)}×${Math.round(r.height)})`);
+        bad.push(
+          `${el.textContent?.trim().slice(0, 12)}(${Math.round(r.width)}×${Math.round(r.height)})`,
+        );
     }
     return bad;
   });
-  check("可点元素高度 ≥ 40px", small.length === 0, `${small.length} 个偏小：${small.slice(0, 5).join("、")}`);
+  check(
+    "可点元素高度 ≥ 40px",
+    small.length === 0,
+    `${small.length} 个偏小：${small.slice(0, 5).join("、")}`,
+  );
 
   // 键盘位置：不该被引导卡片推到一屏之外
   const keyboardTop = await page.evaluate(() => {
     const el = document.querySelector("#keyboard-area");
-    return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+    return el
+      ? Math.round(el.getBoundingClientRect().top + window.scrollY)
+      : null;
   });
   check(
     `减字键盘在首屏内可达（top=${keyboardTop}px）`,
@@ -536,14 +643,36 @@ async function mobile(browser) {
   );
 
   // 移动端也要能真的打出一个字
-  await page.evaluate(() => document.querySelector("#keyboard-area")?.scrollIntoView());
+  await page.evaluate(() =>
+    document.querySelector("#keyboard-area")?.scrollIntoView(),
+  );
   await page.waitForTimeout(300);
+  /*
+   * 部件面板默认收起（2026-12-03），手机上同理：点选前先展开。
+   * 只按标题定位这一个 details，与桌面分支同一判据。
+   */
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll("#keyboard-area details")) {
+      if (
+        (d.querySelector("summary")?.textContent || "").includes("按部件点选")
+      ) {
+        d.open = true;
+      }
+    }
+  });
+  await page.waitForTimeout(200);
   await page.getByRole("button", { name: "弦序 · 四", exact: true }).click();
   await page.waitForTimeout(250);
   await page.getByRole("button", { name: "右手 · 勾", exact: true }).click();
   await page.waitForTimeout(300);
-  const preview = await page.evaluate(() => document.querySelector(".w-28")?.innerText ?? "");
-  check("移动端能打完一个字", preview.includes("散勾四"), `实际：${JSON.stringify(preview)}`);
+  const preview = await page.evaluate(
+    () => document.querySelector(".w-28")?.innerText ?? "",
+  );
+  check(
+    "移动端能打完一个字",
+    preview.includes("散勾四"),
+    `实际：${JSON.stringify(preview)}`,
+  );
 
   await ctx.close();
 }
@@ -568,16 +697,23 @@ async function subPages(browser) {
   ];
 
   for (const [path, name, mustContain] of pages) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1000 },
+    });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`${BASE}${path}`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(`${BASE}${path}`, {
+      waitUntil: "networkidle",
+      timeout: 60000,
+    });
     await page.waitForTimeout(1500);
 
     const m = await page.evaluate(() => ({
       textLen: document.body.innerText.length,
       h1: document.querySelector("h1")?.innerText ?? "",
-      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      overflowX:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
     }));
 
     check(
@@ -608,9 +744,11 @@ async function subPages(browser) {
        * 十弦琴与五弦琴。这不只是知识点——它解释了本站为什么以七弦为基准
        * （减字谱成熟于七弦定型之后），删掉这段，那个前提就没交代了。
        */
-      const hasEvolution = await page.evaluate(() =>
-        /早期琴的形式和琴弦的多少，是没有一定的/.test(document.body.innerText) &&
-        /曾侯乙墓/.test(document.body.innerText),
+      const hasEvolution = await page.evaluate(
+        () =>
+          /早期琴的形式和琴弦的多少，是没有一定的/.test(
+            document.body.innerText,
+          ) && /曾侯乙墓/.test(document.body.innerText),
       );
       check("科普页交代早期弦数不固定（曾侯乙十弦琴）", hasEvolution);
 
@@ -622,7 +760,9 @@ async function subPages(browser) {
        * 这段被删掉时，读者会失去理解整件事为什么可行的唯一线索。
        */
       const hasPrinciple = await page.evaluate(() =>
-        /今琴的结构和发音原则，与古代没有很大的区别/.test(document.body.innerText),
+        /今琴的结构和发音原则，与古代没有很大的区别/.test(
+          document.body.innerText,
+        ),
       );
       check("科普页交代结构与发音原则古今一致", hasPrinciple);
     }
@@ -632,12 +772,15 @@ async function subPages(browser) {
       const before = await page.evaluate(
         () => document.querySelectorAll('[data-testid="dict-grid"] > *').length,
       );
-      const fy = page.getByRole("button", { name: "泛音", exact: true }).first();
+      const fy = page
+        .getByRole("button", { name: "泛音", exact: true })
+        .first();
       if (await fy.count()) {
         await fy.click();
         await page.waitForTimeout(1000);
         const after = await page.evaluate(
-          () => document.querySelectorAll('[data-testid="dict-grid"] > *').length,
+          () =>
+            document.querySelectorAll('[data-testid="dict-grid"] > *').length,
         );
         check(
           `字典筛选「泛音」真的收窄结果（${before} → ${after}）`,

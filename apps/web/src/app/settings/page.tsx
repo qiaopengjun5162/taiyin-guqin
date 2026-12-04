@@ -10,6 +10,8 @@ export default function SettingsPage() {
     <FeatureShell
       title="设置 · 社区后端与账号"
       description="填社区后端地址，登录或注册。不填也能用：打谱、播放、导出与本机保存全部离线可用。"
+      titleKey="settings.title"
+      descriptionKey="settings.description"
     >
       <BackendSettings />
     </FeatureShell>

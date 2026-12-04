@@ -28,26 +28,69 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { useT } from "@/lib/i18n/use-t";
+import { LanguageToggle } from "./language-toggle";
+import { FeedbackLauncher } from "./feedback-launcher";
 
-const NAV_GROUPS = [
+/*
+ * 导航文案全部走词条键，不写死中文：
+ * 这一条顶栏出现在每个页面上，是英文用户唯一能看懂外语的地方。
+ */
+type NavItem = { href: string; label: MessageKey; hint: MessageKey };
+type NavGroup = {
+  label: MessageKey;
+  align: "left" | "right";
+  items: readonly NavItem[];
+};
+
+const NAV_GROUPS: readonly NavGroup[] = [
   {
-    label: "打谱",
-    align: "left" as const,
+    label: "nav.compose",
+    align: "left",
     items: [
-      { href: "/", label: "打谱工作台", hint: "键盘拼减字、听音、导出" },
-      { href: "/translate", label: "简谱转减字", hint: "敲一行数字生成候选指法" },
-      { href: "/recognize", label: "图片识别", hint: "拍老谱，逐格校正后导入" },
+      {
+        href: "/",
+        label: "nav.item.workspace",
+        hint: "nav.item.workspace.hint",
+      },
+      {
+        href: "/translate",
+        label: "nav.item.translate",
+        hint: "nav.item.translate.hint",
+      },
+      {
+        href: "/recognize",
+        label: "nav.item.recognize",
+        hint: "nav.item.recognize.hint",
+      },
     ],
   },
   {
-    label: "练琴",
-    align: "left" as const,
+    label: "nav.practice",
+    align: "left",
     items: [
-      { href: "/qin-board", label: "琴面音位", hint: "七弦十三徽点哪听哪" },
-      { href: "/tuner", label: "调音定弦", hint: "对着麦克风调七根弦" },
-      { href: "/practice-audio", label: "跟录音练", hint: "导入老师的录音分段跟弹" },
-      { href: "/recorder", label: "录音回听", hint: "录下自己弹的，回放对照" },
-      { href: "/practice-log", label: "练琴日志", hint: "哪天练了什么、哪句最卡" },
+      {
+        href: "/qin-board",
+        label: "nav.item.qinBoard",
+        hint: "nav.item.qinBoard.hint",
+      },
+      { href: "/tuner", label: "nav.item.tuner", hint: "nav.item.tuner.hint" },
+      {
+        href: "/practice-audio",
+        label: "nav.item.practiceAudio",
+        hint: "nav.item.practiceAudio.hint",
+      },
+      {
+        href: "/recorder",
+        label: "nav.item.recorder",
+        hint: "nav.item.recorder.hint",
+      },
+      {
+        href: "/practice-log",
+        label: "nav.item.practiceLog",
+        hint: "nav.item.practiceLog.hint",
+      },
     ],
   },
   {
@@ -59,17 +102,29 @@ const NAV_GROUPS = [
      * 看起来像抖了一下。窄一点的机器（360px）会差更多。改成从右边缘
      * 对齐之后，面板永远不会把视口顶宽。
      */
-    label: "查与学",
-    align: "right" as const,
+    label: "nav.learn",
+    align: "right",
     items: [
-      { href: "/zidian", label: "减字字典", hint: "字形、释义、谱中出处" },
-      { href: "/jianzipu", label: "减字谱科普", hint: "为什么它长成这样" },
-      { href: "/yuelun", label: "乐论", hint: "《荀子·乐论》读书页" },
+      {
+        href: "/zidian",
+        label: "nav.item.dictionary",
+        hint: "nav.item.dictionary.hint",
+      },
+      {
+        href: "/jianzipu",
+        label: "nav.item.primer",
+        hint: "nav.item.primer.hint",
+      },
+      {
+        href: "/yuelun",
+        label: "nav.item.yuelun",
+        hint: "nav.item.yuelun.hint",
+      },
     ],
   },
-] as const;
+];
 
-const DIRECT_LINK = { href: "/settings", label: "设置" } as const;
+const DIRECT_LINK = { href: "/settings", label: "nav.settings" } as const;
 
 /** 当前路径是否属于这个分组（分组内任一页都算）。 */
 function groupActive(pathname: string, items: readonly { href: string }[]) {
@@ -79,6 +134,7 @@ function groupActive(pathname: string, items: readonly { href: string }[]) {
 export function SiteNav() {
   const pathname = usePathname();
   const navRef = useRef<HTMLElement>(null);
+  const t = useT();
 
   // 点空白处收起所有展开的分组：浏览器不会替 details 做这件事。
   useEffect(() => {
@@ -101,16 +157,20 @@ export function SiteNav() {
   }, [pathname]);
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-amber-700/20 bg-[#141312]/85 backdrop-blur-md">
+    <header className="ty-nav-shell no-print sticky top-0 z-40 border-b border-amber-700/20 bg-[#141312]/85 backdrop-blur-md">
       <nav
         ref={navRef}
-        aria-label="功能导航"
+        aria-label={t("nav.aria")}
         className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-3 sm:px-5"
       >
-        <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="太音 · 古琴打谱 首页">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2.5"
+          aria-label={t("nav.brandHome")}
+        >
           <span className="ty-seal !h-8 !w-8 !border-2 !text-[13px]">太音</span>
           <span className="hidden text-[14px] font-bold tracking-[0.14em] text-[#f3e9d6] sm:block">
-            古琴打谱
+            {t("nav.brandSuffix")}
           </span>
         </Link>
 
@@ -120,14 +180,15 @@ export function SiteNav() {
             return (
               <details key={group.label} className="group relative">
                 <summary
-                  className={`flex cursor-pointer list-none items-center gap-1 rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
+                  aria-current={active ? "true" : undefined}
+                  data-active={active ? "true" : undefined}
+                  className={`ty-nav-pill flex cursor-pointer list-none items-center rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
                     active
                       ? "text-amber-100"
                       : "text-amber-200/60 hover:bg-white/5 hover:text-amber-100"
                   }`}
                 >
-                  {group.label}
-                  {active && <span aria-hidden className="h-1 w-1 rounded-full bg-amber-400" />}
+                  {t(group.label)}
                 </summary>
                 <div
                   className={`absolute top-full mt-1.5 w-56 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60 ${
@@ -150,10 +211,10 @@ export function SiteNav() {
                             current ? "text-amber-100" : "text-amber-200/85"
                           }`}
                         >
-                          {item.label}
+                          {t(item.label)}
                         </span>
                         <span className="mt-0.5 block text-[13px] leading-snug text-stone-500">
-                          {item.hint}
+                          {t(item.hint)}
                         </span>
                       </Link>
                     );
@@ -165,14 +226,21 @@ export function SiteNav() {
           <Link
             href={DIRECT_LINK.href}
             aria-current={pathname === DIRECT_LINK.href ? "page" : undefined}
-            className={`rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
+            data-active={pathname === DIRECT_LINK.href ? "true" : undefined}
+            className={`ty-nav-pill rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
               pathname === DIRECT_LINK.href
                 ? "text-amber-100"
                 : "text-amber-200/60 hover:bg-white/5 hover:text-amber-100"
             }`}
           >
-            {DIRECT_LINK.label}
+            {t(DIRECT_LINK.label)}
           </Link>
+          {/*
+           * 反馈入口固定在顶栏，而不是只放页脚：
+           * 用户遇到问题的那一刻就要能找到它，翻到页脚往往已经放弃了。
+           */}
+          <FeedbackLauncher />
+          <LanguageToggle />
         </div>
       </nav>
     </header>

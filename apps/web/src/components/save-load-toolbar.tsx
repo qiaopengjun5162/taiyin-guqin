@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ExampleScore } from "@/lib/example-scores";
+import { useT } from "@/lib/i18n/use-t";
 
 interface SaveLoadToolbarProps {
   title: string;
@@ -31,6 +32,15 @@ interface SaveLoadToolbarProps {
   onRedo?: () => void;
   /** server=存后端；browser=静态站点无后端，存本机浏览器 */
   storageMode?: "server" | "browser";
+  /**
+   * 当前这首谱**只在本机**（`local-…`），还没进社区。
+   *
+   * 不能只看 `storageMode`：配了后端但刚才连不上时它会降级存本机，而
+   * `storageMode` 仍是 `"server"`——按钮写着「发布到社区」、下面写着
+   * 「已发布（公开）」，实际社区里根本没这首（2026-12-04 复查）。
+   * 「谱存在哪儿」由这首谱自己说了算，`storageMode` 只说明「本页配了后端」。
+   */
+  localOnly?: boolean;
   /**
    * 核心引擎（WASM）还在加载。
    *
@@ -88,9 +98,13 @@ export function SaveLoadToolbar({
   onUndo,
   onRedo,
   storageMode = "server",
+  localOnly = false,
   enginePending = false,
 }: SaveLoadToolbarProps) {
   const exportRef = useRef<HTMLDetailsElement>(null);
+  const t = useT();
+  // 对用户说话的口径：本机谱一律按「存本机」说，哪怕后端配着。
+  const target = localOnly ? "browser" : storageMode;
 
   // 导出下拉：点外部关闭（details 不会自己关）
   useEffect(() => {
@@ -102,13 +116,62 @@ export function SaveLoadToolbar({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
 
-  const exportItems: { label: string; aria: string; hint: string; onClick?: () => void; hidden: boolean }[] = [
-    { label: "PNG", aria: "导出图片（PNG）", hint: "位图，适合发给别人看", onClick: onExportPng, hidden: !onExportPng },
-    { label: "SVG", aria: "导出矢量图（SVG）", hint: "无损缩放，适合排版", onClick: onExportSvg, hidden: !onExportSvg },
-    { label: "PDF", aria: "导出 PDF", hint: "走浏览器打印，「另存为 PDF」", onClick: onExportPdf, hidden: !onExportPdf },
-    { label: "导出文本", aria: "导出文本", hint: "简谱 + 减字两行对照", onClick: onExportText, hidden: !onExportText },
-    { label: "MIDI", aria: "导出 MIDI", hint: "可导入 MuseScore / DAW", onClick: onExportMidi, hidden: !onExportMidi },
-    { label: "导出音频", aria: "导出音频", hint: "WAV，直接能听", onClick: onExportWav, hidden: !onExportWav },
+  /*
+   * 注意：下面所有 `aria` 字段保持**中文原文**，不接词条。
+   * 它们不是给用户看的标签，而是外部脚本与闸门（smoke-browser、e2e）
+   * 定位按钮的把手；跟着语言变会让英文模式下的自动化全部找不到元素。
+   * 代价是英文用户的读屏仍会念中文名——已记在待办里，
+   * 要改得连同闸门一起改，不能先改这里。
+   */
+  const exportItems: {
+    label: string;
+    aria: string;
+    hint: string;
+    onClick?: () => void;
+    hidden: boolean;
+  }[] = [
+    {
+      label: "PNG",
+      aria: "导出图片（PNG）",
+      hint: t("toolbar.exportPng"),
+      onClick: onExportPng,
+      hidden: !onExportPng,
+    },
+    {
+      label: "SVG",
+      aria: "导出矢量图（SVG）",
+      hint: t("toolbar.exportSvg"),
+      onClick: onExportSvg,
+      hidden: !onExportSvg,
+    },
+    {
+      label: "PDF",
+      aria: "导出 PDF",
+      hint: t("toolbar.exportPdf"),
+      onClick: onExportPdf,
+      hidden: !onExportPdf,
+    },
+    {
+      label: t("toolbar.exportText"),
+      aria: "导出文本",
+      hint: t("toolbar.exportTextHint"),
+      onClick: onExportText,
+      hidden: !onExportText,
+    },
+    {
+      label: "MIDI",
+      aria: "导出 MIDI",
+      hint: t("toolbar.exportMidi"),
+      onClick: onExportMidi,
+      hidden: !onExportMidi,
+    },
+    {
+      label: t("toolbar.exportWav"),
+      aria: "导出音频",
+      hint: t("toolbar.exportWavHint"),
+      onClick: onExportWav,
+      hidden: !onExportWav,
+    },
   ];
   const visibleExports = exportItems.filter((it) => !it.hidden);
 
@@ -116,29 +179,44 @@ export function SaveLoadToolbar({
     <div className="no-print w-full">
       {/* ── 常驻行：改标题、存取 ── */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            aria-label="撤销"
-            title={canUndo ? "撤销 (Ctrl+Z / Cmd+Z)" : "先敲一个音或改动曲谱，才有可撤销的操作"}
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            ← 撤销
-          </button>
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            aria-label="重做"
-            title={canRedo ? "重做 (Ctrl+Shift+Z / Cmd+Shift+Z)" : "撤销一次之后，才能重做"}
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            重做 →
-          </button>
-        </div>
-
+        {/*
+         * 撤销 / 重做只在**有历史可走**时出现（2026-12-03）。
+         *
+         * 刚打开页面时这两颗是灰的：一支按钮画在那里却按不动，等于告诉用户
+         * 「你还没资格用」——它只占位与抢注意力。首屏本来就没几步路，
+         * 不能交给两颗死按钮。
+         *
+         * 判据用 `canUndo || canRedo` 而不是 `hasNotes`：把新加的音全部撤掉
+         * 之后谱是空的、但**重做可用**，那时按钮必须还在，否则用户回不去了。
+         */}
+        {(canUndo || canRedo) && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="撤销"
+              title={
+                canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")
+              }
+              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ← {t("toolbar.undo")}
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="重做"
+              title={
+                canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")
+              }
+              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t("toolbar.redo")} →
+            </button>
+          </div>
+        )}
         <div className="relative min-w-[160px] flex-1">
           <input
             type="text"
@@ -147,44 +225,44 @@ export function SaveLoadToolbar({
             onBlur={onTitleBlur}
             aria-label="曲谱名称"
             className="w-full rounded-lg border border-stone-300/80 bg-transparent px-3 py-2 text-[15px] tracking-wider text-stone-900 outline-none transition-colors placeholder:text-stone-400 focus:border-amber-700/60"
-            placeholder="曲谱名称"
+            placeholder={t("toolbar.titlePlaceholder")}
           />
         </div>
 
         {isDirty && hasNotes && (
           <span
-            aria-label="有未保存的修改"
-            title="曲谱只存在这个页面里，刷新或关闭页面会丢失"
+            aria-label={t("toolbar.dirtyAria")}
+            title={t("toolbar.dirtyTitle")}
             className="whitespace-nowrap text-[13px] tracking-wider text-[#b4402a]"
           >
-            ● 未保存
+            {t("toolbar.dirty")}
           </span>
         )}
 
         {hasNotes && (
-        <button
-          onClick={onSave}
-          disabled={saveStatus === "saving"}
-          aria-label={storageMode === "server" ? "发布到社区" : "保存"}
-          title={
-            !hasNotes
-              ? "先敲一个音，或点「先听一首」载入示例曲，才能保存"
-              : storageMode === "server"
-                ? "保存即发布到社区共享池（公开）"
-                : "保存到本机浏览器，换设备或清缓存会丢失"
-          }
-          className="min-h-[40px] rounded-lg bg-amber-800 px-4 text-[14px] tracking-wider text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
-        >
-          {saveStatus === "saving"
-            ? "保存中…"
-            : saveStatus === "saved"
-              ? "已保存"
-              : saveStatus === "error"
-                ? "保存失败"
-                : storageMode === "server"
-                  ? "发布到社区"
-                  : "保存"}
-        </button>
+          <button
+            onClick={onSave}
+            disabled={saveStatus === "saving"}
+            aria-label={target === "server" ? "发布到社区" : "保存"}
+            title={
+              !hasNotes
+                ? t("toolbar.saveTitleEmpty")
+                : target === "server"
+                  ? t("toolbar.saveTitleServer")
+                  : t("toolbar.saveTitleBrowser")
+            }
+            className="min-h-[40px] rounded-lg bg-amber-800 px-4 text-[14px] tracking-wider text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
+          >
+            {saveStatus === "saving"
+              ? t("toolbar.saving")
+              : saveStatus === "saved"
+                ? t("toolbar.saved")
+                : saveStatus === "error"
+                  ? t("toolbar.saveFailed")
+                  : target === "server"
+                    ? t("toolbar.publish")
+                    : t("toolbar.save")}
+          </button>
         )}
 
         <button
@@ -192,17 +270,17 @@ export function SaveLoadToolbar({
           aria-label="加载曲谱"
           className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
         >
-          加载
+          {t("toolbar.load")}
         </button>
 
         {canShare && onShare && (
           <button
             onClick={onShare}
             aria-label="复制分享链接"
-            title="复制这首谱的直达链接：琴友打开即可看到同一首谱"
+            title={t("toolbar.shareTitle")}
             className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
           >
-            分享
+            {t("toolbar.share")}
           </button>
         )}
 
@@ -218,7 +296,7 @@ export function SaveLoadToolbar({
             aria-label="加载示例"
             className="min-h-[40px] rounded-lg border border-stone-300 bg-transparent px-2 text-[14px] tracking-wider text-stone-600 outline-none transition-colors hover:border-stone-500 hover:text-stone-900"
           >
-            <option value="">示例</option>
+            <option value="">{t("toolbar.examples")}</option>
             {examples.map((ex) => (
               <option key={ex.id} value={ex.id}>
                 {ex.title}
@@ -230,11 +308,12 @@ export function SaveLoadToolbar({
         {hasNotes && visibleExports.length > 0 && (
           <details ref={exportRef} className="relative">
             <summary className="flex min-h-[40px] cursor-pointer list-none items-center rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900">
-              导出
+              {t("toolbar.export")}
             </summary>
             <div className="absolute right-0 bottom-full z-30 mb-1.5 w-60 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
               {visibleExports.map((it) => {
-                const busy = isExporting || (it.aria === "导出音频" && isExportingAudio);
+                const busy =
+                  isExporting || (it.aria === "导出音频" && isExportingAudio);
                 const blocked = busy || enginePending;
                 return (
                   <button
@@ -245,11 +324,15 @@ export function SaveLoadToolbar({
                     }}
                     disabled={blocked}
                     aria-label={it.aria}
-                    title={enginePending ? "核心引擎还在加载，几秒后再试" : it.hint}
+                    title={enginePending ? t("toolbar.enginePending") : it.hint}
                     className="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-40"
                   >
-                    <span className="text-[14px] tracking-wider text-amber-200/85">{it.label}</span>
-                    <span className="text-[13px] text-stone-500">{it.hint}</span>
+                    <span className="text-[14px] tracking-wider text-amber-200/85">
+                      {it.label}
+                    </span>
+                    <span className="text-[13px] text-stone-500">
+                      {it.hint}
+                    </span>
                   </button>
                 );
               })}
@@ -257,35 +340,40 @@ export function SaveLoadToolbar({
           </details>
         )}
       </div>
-
       {/*
-       * 存储去向单独一行。
+       * 存储去向单独一行，**只在有谱时**出现（2026-12-03）。
        *
-       * 原先它缩在标题输入框下面，宽度受输入框约束，桌面被截成
-       * 「存即公开 · 保存即发布到…」、手机直接看不见后半句——
-       * 而这句话讲的正是「点保存会发生什么」，截断在那里等于没说。
-       * 现在横跨整行，永远读得全。
+       * 原先它随工具栏常驻：一张空谱上先把「存即公开 · 保存即发布到社区共享池」
+       * 读一遍，而此刻根本没有可存的东西。对一个刚打开页面的人，这是整屏
+       * 最后一句，也是唯一一句带「公开」二字的话——第一印象就变成了免责声明。
+       *
+       * 可它确实是必须说的：点保存到底会发生什么，不能不说。所以留到
+       * 「说过才成立」的那一刻：有谱了，保存才存在，这句话才出现在保存键旁边。
        */}
-      <p className="mt-2 text-[13px] leading-relaxed tracking-wider text-stone-500">
-        {storageMode === "server" ? (
-          canShare ? (
-            <>
-              <span className="text-[#b4402a]">已发布（公开）</span>
-              {" · 任何人都看得到，再保存会直接改社区那一份"}
-            </>
+      {hasNotes && (
+        <p className="mt-2 text-[13px] leading-relaxed tracking-wider text-stone-500">
+          {target === "server" ? (
+            canShare ? (
+              <>
+                <span className="text-[#b4402a]">
+                  {t("toolbar.storage.published")}
+                </span>
+                {t("toolbar.storage.publishedTail")}
+              </>
+            ) : (
+              <>
+                <span>{t("toolbar.storage.server")}</span>
+                {t("toolbar.storage.serverTail")}
+              </>
+            )
           ) : (
             <>
-              <span>存即公开</span>
-              {" · 保存即发布到社区共享池，之后任何人都看得到"}
+              <span>{t("toolbar.storage.browser")}</span>
+              {t("toolbar.storage.browserTail")}
             </>
-          )
-        ) : (
-          <>
-            <span>存本机</span>
-            {" · 换设备或清缓存会丢失，可用「导出」里的文本备份"}
-          </>
-        )}
-      </p>
+          )}
+        </p>
+      )}{" "}
     </div>
   );
 }

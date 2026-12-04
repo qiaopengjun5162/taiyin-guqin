@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadRealWasm } from "./load-wasm";
 import {
+  EMPTY_RANGE,
   __resetPracticeStoreForTests,
   addEntry,
   defaultRecordingName,
@@ -8,6 +10,7 @@ import {
   formatDuration,
   getRecordingBlob,
   isPersistentStorage,
+  lastPracticeGapDays,
   listEntries,
   listRecordings,
   localDateKey,
@@ -21,6 +24,12 @@ import {
   weekRange,
   type PracticeEntry,
 } from "../practice-log";
+
+/**
+ * 日历口径（周/月窗口、连续天数、逐日条带）已迁进 Rust，薄壳在引擎未就绪时
+ * 返回空窗口——不装载真实产物，这里断言的全是降级路径，绿了也没有意义。
+ */
+beforeAll(loadRealWasm);
 
 /** 造一条记录，只关心日期/时长，其余给默认值。 */
 function entry(date: string, seconds: number, scoreTitle = "良宵引"): PracticeEntry {
@@ -48,16 +57,31 @@ describe("日期键与区间", () => {
 
   it("本周从周一起算", () => {
     // 2026-11-02 是周一
-    expect(weekRange(new Date(2026, 10, 2))).toEqual({ from: "2026-11-02", to: "2026-11-08" });
+    expect(weekRange(new Date(2026, 10, 2))).toEqual({
+      from: "2026-11-02",
+      to: "2026-11-08",
+    });
     // 同一周的周日
-    expect(weekRange(new Date(2026, 10, 8))).toEqual({ from: "2026-11-02", to: "2026-11-08" });
+    expect(weekRange(new Date(2026, 10, 8))).toEqual({
+      from: "2026-11-02",
+      to: "2026-11-08",
+    });
     // 下周一
-    expect(weekRange(new Date(2026, 10, 9))).toEqual({ from: "2026-11-09", to: "2026-11-15" });
+    expect(weekRange(new Date(2026, 10, 9))).toEqual({
+      from: "2026-11-09",
+      to: "2026-11-15",
+    });
   });
 
   it("本月区间取首末日（含闰年二月）", () => {
-    expect(monthRange(new Date(2026, 10, 2))).toEqual({ from: "2026-11-01", to: "2026-11-30" });
-    expect(monthRange(new Date(2024, 1, 10))).toEqual({ from: "2024-02-01", to: "2024-02-29" });
+    expect(monthRange(new Date(2026, 10, 2))).toEqual({
+      from: "2026-11-01",
+      to: "2026-11-30",
+    });
+    expect(monthRange(new Date(2024, 1, 10))).toEqual({
+      from: "2024-02-01",
+      to: "2024-02-29",
+    });
   });
 });
 
@@ -111,7 +135,10 @@ describe("连续打卡", () => {
 
   it("中间断了就停在那里", () => {
     expect(
-      streakDays([entry("2026-11-02", 60), entry("2026-10-31", 60), entry("2026-10-30", 60)], today),
+      streakDays(
+        [entry("2026-11-02", 60), entry("2026-10-31", 60), entry("2026-10-30", 60)],
+        today,
+      ),
     ).toBe(1);
   });
 
@@ -143,7 +170,11 @@ describe("记录存储（IndexedDB 不可用时退化为内存）", () => {
   });
 
   it("写入后能列出、改笔记、删除", async () => {
-    const created = await addEntry({ scoreTitle: " 平沙落雁 ", seconds: 305.6, note: "  " });
+    const created = await addEntry({
+      scoreTitle: " 平沙落雁 ",
+      seconds: 305.6,
+      note: "  ",
+    });
     expect(created.scoreTitle).toBe("平沙落雁");
     expect(created.seconds).toBe(306); // 四舍五入到秒
     expect(created.date).toBe(localDateKey(new Date()));
@@ -175,7 +206,11 @@ describe("记录存储（IndexedDB 不可用时退化为内存）", () => {
 describe("录音存储", () => {
   it("存元信息与 Blob，列表不读音频本体", async () => {
     const blob = new Blob(["fake-audio"], { type: "audio/webm" });
-    const meta = await saveRecording({ blob, seconds: 62.4, scoreTitle: "良宵引" });
+    const meta = await saveRecording({
+      blob,
+      seconds: 62.4,
+      scoreTitle: "良宵引",
+    });
 
     expect(meta.seconds).toBe(62);
     expect(meta.mime).toBe("audio/webm");
@@ -265,5 +300,36 @@ describe("逐日条带", () => {
     expect(recentDays([], TODAY, 0)).toHaveLength(1);
     expect(recentDays([], TODAY, -3)).toHaveLength(1);
     expect(recentDays([], TODAY)[0].date).toBe("2026-10-24"); // 默认 14 天
+  });
+});
+
+/*
+ * 薄壳的降级契约：所有口径都走 `callCore`，核心说「这个输入不合法」时
+ * 薄壳必须退化成空结果，而不是把异常扔给面板。
+ *
+ * 这不是为了好看——静态导出那一页在引擎没起来时也会渲染，
+ * 有一天真值来自一个坏日期（时钟被改、导入的旧数据），面板崩掉的话
+ * 整块练习记录都没了。`2026-02-30` 那种日历上不存在的日期也不会被
+ * `new Date()` 悄悄滚到 3 月 2 日：核心严格校验，薄壳只负责收拾。
+ */
+describe("核心报错时退化成空结果", () => {
+  /** 无效 Date：本地键会变成 `NaN-NaN-NaN`，核心解析失败 → json_error。 */
+  const bogus = new Date(Number.NaN);
+
+  it("周/月窗口退化成空区间", () => {
+    expect(weekRange(bogus)).toEqual(EMPTY_RANGE);
+    expect(monthRange(bogus)).toEqual(EMPTY_RANGE);
+  });
+
+  /*
+   * 这三个只能证明「不抛」：它们的回落写成了 `out?.days ?? 0`，核心回
+   * `{"error":…}` 时字段本来就是 undefined，取不取得到 null 都得到同一个值。
+   * 真正区分「拦了错误」与「没拦」的是上面那个 `toEqual(EMPTY_RANGE)`——
+   * 把 `callCore` 里那行三元去掉，它才会红。
+   */
+  it("连续天数/条带/上次间隔各自退化成 0 / 空 / null", () => {
+    expect(streakDays([entry("2026-11-02", 60)], bogus)).toBe(0);
+    expect(recentDays([entry("2026-11-02", 60)], bogus, 7)).toEqual([]);
+    expect(lastPracticeGapDays([entry("2026-11-02", 60)], bogus)).toBeNull();
   });
 });

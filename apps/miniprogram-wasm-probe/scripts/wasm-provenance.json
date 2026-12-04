@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:444ed0035b03f4a0791a6deb2859b40c86fc4fa6758ec7ff45f916f49705d63f",
+  "sourceFingerprint": "sha256:cfa8099508062ccb257d800ac95c8300c92388a6e0f4259e568ac142014fe0bf",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",
@@ -21,11 +21,14 @@
     "crates/taiyin-core/src/lianmei.rs",
     "crates/taiyin-core/src/lib.rs",
     "crates/taiyin-core/src/midi.rs",
+    "crates/taiyin-core/src/notation.rs",
     "crates/taiyin-core/src/pinyin.rs",
     "crates/taiyin-core/src/pitch.rs",
     "crates/taiyin-core/src/pitch_detect.rs",
     "crates/taiyin-core/src/play_along.rs",
     "crates/taiyin-core/src/playback.rs",
+    "crates/taiyin-core/src/practice_log.rs",
+    "crates/taiyin-core/src/practice_progress.rs",
     "crates/taiyin-core/src/props.rs",
     "crates/taiyin-core/src/puzi.rs",
     "crates/taiyin-core/src/score_text.rs",
@@ -34,12 +37,12 @@
     "crates/taiyin-core/src/wav.rs"
   ],
   "wasm": {
-    "bytes": 588220,
-    "sha256": "29adc35d7102d514104c48109b77ef23c46195cec296c59140458c844ada54dd"
+    "bytes": 660078,
+    "sha256": "735a19f9db2c5c4b25d30b3f92d21776e97364bf8fe204f1aba1dc72cc40de3f"
   },
   "glue": {
-    "bytes": 53084,
-    "sha256": "1c5dedbb3cce37a95240f513e41db8ab56ddcfad8bffe1ebcd1f01112a46d481"
+    "bytes": 66201,
+    "sha256": "e5ffc92f3de0c1c443400d79d085e975f307d67a2dedc4ae9651200ee69481fd"
   },
   "publicExports": [
     "analyze_jianzi_frequency",
@@ -78,14 +81,32 @@
     "link_lianmei",
     "lookup_pinyin",
     "normalize_lianmei",
+    "notation_place_pitches",
     "parse_jianpu",
     "parse_jianzi_text",
     "parse_rapid_input",
+    "practice_cleared_count",
+    "practice_is_cleared",
+    "practice_join_tempo",
+    "practice_last_gap_days",
+    "practice_month_range",
+    "practice_nearest_tempo",
+    "practice_next_tempo",
+    "practice_next_uncleared_index",
+    "practice_recent_days",
+    "practice_record_tempo",
+    "practice_score_progress_key",
+    "practice_sticking_points",
+    "practice_streak_days",
+    "practice_summarize",
+    "practice_tempo_ladder",
+    "practice_week_range",
     "puzi_to_note",
     "recognize_sheet",
     "recognize_single",
     "right_action_info",
     "score_puzi_summary",
+    "score_section_headings",
     "segment_notes",
     "segment_sheet",
     "short_caption",

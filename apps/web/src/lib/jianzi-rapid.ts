@@ -102,6 +102,14 @@ const EMPTY_STATE: JianziState = {
 };
 
 /**
+ * 全角字母与数字的折叠表。中文输入法会把 djg4 打成全角，不折叠就查不到。
+ *
+ * 这个正则**本身必须含全角字符**，所以行末挂了豁免标记（见 scripts/verify-text-identity.mjs）。
+ * 豁免是按行号核对的：这一行如果不再有全角字符，检查会判红。
+ */
+const FULLWIDTH_ALNUM = /[Ａ-Ｚａ-ｚ０-９]/g; // text-identity-allow
+
+/**
  * 去掉空白与标点，统一小写（中文输入法常把字母带成全角/大写）。
  *
  * 纯字符串归一，留在 TS 侧是刻意的：逐键输入每一击都要调用它，
@@ -112,7 +120,7 @@ export function normalizeRapidInput(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/[\s,，、]+/g, "")
-    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) =>
+    .replace(FULLWIDTH_ALNUM, (c) =>
       String.fromCharCode(c.charCodeAt(0) - 0xfee0),
     )
     .replace(/[^a-z0-9]/g, "");

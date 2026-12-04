@@ -55,16 +55,23 @@ just setup-hooks
 ```
 
 此后每次 `git commit` 会自动执行 `just precommit`，包含：
+
 - `cargo fmt --all -- --check`（格式化）
 - `cargo clippy ... -D warnings`（lint）
 - `cargo nextest run --all-features --lib`（单元测试，**不依赖数据库**）
 - `pnpm --filter web test`（前端测试）
+- `tsc --noEmit` + `eslint`（前端类型与 lint）
+
+> 后两条是 2026-12-03 补的（`error-ledger.md` L-045）：它们原先只在 CI 的 web job 里跑，
+> 本机全绿、push 后 `TS2322` 才红——闸门不在开发循环里就只能做事后告示。
+> 注意 `check-types-fresh` 名字像类型检查，它查的是 `src/lib/generated/` 是否与 Rust 契约同步。
 
 > 需要 `DATABASE_URL` 的后端集成测试（账号 / 曲谱 CRUD）交给 CI（`.github/workflows/build.yml` 会起 Postgres 服务），本地无需手动起库。完整 CI 等价检查用 `just ci`。
 
 ### 6. Definition of Done
 
 PR 可合并的最低标准：
+
 - CI 全绿（build.yml 的 `rust` + `web` 两个 job；`coverage` 为非阻塞可视化，见下）
 - 至少 1 个 approval；`crates/taiyin-core/` 与后端安全相关文件（`auth.rs` / `config.rs` / `main.rs` / `routes.rs`）需对应 `.github/CODEOWNERS` 指定的 reviewer 批准
 - 提交信息符合 [Conventional Commits](https://www.conventionalcommits.org/)

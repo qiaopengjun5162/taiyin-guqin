@@ -55,6 +55,23 @@ pub fn translate_jianpu_sequence_to_jianzi(input_json: &str) -> String {
     serde_json::json!({ "candidates_per_note": result }).to_string()
 }
 
+/// 把一首「外来谱」的绝对音高搬进 1=F 简谱网格（转谱的第一段）。
+///
+/// 输入 JSON: `{"pitches": [60, 62, 64], "fifths": 0}`
+/// 输出 JSON: `{"offset": 5, "keyOffset": 5, "octaveOffset": 0,
+///             "notes": [{"number": 1, "octave": 0}, null],
+///             "issues": [{"index": 1, "midi": 61, "reason": "chromatic"}]}`
+///
+/// `notes` 与 `pitches` **等长**：表示不了的音是 `null`，不是被剔掉——
+/// 时值与歌词都靠下标对齐，压缩一个音会让后面全部错位一格。
+#[wasm_bindgen]
+pub fn notation_place_pitches(input_json: &str) -> String {
+    match crate::notation::place_json(input_json) {
+        Ok(out) => out,
+        Err(e) => json_error(&e),
+    }
+}
+
 /// 整段简谱的**全局指法编排**（Viterbi 动态规划）。
 ///
 /// 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
@@ -777,7 +794,7 @@ pub fn encode_wav(samples: &[f32], channels: u32, sample_rate: u32) -> Result<Ve
 /// 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
 /// "jianpuDot":false,"lyric":null,"jianzi":{...}}],
 /// "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
-/// "annotateRhythm":true}}`
+/// "annotateRhythm":true,"alias":"","annotation":"","postscript":""}}`
 /// 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
 /// 套一层引号只会让调用方多一次 parse。
 ///
@@ -785,4 +802,190 @@ pub fn encode_wav(samples: &[f32], channels: u32, sample_rate: u32) -> Result<Ve
 #[wasm_bindgen]
 pub fn format_score_text(input_json: &str) -> Result<String, JsError> {
     crate::score_text::format_json(input_json).map_err(|e| JsError::new(&e))
+}
+
+/// 印刷段头要写的字。
+///
+/// 输入：`{"titles":[null,"入慢"]}`
+/// 输出：`{"headings":["一","二、入慢"]}`
+///
+/// 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算（同一张编号表），
+/// 前端不另抄一份「一二三」——否则纸上写「三」、导出文本写「四」时没人会发现。
+#[wasm_bindgen]
+pub fn score_section_headings(input_json: &str) -> Result<String, JsError> {
+    crate::score_text::headings_json(input_json).map_err(|e| JsError::new(&e))
+}
+
+// ──────────────────────────────────────────────
+// 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
+// ──────────────────────────────────────────────
+//
+// 五个小小的独立导出，而不是一个大而全的 `practice_overview`：
+// 前端页面本来就分周/月两个 tab，还要单独要「连续天数」与「逐日条带」，
+// 包成一包会让调用方每次多拿它不用的东西，也会把「要不要算逐日条带」
+// 这种展示决策挪进核心。
+//
+// 日期一律传 `YYYY-MM-DD`（**本地**日期键），不传时间戳：核心拿不到
+// 浏览器时区，收时间戳就得在核心里再实现一遍时区规则，而那永远做不全。
+
+/// 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+/// 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+#[wasm_bindgen]
+pub fn practice_week_range(input_json: &str) -> String {
+    match crate::practice_log::week_range_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 本月范围。输入 `{"date":"2026-12-03"}`，
+/// 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+#[wasm_bindgen]
+pub fn practice_month_range(input_json: &str) -> String {
+    match crate::practice_log::month_range_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+/// 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
+#[wasm_bindgen]
+pub fn practice_summarize(input_json: &str) -> String {
+    match crate::practice_log::summarize_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+#[wasm_bindgen]
+pub fn practice_streak_days(input_json: &str) -> String {
+    match crate::practice_log::streak_days_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 逐日条带（缺记录的日子也占位）。
+/// 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+#[wasm_bindgen]
+pub fn practice_recent_days(input_json: &str) -> String {
+    match crate::practice_log::recent_days_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+#[wasm_bindgen]
+pub fn practice_last_gap_days(input_json: &str) -> String {
+    match crate::practice_log::last_practice_gap_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+// ──────────────────────────────────────────────
+// 逐句慢练的档位口径（2026-12-03 从 practice-progress.ts 迁入）
+// ──────────────────────────────────────────────
+//
+// 同样是「小函数、各自导出」：慢练面板要档梯、要「再快一档」、要卡点列表，
+// 三条路径用的判定完全不同。包成一个 `practice_plan` 会让调用方每次多拿
+// 它不用的东西，也会把「卡点取前几个」这种展示决策挪进核心。
+//
+// 前端只剩两件事：`localStorage` 的读写（浏览器事实），以及把档梯铺成按钮。
+
+/// 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
+#[wasm_bindgen]
+pub fn practice_tempo_ladder() -> String {
+    match crate::practice_progress::tempo_ladder_json() {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
+#[wasm_bindgen]
+pub fn practice_is_cleared(input_json: &str) -> String {
+    match crate::practice_progress::is_cleared_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
+#[wasm_bindgen]
+pub fn practice_next_tempo(input_json: &str) -> String {
+    match crate::practice_progress::next_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+#[wasm_bindgen]
+pub fn practice_nearest_tempo(input_json: &str) -> String {
+    match crate::practice_progress::nearest_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
+/// → `{"key":"local|花非花|12"}`。
+#[wasm_bindgen]
+pub fn practice_score_progress_key(input_json: &str) -> String {
+    match crate::practice_progress::score_progress_key_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 记一条成绩（只升不降）。输入 `{"prevBest":0.8,"tempo":0.9}`
+/// → `{"changed":true,"best":0.9}`；没升档时 `changed:false` 且 `best` 是原值。
+#[wasm_bindgen]
+pub fn practice_record_tempo(input_json: &str) -> String {
+    match crate::practice_progress::record_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
+/// → `{"tempo":0.7}`。
+#[wasm_bindgen]
+pub fn practice_join_tempo(input_json: &str) -> String {
+    match crate::practice_progress::join_tempo_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
+#[wasm_bindgen]
+pub fn practice_cleared_count(input_json: &str) -> String {
+    match crate::practice_progress::cleared_count_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
+#[wasm_bindgen]
+pub fn practice_next_uncleared_index(input_json: &str) -> String {
+    match crate::practice_progress::next_uncleared_index_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
+/// → `{"points":[{"index":1,"best":0.6},…]}`。
+#[wasm_bindgen]
+pub fn practice_sticking_points(input_json: &str) -> String {
+    match crate::practice_progress::sticking_points_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
 }

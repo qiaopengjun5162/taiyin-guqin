@@ -15,6 +15,13 @@ pub struct Score {
     pub tuning: String,
     /// 打谱人昵称；空串表示匿名（迁移前的老数据一律为空）。
     pub author: String,
+    /// 谱面题跋：别名 / 琴操解题 / 后记（见 `migrations/011_add_score_meta.sql`）。
+    ///
+    /// 存 `serde_json::Value` 而不是强类型结构：服务端只负责**形状与长度**
+    /// （`routes.rs::validate_meta`），不懂它们的语义——语义归 `taiyin-core`
+    /// 与前端，抄一份强类型到服务端就是抄一份会漂移的定义。
+    #[serde(default)]
+    pub meta: serde_json::Value,
     /// 发布者凭证。**绝不序列化给客户端**：拿到它就能改 / 删这首谱，
     /// 泄露等于把关链接的人变成管理员。只在服务端校验时使用。
     #[serde(skip_serializing)]
@@ -72,6 +79,8 @@ pub struct CreateScoreRequest {
     pub tuning: Option<String>,
     /// 打谱人昵称；省略视为匿名发布。
     pub author: Option<String>,
+    /// 谱面题跋（别名 / 解题 / 后记）；省略落空对象。
+    pub meta: Option<serde_json::Value>,
 }
 
 /// 更新曲谱请求（所有字段可选，只更新提供项）。
@@ -82,6 +91,9 @@ pub struct UpdateScoreRequest {
     pub tuning: Option<String>,
     /// 省略则保留原署名；显式传空串等价于改回匿名。
     pub author: Option<String>,
+    /// 省略则保留原题跋；给了就整体替换（不做字段级合并——
+    /// 合并语义在「用户删空了一个字段」时会把它又恢复回来）。
+    pub meta: Option<serde_json::Value>,
 }
 
 /// 账号（数据库行）。`password_hash` 绝不序列化给客户端。

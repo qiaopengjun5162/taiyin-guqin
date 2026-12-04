@@ -1,6 +1,6 @@
 # 太音 (Taiyin) · CLAUDE.md
 
-- **GitHub**: https://github.com/qiaopengjun5162/taiyin-guqin
+- **GitHub**: <https://github.com/qiaopengjun5162/taiyin-guqin>
 - **用户**: qiaopengjun5162 (活跃于 Rust/Solana/Web3 生态)
 
 ## 项目概览
@@ -159,6 +159,15 @@ just ci
 - **PNG 导出**: `useExportImage` + `SaveLoadToolbar.onExportPng`（按钮「导出」），截图 `#score-area` 区域。
 - **文本导出**: `apps/web/src/lib/score-export.ts` 的 `formatScoreAsText()` 生成两行对照谱（上简谱、下减字），小节分隔逻辑与 `ScoreView` 一致；`downloadTextFile()` 经 Blob 触发下载。入口为 `SaveLoadToolbar.onExportText`（按钮「导出文本」），`page.tsx` 按当前 `beatsPerBar` 导出 `.txt`。
 - **验证方法**: `score-export.test.ts` 覆盖标题/小节线/八度标记/下载触发；`save-load-toolbar.test.tsx` 覆盖两个导出按钮。测试总数：Rust 45 + 前端 135 = **180**。
+- **题跋**（别名 / 琴操解题 / 后记）: 存在 `scores.meta`（JSONB，迁移 `011_add_score_meta.sql`），服务端只校验形状与长度（`routes.rs::validate_meta`：三个已知键、字符串、60 / 2000 字，不认识的键 400）。排版在 `crates/taiyin-core/src/score_text.rs`：谱头 `# 标题` → `别名：` → `定弦：` → `解题：`，谱尾在「共 N 音」之后写 `后记：`。**三段全空时输出必须与旧格式逐字节相同**（golden 用例守着；改这个文件要重建 WASM）。另两处必同步：脏标记指纹 `scoreFingerprint(..., meta)` 与草稿 `ScoreDraft.meta`，漏一处就会「只写了题跋却被判成没改」而静默丢字。
+
+- **分段**（分段次与小标题）: 标记长在**音符上**（`NoteColumn.section?: { title }`），不另存「第几个音起一段」的下标表——下标会随插入 / 删除整体漂移，而且是静默漂移（谱还打得出来，段分到了别处）。段号（一 / 二 / 三）**不存**，导出时由 `score_text.rs::chinese_ordinal` 顺次算；界面不抄那份汉字序号表，只显示段名。排版是「攒一段、落一段」：段首先把上一段四行 flush 掉再写段头，段内从零计拍（小节线不跨段）；不分段时仍只有一个块，输出逐字节不变。指纹侧只有 `NOTE_FIELDS.section` 需手动加（`satisfies Record<keyof NoteColumn…>` 会在编译期拦漏）。**改 `score_text.rs` 要重建 WASM**。
+
+- **打印稿 / PDF**（纸上的六段式）: `exportPdf` 只调 `window.print()`——嵌入 MB 级中文字库不现实，浏览器打印会自动子集化嵌入字形，减字矢量无损。纸上头尾由 `components/score-print-frame.tsx` 给：`ScorePrintHead`（标题 / 别名 / 定弦 / 解题，`hidden print:flex`）、`ScorePrintPostscript`（后记，`hidden print:block`），**只活在 print 媒体**——`#score-area` 同时是 PNG / SVG 的截图根，排进去会把「谱面」变成「一张带说明的图」。纸上段号由核心算：WASM 导出 `score_section_headings`（`score_text.rs::headings_json`，入 `{"titles":[null,"入慢"]}` 出 `{"headings":["一","二、入慢"]}`），`score-export.ts::sectionHeadingsByNote` 给出 `Map<音序, "一、入慢">`，`ScoreView` 只在打印态印它，屏幕仍只写段名——编号表只有一份。`ExportFooter` 的曲名与定弦在纸上 `print:hidden`（谱头已经写了），截图不走 print 媒体，照旧入画。
+
+- **`@media print` 的六条硬约束**（改这一段先读）: ① `.no-print` 必须有定义（`display:none !important`）——组件里用了二十多处，此前只有 `visibility:hidden` 兜底，元素看不见却仍占版面高度，一首八音的小谱印出三页、后两页全白（`pdfinfo` 报 Pages: 3）；② 只留谱纸靠 `body *:not(#score-area):not(#score-area *):not(:has(#score-area)) { display:none }`，`#score-area` 改 `position: static`——绝对定位的大块内容分页时会被裁掉或重叠；③ `html { color-scheme: light }` 不能省：`layout.tsx` 声明了 `colorScheme: "dark"`，打印时浏览器用它在**整页铺一层 #121212**再画 body 背景（从 PDF 内容流第一条填充 `.0706 .0706 .0706 rg` 读出来的）；④ `body::after`（金 / 朱砂渐变 + blur）打印时 `content:none`，否则每页浮着几团脏影；⑤ 音符序号（`print:hidden`）、焦点环与选中底色（打印态 `box-shadow:none` / 透明底）不上纸；⑥ `exportPdf` 打印期间把 `document.title` 换成 `<曲名> · 太音`、`finally` 还原——PDF 的文件名与属性标题取自 `document.title`。
+
+- **纸面怎么验**（jsdom 测不了分页）：Playwright `emulateMedia({ media: "print" })` 看计算值，`page.pdf({ format: "A4" })` 出真 PDF 后 `pdfinfo` 看页数、`pdftoppm` 出图看像素（底色、`#121212` 页边、序号、焦点环、谱头顺序）。配套 jsdom 层：`score-print-frame.test.tsx`（头尾内容 + 「全空不留空标签」）、`score-view.test.tsx`（有段号时印 span、没编号时不自作主张）、`page-interactions.test.tsx`（打印稿头尾齐、空谱不印谱头、PDF 换名）、`score-export.test.ts`（纸上段号与文本导出同一张表）。
 
 ## 旋律播放
 
@@ -215,10 +224,23 @@ CREATE TABLE scores (
 
 `notes` 列以 JSONB 存储前端 `NoteColumn[]` 格式。
 
+### 存储去向与「已发布」的判据（2026-12-04）
+
+- **本机 id 一律带 `local-` 前缀**（`local-score-store::newId`）。它是「这份谱只在这台机器上」的**唯一标记**：
+  带前缀的 id 不能发给后端（必 404），界面也不能说「已发布」。判断端只认前缀，**不认 `storageMode`**——
+  配了后端但连不上时 `storageMode` 仍是 `"server"`，而谱已经降级存进本机了。
+- **保存三条路**（`page.tsx::handleSave`）：已发布 id → `updateScore`（403 另存新谱）；本机 id → 先试
+  `createScore`（网络恢复即入社区，成功后 `localDeleteScore` 撤下本机副本）；连不上 → 有本机副本就
+  `localUpdateScore` 原地更新，没有才新建（否则后端一直不通时每保存一次就多一行同名稿）。
+- **UI 口径**：`canShare` = 服务器模式 + 有 id + 非本机；工具栏 `localOnly` 把按钮与说明改成
+  「保存 / 存本机」。验证：`page-interactions.test.tsx` 三条用例 + `local-score-store.test.ts`
+  （前缀）+ `save-load-toolbar.test.tsx`（`localOnly`）；真浏览器复核用**本机没起后端**的开发环境
+  点一次保存即可（正好命中降级路径）。
+
 ### API 端点
 
 | 方法 | 路由 | 说明 |
-|------|------|------|
+| ------ | ------ | ------ |
 | POST | `/api/v1/scores` | 创建曲谱（body: `{title?, notes}`） |
 | GET | `/api/v1/scores` | 列表（不含 notes） |
 | GET | `/api/v1/scores/{id}` | 获取单个（含完整 notes） |
@@ -302,7 +324,7 @@ src/
 ### SVG 积木库命名规范
 
 | 层级 | 命名模式 | 示例 |
-|------|----------|------|
+| ------ | ---------- | ------ |
 | 帽子层 | `top_*.svg` | `top_san.svg` (艹), `top_fan.svg` (⺍) |
 | 左手指法 | `lh_*.svg` | `lh_da.svg` (大), `lh_ming.svg` (夕/名), `lh_zhong.svg` (中), `lh_shi.svg` (亻/食), `lh_gui.svg` (跪) |
 | 徽位 | `hui_*.svg` | `hui_1.svg` ~ `hui_13.svg` |
@@ -350,6 +372,7 @@ src/
 ## 代理设置
 
 外部访问（如安装 pnpm 依赖时）使用代理：
+
 ```bash
 export http_proxy=http://127.0.0.1:7890
 export https_proxy=http://127.0.0.1:7890
@@ -370,7 +393,7 @@ export https_proxy=http://127.0.0.1:7890
 那两类坑记在台账里，不在这里。
 
 | 时机 | 动作 |
-|---|---|
+| --- | --- |
 | 改 `crates/`、`scripts/verify-*`、布局，或新增枚举/映射前 | 扫一遍台账的「同类坑」 |
 | 修完一个 bug 准备收工前 | 问「这个形状会复发吗」，会就加一条 |
 | 想加规则时 | 先找能自动化的；写不进闸门才写规则 |
@@ -388,12 +411,15 @@ export https_proxy=http://127.0.0.1:7890
 音错了而图表毫无异样。`qin-board.ts` / `qin-fingering.ts` 的常数注释都指向这份文档。
 
 ### pre-commit 机制（唯一）
+
 - 统一使用 **git native hook + `just`**，不使用 python 的 pre-commit 框架（原 `.pre-commit-config.yaml` 因 `core.hooksPath=.githooks` 永不生效，已删除）。
 - 启用：`just setup-hooks`。
-- 提交时自动执行 `just precommit`：fmt + clippy(`-D warnings`) + 单元(`--lib`) + 前端测试。
+- 提交时自动执行 `just precommit`：fmt + clippy(`-D warnings`) + 单元(`--lib`) + 前端测试 + `tsc --noEmit` + `eslint`。
+  （`check-types-fresh` 只查 `src/lib/generated/` 是否与 Rust 契约同步，不查源码类型——两回事，见 `error-ledger.md` L-045。）
 - 需要 `DATABASE_URL` 的后端集成测试交给 CI（build.yml 的 postgres 服务）；本地用 `just ci` 跑全量（需先 `just docker-up`）。
 
 ### Definition of Done
+
 - CI 全绿（build.yml `rust` + `web`）。**不是「部署成功」**——`Deploy to GitHub Pages` 与 `build` 并行，
   Pages 能用旧产物成功，曾经连着四轮把 `build` 的红盖住（2026-11-07~08）。
   推完必须按 headSha 逐个核被触发的 workflow，或跑 `node scripts/verify-publish.mjs`（见下）。
@@ -406,16 +432,19 @@ export https_proxy=http://127.0.0.1:7890
 - 提交信息符合 Conventional Commits；用户可见变更同步文档。
 
 ### Code Review 重点
+
 - 测试覆盖（边界 + 错误路径）、公开契约兼容性、安全（密钥不进前端 / 日志）、性能回归。
 - 涉及领域不变量（如 `Hui`/`StringNumber` newtype）、CORS / 限流、数据库迁移时，必须在 PR 描述中说明。
 
 ### 安全变更约束
+
 - 任何端点改动不得把服务端密钥（`ANTHROPIC_API_KEY` 等）暴露给前端；前端只可持有 `TRANSLATE_API_KEY` 这类非机密的闸门 key（详见「服务端安全配置」）。
 - CORS 仅放行 `ALLOWED_ORIGINS` 已知来源，禁止 `CorsLayer::permissive()`。
 - 昂贵 LLM 端点必须叠加 per-IP 限流（`SmartIpKeyExtractor`）。
 - 协作分工与快速确认协议见 [VERIFICATION.md](./VERIFICATION.md)（人 / Claude 职责双栏 + 验证机制清单 + 反模式）。
 
 ### 覆盖率（数字必须自己跑出来）
+
 - Rust：`DATABASE_URL=... cargo llvm-cov nextest --workspace --summary-only`（含集成测试）；
   CI 用 `--lib --fail-under-lines 75` 作闸门（`--lib` 不含 `tests/`，故 `routes.rs` 在该口径下为 0%，别误判）。
 - ⚠️ **本机跑 Rust 覆盖率会低于 CI，这是平台差异，不是质量下降**（2026-11-19 实测追查）：
@@ -453,6 +482,7 @@ export https_proxy=http://127.0.0.1:7890
 - 覆盖率报告生成吃内存：本机需 `NODE_OPTIONS=--max-old-space-size=4096`，否则进程被 SIGTERM（退出码 137）。
 
 ### 写作素材记录（强制）
+
 - 每完成一段**有卡点或产生数字**的工作（跑通链路、修掉一个非显然的 bug、量出一组指标），
   必须在本轮结束前追加一条素材到 `docs/articles/material/YYYY-MM-DD-主题.md`，
   模板见 `docs/articles/_template-material.md`，规矩见 `docs/articles/README.md`。

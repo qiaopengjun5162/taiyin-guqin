@@ -21,12 +21,14 @@ import { renderScoreToBuffer, downloadWav } from "./audio-export";
 import { scoreToMidi, downloadMidi } from "./midi-export";
 import { formatScoreAsText, downloadTextFile } from "./score-export";
 import { useExportImage } from "./use-export-image";
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import type { TuningId } from "./tuning";
 
 interface Options {
   score: NoteColumn[];
   scoreTitle: string;
+  /** 谱面题跋；只进文本导出（图片与音频里没有地方放一段解题）。 */
+  scoreMeta?: ScoreMeta;
   bpm: number;
   beatsPerBar: number;
   concertPitch: number;
@@ -46,6 +48,7 @@ interface Options {
 export function useScoreExport({
   score,
   scoreTitle,
+  scoreMeta,
   bpm,
   beatsPerBar,
   concertPitch,
@@ -81,6 +84,10 @@ export function useScoreExport({
         codes,
         // 时值跟着码走：导出的文本能被「减字码入谱」原样读回，节奏不丢。
         annotateRhythm: true,
+        // 题跋跟着谱走：谱头写别名/解题，谱尾写后记。
+        alias: scoreMeta?.alias,
+        annotation: scoreMeta?.annotation,
+        postscript: scoreMeta?.postscript,
       });
       downloadTextFile(text, `${scoreTitle || "taiyin-score"}.txt`);
     } catch {
@@ -88,7 +95,7 @@ export function useScoreExport({
       // 两者都不该让整页崩掉，用户只要知道「没导成」。
       onError("文本导出失败");
     }
-  }, [score, scoreTitle, beatsPerBar, tuningLabel, onError]);
+  }, [score, scoreTitle, scoreMeta, beatsPerBar, tuningLabel, onError]);
 
   /** 导出旋律为 WAV 音频（离线渲染，与播放音色一致）。 */
   const exportWav = useCallback(async () => {
@@ -144,10 +151,21 @@ export function useScoreExport({
    *
    * 页面尺寸 / 边距 / 隐藏交互都在 `globals.css` 的 `@media print` 里，
    * 所以这里只需要唤起打印对话框。
+   *
+   * 打印的**文件名与 PDF 属性里的标题取自 `document.title`**，不是谱面里的 h1。
+   * 不换的话，一张《流水》存下来叫「太音 · 古琴（七弦琴）打谱工具」——
+   * 发到琴友群里，谁也不知道哪份是哪首。打印期间换成曲名，结束还原。
    */
   const exportPdf = useCallback(() => {
-    if (typeof window !== "undefined") window.print();
-  }, []);
+    if (typeof window === "undefined") return;
+    const previous = document.title;
+    if (scoreTitle) document.title = `${scoreTitle} · 太音`;
+    try {
+      window.print();
+    } finally {
+      document.title = previous;
+    }
+  }, [scoreTitle]);
 
   return {
     exportPng,

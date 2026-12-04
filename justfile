@@ -126,12 +126,31 @@ ts-check:
 verify-wasm:
     node scripts/verify-wasm.mjs
 
+# WASM 导出面契约：声明（crates/taiyin-core/wasm-exports.json）必须与真实产物一致。
+# 前置：just build-wasm。新增/删除导出后跑 `node scripts/verify-wasm-exports.mjs --update`。
+verify-wasm-exports:
+    node scripts/verify-wasm-exports.mjs
+
+# WASM 体积预算：产物可以变大，但不能悄悄变大一个数量级。
+# 基线在 scripts/wasm-budget.json；确实该变大就 `--update`，让新基线出现在 diff 里。
+verify-wasm-budget:
+    node scripts/verify-wasm-budget.mjs
+
+# 文本同一性：同形异码（康熙部首 / 兼容汉字 / 全角字母数字 / 零宽）不得进仓库。
+# 减字字典的 id 是由字形文本派生的，一串看着一样的字查不到就是静默失效。
+# 处理这些字符的代码（全角→半角折叠表）用行末 `text-identity-allow` 豁免，空豁免会判红。
+verify-text-identity:
+    node scripts/verify-text-identity.mjs
+
 # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互，断言「能用」而不只是「不报错」。
-# 前置：另开终端跑 `just dev`（或在 SMOKE_URL 指定已部署地址）。
+# 2026-12-04 起 CI 的 web job 也会跑（对着静态产物，serve 起 4175）。
+# 本地前置：另开终端跑 `just dev`，或把 SMOKE_URL 指到已部署地址 / 自己 serve 的 dist。
 #
 # 为什么需要：2026-11-18 那天 1390 条单测全绿、tsc/eslint 干净、next build 通过，
 # 但用户打开页面说「感觉根本不能用」——jsdom 看不到真实布局、像素与触控。
 # 这一条覆盖假字、sticky 叠压、栅格溢出、字号过小、触控目标过小、键盘被推太远。
+# 注意：静态产物必须用 `serve` 起，换 python -m http.server 会把无扩展名路由
+# 变成目录列表（/jianzipu 不映射到 jianzipu.html），于是 6 条子页面断言假红。
 smoke-browser:
     node scripts/smoke-browser.mjs
 
@@ -212,7 +231,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers
+verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry
@@ -272,7 +291,7 @@ run-local: docker-up
 
 # 全量检查和测试（CI 用，需要数据库；见 .github/workflows/build.yml 的 postgres 服务）
 # audit 与 build.yml 的 rustsec/audit-check 保持一致：本地全量检查也跑依赖安全审计。
-ci: fmt-check clippy test test-web check-types-fresh audit
+ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit
 
 # 单元测试（不含需要 DATABASE_URL 的集成测试，本地无需起库）
 test-lib *args="":
@@ -281,7 +300,12 @@ test-lib *args="":
 # 提交前本地快速检查（不依赖数据库，秒级）
 # 由 .githooks/pre-commit 调用；需要数据库的后端集成测试交给 CI。
 # check-types-fresh 保证 Rust 契约改动后前端生成类型同步更新，防止契约漂移。
-precommit: fmt-check clippy test-lib test-web check-types-fresh
+#
+# ts-check + lint-web 与 build.yml 的 web job 对齐（实测 1.8s + 7.4s）。
+# 2026-12-03 L-045：这两道只在 CI 跑时，本机 precommit 全绿、push 后 TS2322 才红——
+# 闸门不在开发循环里，就只能做事后告示。注意 check-types-fresh 名字像类型检查，
+# 它查的是 generated/ 是否与 Rust 契约同步，不是源码类型对不对。
+precommit: fmt-check clippy test-lib test-web ts-check lint-web check-types-fresh
 
 # ── 覆盖率 ────────────────────────────────────
 

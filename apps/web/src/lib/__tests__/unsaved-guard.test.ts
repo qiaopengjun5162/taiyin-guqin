@@ -168,11 +168,35 @@ describe("scoreFingerprint 覆盖减字全部字段", () => {
     }
   });
 
-  it("每列项数固定（4 简谱 + 9 减字 + 歌词 + 联袂）", () => {
+  it("只给某个音加了分段，也算改过", () => {
+    // 段标记不进指纹的话，它就和「只写题跋」是同一类坑：
+    // 界面认为没改、不提醒、不写草稿，段就静默没了。
+    const base = scoreFingerprint("x", [makeNote()], "zhengdiao");
+    const marked = scoreFingerprint(
+      "x",
+      [makeNote({ section: { title: "入慢" } })],
+      "zhengdiao",
+    );
+    expect(marked).not.toBe(base);
+    // 只有「起段」没有段名，也和没分段不同（它会让导出多出一行段号）
+    expect(
+      scoreFingerprint("x", [makeNote({ section: {} })], "zhengdiao"),
+    ).not.toBe(base);
+    // 段名前后多敲了空格不算改动
+    expect(
+      scoreFingerprint(
+        "x",
+        [makeNote({ section: { title: " 入慢 " } })],
+        "zhengdiao",
+      ),
+    ).toBe(marked);
+  });
+
+  it("每列项数固定（5 简谱 + 9 减字 + 歌词 + 联袂）", () => {
     const parsed = JSON.parse(
       scoreFingerprint("x", [makeNote()], "zhengdiao"),
     ) as [string, string, unknown[][]];
     expect(parsed[2][0]).toHaveLength(FINGERPRINT_COLUMNS_PER_NOTE);
-    expect(FINGERPRINT_COLUMNS_PER_NOTE).toBe(15);
+    expect(FINGERPRINT_COLUMNS_PER_NOTE).toBe(16);
   });
 });

@@ -10,8 +10,7 @@ import type { NextConfig } from "next";
  * 避免配置文件里的空串 env 未被可靠注入时，静态资源跑去 `/taiyin-guqin/_next/...`
  * 而 404、整页打不开。GitHub Pages 无 `VERCEL` 变量，退回子路径默认值。
  */
-const BASE_PATH =
-  process.env.BASE_PATH ?? (process.env.VERCEL ? "" : "/taiyin-guqin");
+const BASE_PATH = process.env.BASE_PATH ?? (process.env.VERCEL ? "" : "/taiyin-guqin");
 
 const nextConfig: NextConfig = {
   // 静态导出：前端是客户端重应用，WASM + AudioContext 均在浏览器运行，
@@ -30,6 +29,12 @@ const nextConfig: NextConfig = {
     // 在 dev 下页面地址是 /taiyin-guqin（无尾斜杠），相对路径会解析成 /wasm/xxx.wasm
     // → 404、WASM 起不来。生产因为地址带尾斜杠才碰巧正确。
     NEXT_PUBLIC_BASE_PATH: BASE_PATH,
+    // 反馈窗口带的版本号。用构建期注入而不是运行时读 package.json：
+    // 静态导出没有服务端，客户端读不到 package.json；而「用户报的是哪个版本」
+    // 是判断「修没修好」的第一条信息。GitHub Actions 与 Vercel 都会注入 commit sha。
+    NEXT_PUBLIC_APP_VERSION:
+      process.env.NEXT_PUBLIC_APP_VERSION ??
+      (process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev").slice(0, 12),
   },
   images: {
     unoptimized: true,

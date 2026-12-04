@@ -9,7 +9,13 @@
  * 功能没丢，只是从「一页里的五个入口」变成「五个页面里的各一个入口」。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import type { NoteColumn } from "@/lib/types";
 
@@ -77,11 +83,20 @@ vi.mock("@/lib/use-score-player", async () => {
 });
 
 vi.mock("@/lib/use-metronome", () => ({
-  useMetronome: () => ({ isRunning: false, currentBeat: 0, toggle: h.toggleMetronome, stop: h.stopMetronome }),
+  useMetronome: () => ({
+    isRunning: false,
+    currentBeat: 0,
+    toggle: h.toggleMetronome,
+    stop: h.stopMetronome,
+  }),
 }));
 
 vi.mock("@/lib/use-export-image", () => ({
-  useExportImage: () => ({ exportPng: h.exportPng, exportSvg: h.exportSvg, isExporting: false }),
+  useExportImage: () => ({
+    exportPng: h.exportPng,
+    exportSvg: h.exportSvg,
+    isExporting: false,
+  }),
 }));
 
 vi.mock("@/lib/audio-export", () => ({
@@ -118,7 +133,11 @@ vi.mock("@/components/jianzi-recognizer", () => ({
   JianziRecognizer: () => <div data-testid="recognizer-single">单字识别</div>,
 }));
 vi.mock("@/components/jianzi-sheet-recognizer", () => ({
-  JianziSheetRecognizer: ({ onImport }: { onImport: (notes: NoteColumn[]) => void }) => (
+  JianziSheetRecognizer: ({
+    onImport,
+  }: {
+    onImport: (notes: NoteColumn[]) => void;
+  }) => (
     <button
       data-testid="recognizer-sheet"
       onClick={() =>
@@ -188,7 +207,11 @@ describe("单功能页：一个页面只做一件事", () => {
       ["recognize", <RecognizePage key="recognize" />, "recognizer-single"],
       ["qin-board", <QinBoardPage key="qin-board" />, "qin-board"],
       ["tuner", <TunerPage key="tuner" />, "tuner"],
-      ["practice-audio", <PracticeAudioPage key="practice-audio" />, "practice"],
+      [
+        "practice-audio",
+        <PracticeAudioPage key="practice-audio" />,
+        "practice",
+      ],
       ["recorder", <RecorderPage key="recorder" />, "recorder"],
       ["practice-log", <PracticeLogPage key="practice-log" />, "practice-log"],
     ];
@@ -206,8 +229,12 @@ describe("单功能页：一个页面只做一件事", () => {
     // 页脚的「全部功能」是平铺的完整清单，任何页面都能从这里找到。
     const current = screen.getAllByRole("link", { name: "调音定弦" })[0];
     expect(current).toHaveAttribute("href", "/tuner");
-    expect(screen.getByRole("navigation", { name: "功能导航" })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "全部功能" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "功能导航" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "全部功能" }),
+    ).toBeInTheDocument();
   });
 
   it("识别页单字 / 整页可切换，整页结果带回工作台", () => {
@@ -219,16 +246,24 @@ describe("单功能页：一个页面只做一件事", () => {
 
     fireEvent.click(screen.getByTestId("recognizer-sheet"));
     expect(h.push).toHaveBeenCalledWith("/");
-    const queued = JSON.parse(window.sessionStorage.getItem("taiyin:bridge:notes:v1") ?? "null");
+    const queued = JSON.parse(
+      window.sessionStorage.getItem("taiyin:bridge:notes:v1") ?? "null",
+    );
     expect(queued?.value).toHaveLength(1);
   });
 
   it("简谱录入页确认后同样带回工作台", () => {
     // 这里只验页面结构；Translator 的候选流程由它自己的组件测试覆盖
     render(<TranslatePage />);
-    expect(screen.getByRole("tab", { name: "简谱数字" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "简谱数字" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     fireEvent.click(screen.getByRole("tab", { name: "减字文本码" }));
-    expect(screen.getByRole("tab", { name: "减字文本码" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "减字文本码" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("日志页「练这句」带回句号并回到工作台", () => {
@@ -236,7 +271,9 @@ describe("单功能页：一个页面只做一件事", () => {
     fireEvent.click(screen.getByTestId("practice-log"));
     expect(h.push).toHaveBeenCalledWith("/");
     expect(
-      JSON.parse(window.sessionStorage.getItem("taiyin:bridge:phrase:v1") ?? "null")?.value,
+      JSON.parse(
+        window.sessionStorage.getItem("taiyin:bridge:phrase:v1") ?? "null",
+      )?.value,
     ).toBe(2);
   });
 
@@ -253,9 +290,13 @@ describe("单功能页：一个页面只做一件事", () => {
       expect(screen.queryByTestId(testid)).not.toBeInTheDocument();
     }
     for (const name of ["曲谱", "录入减字", "演奏控制台"]) {
-      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 2, name }),
+      ).toBeInTheDocument();
     }
-    expect(screen.queryByRole("heading", { level: 2, name: "谱字识别" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "谱字识别" }),
+    ).not.toBeInTheDocument();
   });
 
   it("工作台会接住功能页带回的谱字", async () => {
@@ -276,8 +317,13 @@ describe("单功能页：一个页面只做一件事", () => {
       }),
     );
     const { container } = render(<Home />);
-    await waitFor(() => expect(screen.queryByText(/已从功能页带回 1 个谱字/)).toBeInTheDocument());
-    expect(container.querySelectorAll("[data-note-column]")).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.queryByText(/已从功能页带回 1 个谱字/)).toBeInTheDocument(),
+    );
+    // 只在「你的纸」里数：首屏那张只读样品谱长在 `#score-area` 外面
+    expect(
+      container.querySelectorAll("#score-area [data-note-column]"),
+    ).toHaveLength(1);
     expect(window.sessionStorage.getItem("taiyin:bridge:notes:v1")).toBeNull();
   });
 
@@ -285,11 +331,16 @@ describe("单功能页：一个页面只做一件事", () => {
     render(<Home />);
     const skip = screen.getByRole("link", { name: "跳到主内容" });
     expect(skip).toHaveAttribute("href", "#main-content");
-    expect(document.getElementById("main-content")).toHaveAttribute("tabindex", "-1");
+    expect(document.getElementById("main-content")).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
   });
 
   it("设置页单独承载社区后端配置", () => {
     render(<SettingsPage />);
-    expect(screen.getByRole("heading", { level: 1, name: /设置/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /设置/ }),
+    ).toBeInTheDocument();
   });
 });
