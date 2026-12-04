@@ -44,7 +44,10 @@ beforeAll(async () => {
  * 不补这一层的话，`fireEvent.pointerMove(el, { clientX })` 会退化成普通 Event、
  * 把 clientX 丢掉——拖动测试仍然"通过"，但实际什么都没测到。这类假通过比不写还糟。
  */
-if (typeof window !== "undefined" && typeof window.PointerEvent === "undefined") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.PointerEvent === "undefined"
+) {
   class PointerEventPolyfill extends MouseEvent {
     pointerId: number;
     constructor(type: string, params: PointerEventInit = {}) {
@@ -96,9 +99,7 @@ describe("ScoreView", () => {
     it("fires onEdit with correct index when clicking a note column", () => {
       const onEdit = vi.fn();
       const notes = [makeNote({ id: "a" }), makeNote({ id: "b" })];
-      const { container } = render(
-        <ScoreView notes={notes} onEdit={onEdit} />,
-      );
+      const { container } = render(<ScoreView notes={notes} onEdit={onEdit} />);
       const columns = noteColumns(container);
       fireEvent.click(columns[1]);
       expect(onEdit).toHaveBeenCalledWith(1);
@@ -169,13 +170,15 @@ describe("ScoreView", () => {
 
     it("scrolls the playing column into view", () => {
       const scrollMock = vi.fn();
-      (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView =
-        scrollMock;
+      (
+        Element.prototype as unknown as { scrollIntoView: () => void }
+      ).scrollIntoView = scrollMock;
       const notes = [makeNote({ id: "a" }), makeNote({ id: "b" })];
       render(<ScoreView notes={notes} playingIndex={1} />);
       expect(scrollMock).toHaveBeenCalledTimes(1);
-      (Element.prototype as unknown as { scrollIntoView?: () => void }).scrollIntoView =
-        undefined;
+      (
+        Element.prototype as unknown as { scrollIntoView?: () => void }
+      ).scrollIntoView = undefined;
     });
   });
 
@@ -197,9 +200,7 @@ describe("ScoreView", () => {
         makeNote({ id: "d" }),
         makeNote({ id: "e" }),
       ];
-      const { container } = render(
-        <ScoreView notes={notes} beatsPerBar={4} />,
-      );
+      const { container } = render(<ScoreView notes={notes} beatsPerBar={4} />);
       const barLines = container.querySelectorAll("[data-testid='bar-line']");
       expect(barLines).toHaveLength(1);
     });
@@ -212,9 +213,7 @@ describe("ScoreView", () => {
         makeNote({ id: "d", duration: "四分" }),
         makeNote({ id: "e", duration: "四分" }),
       ];
-      const { container } = render(
-        <ScoreView notes={notes} beatsPerBar={3} />,
-      );
+      const { container } = render(<ScoreView notes={notes} beatsPerBar={3} />);
       const barLines = container.querySelectorAll("[data-testid='bar-line']");
       expect(barLines).toHaveLength(1);
     });
@@ -317,7 +316,9 @@ describe("ScoreView", () => {
       expect(groups.every((g) => g.style.width === "100%")).toBe(true);
 
       // 最长节 4 音：4*52 + 3*12 gap + 16 小节线 = 260px 作为列宽下限
-      const shell = container.querySelector<HTMLElement>("[data-score-layout]")!;
+      const shell = container.querySelector<HTMLElement>(
+        "[data-score-layout]",
+      )!;
       expect(shell.style.gridTemplateColumns).toBe(
         "repeat(auto-fill, minmax(260px, 1fr))",
       );
@@ -335,8 +336,9 @@ describe("ScoreView", () => {
       const { container: equal } = render(
         <ScoreView notes={tenNotes} layout="equal" />,
       );
-      const equalShell =
-        equal.querySelector<HTMLElement>("[data-score-layout]")!;
+      const equalShell = equal.querySelector<HTMLElement>(
+        "[data-score-layout]",
+      )!;
       expect(equalShell.style.display).toBe("grid");
       // 不用 space-between：一行两节时会把剩余空间全塞进中间那个间隙
       expect(equalShell.style.justifyContent).toBe("");
@@ -345,7 +347,9 @@ describe("ScoreView", () => {
         const { container } = render(
           <ScoreView notes={tenNotes} layout={layout} />,
         );
-        const shell = container.querySelector<HTMLElement>("[data-score-layout]")!;
+        const shell = container.querySelector<HTMLElement>(
+          "[data-score-layout]",
+        )!;
         expect(shell.style.display).toBe("flex");
         expect(shell.style.flexWrap).toBe("wrap");
       }
@@ -365,7 +369,8 @@ describe("ScoreView", () => {
         <ScoreView notes={tenNotes} layout="equal" />,
       );
       expect(
-        equal.querySelector<HTMLElement>("[data-score-layout]")!.style.overflowX,
+        equal.querySelector<HTMLElement>("[data-score-layout]")!.style
+          .overflowX,
       ).toBe("auto");
 
       // 流式本来就是逐个音符折行，不需要滚动容器
@@ -611,7 +616,9 @@ describe("ScoreView", () => {
    * 独立于减字四宫格，由忘机字体 sm_* 字形直渲。无记号时整块不渲染。
    */
   describe("谱面结构记号", () => {
-    function noteWithMark(mark: NoteColumn["jianzi"]["structureMark"]): NoteColumn {
+    function noteWithMark(
+      mark: NoteColumn["jianzi"]["structureMark"],
+    ): NoteColumn {
       return makeNote({
         jianzi: {
           ...createEmptyState(),
@@ -644,6 +651,67 @@ describe("ScoreView", () => {
     it("无记号时不渲染任何结构记号节点", () => {
       const { container } = render(<ScoreView notes={[makeNote()]} />);
       expect(container.querySelector("[data-structure-mark-host]")).toBeNull();
+    });
+  });
+
+  /**
+   * 分段（六段式的第五段）。
+   *
+   * 段标记长在音符上，所以谱面上必须在**那一列之前**画出段头；
+   * 三种排版都要画，否则换个看谱习惯段就看不见了。
+   */
+  describe("分段", () => {
+    it("段头画在段首那一列之前", () => {
+      const notes = [
+        makeNote({ id: "a" }),
+        makeNote({ id: "b", section: { title: "入慢" } }),
+        makeNote({ id: "c" }),
+      ];
+      const { container } = render(<ScoreView notes={notes} />);
+
+      const heads = container.querySelectorAll("[data-section-heading]");
+      expect(heads).toHaveLength(1);
+      expect(heads[0].textContent).toContain("入慢");
+
+      // 文档顺序：段头紧挨在「段首那一列」之前
+      const order = Array.from(
+        container.querySelectorAll("[data-section-heading],[data-note-column]"),
+      );
+      const columns = noteColumns(container);
+      expect(order.indexOf(heads[0])).toBe(order.indexOf(columns[1]) - 1);
+    });
+
+    it("有段无题时写「段」占位", () => {
+      const { container } = render(
+        <ScoreView notes={[makeNote({ section: {} })]} />,
+      );
+      expect(
+        container.querySelector("[data-section-heading]")?.textContent,
+      ).toContain("段");
+    });
+
+    it("不分段时一条段头都不画", () => {
+      const { container } = render(
+        <ScoreView notes={[makeNote({ id: "a" }), makeNote({ id: "b" })]} />,
+      );
+      expect(container.querySelector("[data-section-heading]")).toBeNull();
+    });
+
+    it("三种排版都画段头", () => {
+      const notes = [
+        makeNote({ id: "a", section: { title: "引子" } }),
+        makeNote({ id: "b" }),
+      ];
+      for (const layout of ["flow", "barline", "equal"] as const) {
+        const { container, unmount } = render(
+          <ScoreView notes={notes} layout={layout} />,
+        );
+        expect(
+          container.querySelectorAll("[data-section-heading]").length,
+          `layout=${layout}`,
+        ).toBe(1);
+        unmount();
+      }
     });
   });
 });

@@ -82,6 +82,8 @@ export function formatScoreAsText(
       jianpuDot: n.jianpuDot,
       lyric: n.lyric ?? null,
       jianzi: n.jianzi,
+      // 分段：`{title}` 或 null。`{}` 也是有意义的——「有段无题」，只写段号。
+      section: n.section ?? null,
     })),
     options: {
       title: options.title ?? null,

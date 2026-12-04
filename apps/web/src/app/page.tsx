@@ -134,6 +134,8 @@ const subscribeNoop = () => () => {};
  */
 const META_ALIAS_MAX = 60;
 const META_PROSE_MAX = 2000;
+/** 段名上限。琴谱的小标题就是两三个字（「引子」「入慢」），二十字已经宽松。 */
+const SECTION_TITLE_MAX = 20;
 
 /**
  * 数据流：
@@ -682,6 +684,38 @@ export default function Home() {
   function handleClearLianmei() {
     if (editingIndex === null) return;
     commitScore((prev) => normalizeLianmei(clearLianmei(prev, editingIndex)));
+  }
+
+  /**
+   * 把「正在编辑的这一个音」标成某一段的头一个音（或取消）。
+   *
+   * 段标记挂在音符上而不是另存一份下标表：段前插一个音、删一个音，
+   * 「第几个音起段」就会整体错位，而挂在音上的标记自己跟着音走。
+   */
+  function handleToggleSection(enabled: boolean) {
+    if (editingIndex === null) return;
+    commitScore((prev) =>
+      prev.map((note, i) => {
+        if (i !== editingIndex) return note;
+        if (enabled) return { ...note, section: note.section ?? {} };
+        // 取消分段：把字段整个去掉，不在存档里留一个空对象
+        const rest = { ...note };
+        delete rest.section;
+        return rest;
+      }),
+    );
+  }
+
+  /** 段名逐字不进撤销栈（每键一帧会把五十帧冲光），失焦时补一帧。 */
+  function handleSectionTitleChange(value: string) {
+    if (editingIndex === null) return;
+    setScore((prev) =>
+      prev.map((note, i) =>
+        i === editingIndex
+          ? { ...note, section: { ...note.section, title: value } }
+          : note,
+      ),
+    );
   }
 
   /**
@@ -2016,6 +2050,37 @@ export default function Home() {
                       </div>
                     </details>
                   )}
+                  {/*
+                   * 分段（六段式的第五段）。
+                   *
+                   * 只在这一音上写「起一段」与段名——段号（一、二、三）不存，
+                   * 它是顺序的结果：存下来，删掉前面一段就会与位置打架。
+                   * 收成一行，因为绝大多数音并不起段。
+                   */}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-[10px] tracking-wider text-amber-700/70">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(score[editingIndex].section)}
+                        onChange={(e) => handleToggleSection(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-amber-700"
+                      />
+                      此音起一段
+                    </label>
+                    {score[editingIndex].section && (
+                      <input
+                        value={score[editingIndex].section?.title ?? ""}
+                        onChange={(e) =>
+                          handleSectionTitleChange(e.target.value)
+                        }
+                        onBlur={() => commitScore((prev) => prev)}
+                        maxLength={SECTION_TITLE_MAX}
+                        placeholder="小标题（可空，如「引子」）"
+                        aria-label="本段小标题"
+                        className="w-44 rounded border border-amber-700/30 bg-transparent px-2 py-1 text-[11px] leading-relaxed text-amber-900/80 outline-none placeholder:text-amber-600/50 focus:border-amber-600/50"
+                      />
+                    )}
+                  </div>
                   {lianmeiRelationInfo && (
                     <p
                       data-lianmei-relation

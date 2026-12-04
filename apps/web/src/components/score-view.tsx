@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { NoteColumn, Duration, LianmeiKind } from "@/lib/types";
 import { getRhythmLineCount } from "@/lib/jianzi";
 import {
@@ -140,28 +140,49 @@ export function ScoreView({
     bars.forEach((bar, barIndex) => {
       // 最后一节后面不画线：谱尾多一根竖线不像谱，像表格没画完
       if (barIndex > 0) flat.push(<BarLine key={`bar-${barIndex}`} />);
-      bar.notes.forEach((note, i) =>
-        flat.push(renderColumn(note, bar.startIndex + i)),
-      );
+      bar.notes.forEach((note, i) => {
+        const index = bar.startIndex + i;
+        const label = sectionLabel(note);
+        // 段头通栏：flex-wrap 里占满一整行，下一音自然另起一行
+        if (label)
+          flat.push(<SectionHeading key={`sec-${index}`} label={label} />);
+        flat.push(renderColumn(note, index));
+      });
     });
     return shell(flat);
   }
 
   // ── 小节换行 / 等宽小节：小节是原子单位，整节换行 ──
   return shell(
-    bars.map((bar, barIndex) => (
-      <BarGroup
-        key={`bar-group-${barIndex}`}
-        bar={bar}
-        // 等宽档交给 grid 的列宽决定，bar 自己撑满整列——这样右边缘才齐到页边
-        fill={layout === "equal"}
-        gap={gap}
-        isLast={barIndex === bars.length - 1}
-        equal={layout === "equal"}
-      >
-        {bar.notes.map((note, i) => renderColumn(note, bar.startIndex + i))}
-      </BarGroup>
-    )),
+    bars.flatMap((bar, barIndex) => {
+      /*
+       * 段头画在「含段首那一音的小节」之前，不插到小节内部：
+       * 小节是不可拆的原子，拆开它画一条通栏线，就把一整节劈成两半。
+       * 代价是段头可能比段首那一音早半个小节出现——比起把谱拆碎，这更合细看。
+       */
+      const head = bar.notes.find((note) => note.section);
+      const label = head ? sectionLabel(head) : null;
+      const group = (
+        <BarGroup
+          key={`bar-group-${barIndex}`}
+          bar={bar}
+          // 等宽档交给 grid 的列宽决定，bar 自己撑满整列——这样右边缘才齐到页边
+          fill={layout === "equal"}
+          gap={gap}
+          isLast={barIndex === bars.length - 1}
+          equal={layout === "equal"}
+        >
+          {bar.notes.map((note, i) => renderColumn(note, bar.startIndex + i))}
+        </BarGroup>
+      );
+      if (!label) return [group];
+      return [
+        <Fragment key={`sec-${barIndex}`}>
+          <SectionHeading label={label} grid={layout === "equal"} />
+        </Fragment>,
+        group,
+      ];
+    }),
   );
 }
 
@@ -403,6 +424,37 @@ function ScoreShell({
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 段头上的文字：有段名就写段名，没写就用「段」占位。 */
+function sectionLabel(note: NoteColumn): string | null {
+  if (!note.section) return null;
+  return note.section.title?.trim() || "段";
+}
+
+/**
+ * 段头 —— 一段开始的地方。
+ *
+ * 谱面上只写段名、不写段号「一、二、三」：编号的算法在核心
+ * （`score_text.rs::chinese_ordinal`），纸上那份文本谱才有。屏幕上再抄一份，
+ * 同一张表就有两个副本：哪边改了，屏幕上的「三」就会和纸上的「四」打架。
+ */
+function SectionHeading({ label, grid }: { label: string; grid?: boolean }) {
+  return (
+    <div
+      data-section-heading
+      style={
+        grid ? { gridColumn: "1 / -1" } : { flex: "0 0 100%", width: "100%" }
+      }
+      className="flex items-center gap-2 pb-0.5 pt-1"
+    >
+      <span className="h-px flex-1 bg-amber-700/20" />
+      <span className="whitespace-nowrap text-[11px] tracking-[0.18em] text-amber-800/70">
+        {label}
+      </span>
+      <span className="h-px flex-1 bg-amber-700/20" />
     </div>
   );
 }

@@ -751,6 +751,45 @@ describe("Home · 编辑与删除", () => {
     expect(container.textContent).not.toContain("正在编辑第 1 音");
   });
 
+  it("勾「此音起一段」并写段名：谱面出段头，导出文本带段号", async () => {
+    const { container } = await loadExample();
+
+    fireEvent.click(noteColumns(container)[1]);
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    fireEvent.change(screen.getByLabelText("本段小标题"), {
+      target: { value: "入慢" },
+    });
+    // 逐字不进撤销栈，失焦才补一帧
+    fireEvent.blur(screen.getByLabelText("本段小标题"));
+
+    // 谱面上立刻能看到段头（不必等导出）
+    expect(
+      container.querySelector("#score-area [data-section-heading]")
+        ?.textContent,
+    ).toContain("入慢");
+
+    fireEvent.click(screen.getByLabelText("导出文本"));
+    await waitFor(() => expect(h.downloadTextFile).toHaveBeenCalledTimes(1));
+    const [text] = h.downloadTextFile.mock.calls[0];
+    // 段号由核心顺次算出来：音上的标记只说「这里起一段」，不说「第几段」
+    expect(text).toContain("一、入慢");
+  });
+
+  it("取消分段后段头消失，存档里不留空对象", async () => {
+    const { container } = await loadExample();
+
+    fireEvent.click(noteColumns(container)[1]);
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    expect(
+      container.querySelector("#score-area [data-section-heading]"),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    expect(
+      container.querySelector("#score-area [data-section-heading]"),
+    ).toBeNull();
+  });
+
   it("点 × 删除该音符", async () => {
     const { container } = await loadExample();
     expect(noteColumns(container).length).toBe(8);

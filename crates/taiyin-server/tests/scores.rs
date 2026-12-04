@@ -949,3 +949,84 @@ async fn test_meta_round_trip_and_replacement() {
         .await
         .unwrap();
 }
+
+/// 音符上的分段标记必须原样往返。
+///
+/// 服务端把 `notes` 当 JSON 存（`serde_json::Value`），它并不懂「分段」——
+/// 但正因为不懂，**任何一次改成强类型反序列化的重构**都会把不认识的键丢掉，
+/// 段就会在保存那一步无声消失（库里还有谱，只是没了段）。
+/// 这条用例把「存进去什么样、取出来什么样」钉住。
+#[tokio::test]
+async fn test_section_marks_survive_round_trip() {
+    let pool = common::test_pool().await;
+    let owner = unique_owner();
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        llm: Default::default(),
+    };
+
+    async fn read_json(resp: axum::response::Response) -> Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    let notes = json!([
+        {"id": "a", "section": {"title": "引子"}},
+        {"id": "b"},
+        {"id": "c", "section": {}},
+    ]);
+    let body = serde_json::to_string(&json!({ "title": "流水", "notes": notes })).unwrap();
+    let resp = app(state.clone(), &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .header("x-owner-token", &owner)
+                .header("x-forwarded-for", "203.0.113.10")
+                .uri("/api/v1/scores")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let created = read_json(resp).await;
+    let id = created["id"].as_str().unwrap().to_string();
+
+    let resp = app(state, &ServerConfig::default())
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/scores/{id}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let got = read_json(resp).await;
+    let stored = got["notes"].as_array().expect("notes 应该是数组");
+    assert_eq!(stored[0]["section"]["title"], "引子", "段名被丢了：{got}");
+    // 「有段无题」是 `{}`，不能被当成「没分段」清掉
+    assert_eq!(
+        stored[2]["section"],
+        json!({}),
+        "无题段被清成了 null：{got}"
+    );
+    assert!(
+        stored[1].get("section").is_none(),
+        "没分段的音不该被补上 section：{got}"
+    );
+
+    sqlx::query("DELETE FROM scores WHERE owner_token = $1")
+        .bind(&owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+}

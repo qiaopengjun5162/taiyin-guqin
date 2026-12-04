@@ -45,6 +45,9 @@ const NOTE_FIELDS = {
   jianpuOctave: (n: NoteColumn) => n.jianpuOctave,
   jianpuDot: (n: NoteColumn) => (n.jianpuDot ? 1 : 0),
   duration: (n: NoteColumn) => n.duration,
+  // 分段：只记「此音起段 + 段名」。段号是顺序算出来的、不落盘，所以也不比。
+  // 去空白是为了不让「段名末尾多一个空格」一直挂着未保存标记。
+  section: (n: NoteColumn) => (n.section ? (n.section.title ?? "").trim() : null),
 } satisfies Record<
   Exclude<keyof NoteColumn, "id" | "jianzi" | "lyric" | "lianmei">,
   (n: NoteColumn) => unknown
@@ -54,7 +57,7 @@ const NOTE_FIELDS = {
 const NOTE_GETTERS: Array<(n: NoteColumn) => unknown> = Object.values(NOTE_FIELDS);
 const JIANZI_GETTERS: Array<(s: JianziState) => unknown> = Object.values(JIANZI_FIELDS);
 
-/** 每列进指纹的项数：音符 4 + 减字 9 + 歌词 1 + 联袂 1。 */
+/** 每列进指纹的项数：音符 5 + 减字 9 + 歌词 1 + 联袂 1。 */
 export const FINGERPRINT_COLUMNS_PER_NOTE =
   NOTE_GETTERS.length + JIANZI_GETTERS.length + 2;
 

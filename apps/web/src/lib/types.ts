@@ -177,6 +177,24 @@ export interface LianmeiLink {
   headId: string;
 }
 
+/**
+ * 分段标记——这个音是某一段的**头一个音**。
+ *
+ * 明代琴谱六段式的第五段（曲谱本身）由「分段次 + 小标题」组成。
+ *
+ * 分段为什么长在音符上、而不是另存一份「第几个音起一段」的表：
+ * 下标做锚点的写法，只要用户在段前插一个音、删一个音，所有段头整体错位，
+ * 而且错得没有声音——谱还打印得出来，段就是分到了别处。把标记挂在音符对象上，
+ * 插入 / 删除 / 撤销 / 草稿 / 存档都不需要额外同步，它跟着那个音走。
+ *
+ * 段号（一、二、三）不存：它是顺序的结果，存下来就会和实际位置打架。
+ * 编号只在文本导出时由 `taiyin-core` 顺次算出来。
+ */
+export interface ScoreSection {
+  /** 小标题（如「引子」「入慢」）。不给就是「有段无题」，只写段号。 */
+  title?: string;
+}
+
 export interface NoteColumn {
   id: string;
   jianpuNumber: JianpuNumber | null;
@@ -188,6 +206,8 @@ export interface NoteColumn {
   lyric?: string;
   /** 联袂关系（可选）；不在任何联袂里就不设这个字段 */
   lianmei?: LianmeiLink;
+  /** 此音起一段（可选）；不设就是接着上一段写下去 */
+  section?: ScoreSection;
 }
 
 /**

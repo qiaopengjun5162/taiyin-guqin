@@ -161,6 +161,8 @@ just ci
 - **验证方法**: `score-export.test.ts` 覆盖标题/小节线/八度标记/下载触发；`save-load-toolbar.test.tsx` 覆盖两个导出按钮。测试总数：Rust 45 + 前端 135 = **180**。
 - **题跋**（别名 / 琴操解题 / 后记）: 存在 `scores.meta`（JSONB，迁移 `011_add_score_meta.sql`），服务端只校验形状与长度（`routes.rs::validate_meta`：三个已知键、字符串、60 / 2000 字，不认识的键 400）。排版在 `crates/taiyin-core/src/score_text.rs`：谱头 `# 标题` → `别名：` → `定弦：` → `解题：`，谱尾在「共 N 音」之后写 `后记：`。**三段全空时输出必须与旧格式逐字节相同**（golden 用例守着；改这个文件要重建 WASM）。另两处必同步：脏标记指纹 `scoreFingerprint(..., meta)` 与草稿 `ScoreDraft.meta`，漏一处就会「只写了题跋却被判成没改」而静默丢字。
 
+- **分段**（分段次与小标题）: 标记长在**音符上**（`NoteColumn.section?: { title }`），不另存「第几个音起一段」的下标表——下标会随插入 / 删除整体漂移，而且是静默漂移（谱还打得出来，段分到了别处）。段号（一 / 二 / 三）**不存**，导出时由 `score_text.rs::chinese_ordinal` 顺次算；界面不抄那份汉字序号表，只显示段名。排版是「攒一段、落一段」：段首先把上一段四行 flush 掉再写段头，段内从零计拍（小节线不跨段）；不分段时仍只有一个块，输出逐字节不变。指纹侧只有 `NOTE_FIELDS.section` 需手动加（`satisfies Record<keyof NoteColumn…>` 会在编译期拦漏）。**改 `score_text.rs` 要重建 WASM**。
+
 ## 旋律播放
 
 - **纯逻辑层**: `apps/web/src/lib/player.ts` —— `jianpuToFrequency`（简谱 1 = C4 (MIDI 60)，与 Rust `midi_note` 一致的相对音高约定）、`buildSchedule`（时值+附点 → 秒级调度）。休止符（`"0"`）与无简谱标注的音 `freq: null` 静默但占位时值。

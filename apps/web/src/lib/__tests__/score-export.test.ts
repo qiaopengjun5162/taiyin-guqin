@@ -89,6 +89,40 @@ describe("formatScoreAsText", () => {
     ).toBe(formatScoreAsText(notes, { title: "测试曲" }));
   });
 
+  it("分段：段头印在段首那一音之前，段号由核心顺次算出来", () => {
+    // 段号不存盘（存了就会和实际位置打架），所以这里验的是「核心排出来了」
+    const notes = [
+      makeNote({ id: "n1", jianpuNumber: "5" }),
+      makeNote({ id: "n2", jianpuNumber: "1", section: { title: "入慢" } }),
+      makeNote({ id: "n3", jianpuNumber: "2" }),
+    ];
+    const text = formatScoreAsText(notes, { title: "流水" });
+    const lines = text.split("\n");
+    const at = lines.indexOf("一、入慢");
+    expect(at).toBeGreaterThan(-1);
+    // 段头自成一整行：前面是上一段的空行，后面紧接段首那一音的行
+    expect(lines[at - 1]).toBe("");
+    expect(lines[at + 1]).toBe("1    2");
+    expect(text.endsWith("共 3 音")).toBe(true);
+  });
+
+  it("有段无题：只写段号「一」", () => {
+    // `{}` 不是「没分段」——它明确说了「这一段开始了，只是没取名字」
+    const text = formatScoreAsText([makeNote({ section: {} })], { title: "曲" });
+    expect(text.split("\n")[2]).toBe("一");
+  });
+
+  it("没有段标记时输出与从前逐字节相同", () => {
+    const notes = [
+      makeNote({ id: "n1", jianpuNumber: "5" }),
+      makeNote({ id: "n2", jianpuNumber: "6" }),
+    ];
+    const plain = formatScoreAsText(notes);
+    expect(plain).not.toContain("一、");
+    // 简谱 / 减字 / 空行 / 共 N 音 —— 没有段时多出一行就是加错
+    expect(plain.split("\n").length).toBe(4);
+  });
+
   it("formats jianpu and jianzi lines", () => {
     const notes = [
       makeNote({ jianpuNumber: "5", jianzi: { ...createEmptyState(), toneType: "散", rightAction: "乚", stringNumber: "一" } }),
