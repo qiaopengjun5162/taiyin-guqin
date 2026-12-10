@@ -212,6 +212,14 @@ verify-public-numbers:
 verify-agent-docs:
     node scripts/verify-agent-docs.mjs --self-test && node scripts/verify-agent-docs.mjs
 
+# 闸门覆盖登记：CI 每道闸门都必须登记「靠什么证明会红」，账实双向对账。
+# 吸收自数验 assay 的 gate-negative --coverage；本脚本 6 条变异自证不假绿。
+# 一行一个脚本，不用 `&&`（与 CI 保持一致，bash -e 对 AND 列表的 A 失败不生效）。
+verify-gate-coverage:
+    node scripts/verify-gate-coverage.mjs --self-test
+    node scripts/verify-gate-coverage.mjs
+    node scripts/verify-publish.mjs --self-test
+
 # 定弦名单四份同源校验（纯 Node，不需要构建产物）；--self-test 跑 9 条变异
 verify-tuning:
     node scripts/verify-tuning-contract.mjs --self-test && node scripts/verify-tuning-contract.mjs
@@ -231,7 +239,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry

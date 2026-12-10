@@ -276,6 +276,17 @@ jobs:
         run: |
           node scripts/verify-agent-docs.mjs --self-test
           node scripts/verify-agent-docs.mjs
+      - name: Verify gate coverage ledger
+        # 闸门覆盖登记：CI 里每道闸门都必须登记「靠什么证明它会红」，账实双向对账。
+        # 吸收自数验 assay 的 gate-negative --coverage：新增闸门不登记、登记了已摘的闸门、
+        # 声称自测但 CI 没跑、自测空跑（脚本不认参数）——四种退化全部机核。
+        # 这正是 L-035「假绿闸门」的结构性防线：不靠人记性，靠账实相符。
+        # 本脚本 6 条变异自证不假绿；verify-publish 的 32 条自检也在这里补跑（此前漏跑）。
+        # 一行一个脚本，不合并成 `&&`，理由同上（L-035）。
+        run: |
+          node scripts/verify-gate-coverage.mjs --self-test
+          node scripts/verify-gate-coverage.mjs
+          node scripts/verify-publish.mjs --self-test
       - name: Verify public numbers match the implementation
         # 对外引用的「可实测数字」必须与实现一致。
         #

@@ -49,6 +49,7 @@
 | 真浏览器冒烟门 | Playwright `scripts/smoke-browser.mjs`（CI web job，对着静态产物跑 43 条断言） | 假字「散四」、右侧导航 sticky 叠压、360px 滑杆溢出、手机键盘被推到 1128px（红了一个多月没人知道）——jsdom 结构性看不到 |
 | 部署门 | 前端静态导出 → GitHub Pages 构建 | 保证线上产物可构建 |
 | 流程门 | `build` + `Deploy` 两个 workflow **都绿** | 防止「只推了就说 CI 兜底」的假确认 |
+| 闸门覆盖门 | `verify-gate-coverage.mjs`（CI + `just verify-contracts`） | 2026-12-10 吸收自 assay 的 `gate-negative --coverage`：CI 每道闸门必须登记「靠什么证明会红」，新增没登记 / 登记了已摘 / 声称自测但 CI 没跑 / 自测空跑（脚本不认参数）/ 承诺引用不存在的闸门，六项机核；自身 6 条变异自证。这是 L-035「假绿闸门」的结构性防线 |
 | 识别 eval（手动） | `tools/eval-jianzi/` 42 条字体真字基线 + 扰动实验 | 视觉模型 exact 0% 的「模板坍缩」负结果；模板匹配 100% 的正结果 |
 | 运行探针（手动） | `/health`、`/translate/select` 启发式兜底、曲谱 CRUD 冒烟 | 确认连库、持久化、端到端真通 |
 
