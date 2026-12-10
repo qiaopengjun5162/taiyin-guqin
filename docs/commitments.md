@@ -28,6 +28,7 @@
 | 3 补 | **AI 不替人算音高**：翻译/候选由 WASM 确定性生成，LLM 只在有 key 时兜底解释 | `verify-wasm.mjs`（真实 WASM 行为断言）+ `verify-derived-data.mjs`（派生数据对账） | 改 WASM 翻译结果 → 导出/派生闸门红 |
 | 5 | **文档数字与产物同源**：对外数字要么可实测、要么写明快照日期 | `verify-public-numbers.mjs` + `verify-agent-docs.mjs`（AGENTS.md ≤60 行转发、无死链） | 把数字改回旧值 → 对外数字闸门红；把第二份真相抄进 AGENTS.md → 文档闸门红 |
 | 6 | **闸门自身会红**：每道自测闸门先自证再实跑，不靠人记性 | 本闸门 `verify-gate-coverage.mjs` 的 A–F 六项 + `--self-test` 六条变异；CI 里逐行跑，不合并成 `&&`（L-035） | 新挂闸门不登记 → A 红；声称自测但 CI 没跑 → C 红；自测空跑 → E 红 |
+| 7 | **CLAUDE.md 里可核验策略声明与实现一致**：声明不是散文，关键条目绑到源码锚点 | `verify-agent-docs.mjs` 的策略锚点检查（SVG 降级的两类条件绑定到 `jianzi-block.tsx::needsSvg` 源码 token），`--self-test` 9 条变异含 2 条策略漂移 | 文档把 needsSvg 声明改回旧口径「泛音/打摘丁倽」→ 文档锚点红；源码分支被改而文档没跟 → 源码锚点红 |
 
 ## 明确不承诺的部分
 

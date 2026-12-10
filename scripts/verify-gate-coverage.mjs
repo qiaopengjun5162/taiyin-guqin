@@ -54,7 +54,7 @@ const CI = ".github/workflows/build.yml";
  */
 const GATE_COVERAGE = {
   // —— 自带 --self-test，CI 先自证再实跑（12）——
-  "verify-agent-docs.mjs": { mode: "selftest", note: "5 条变异：删链接/灌内容/抄标题/死链/清空真相" },
+  "verify-agent-docs.mjs": { mode: "selftest", note: "9 条变异：删链接/灌内容/抄标题/死链/清空真相 + 2 条策略漂移（文档改回旧口径 / needsSvg 源码分支被改）" },
   "verify-domain-contracts.mjs": { mode: "selftest", note: "20 条变异逐项对账" },
   "verify-duration-code-contract.mjs": { mode: "selftest", note: "8 条变异（时值码四处同源）" },
   "verify-layout-budget.mjs": { mode: "selftest", note: "注入首屏元素/导航高度超标证明检测器有效" },

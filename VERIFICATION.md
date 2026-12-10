@@ -50,6 +50,7 @@
 | 部署门 | 前端静态导出 → GitHub Pages 构建 | 保证线上产物可构建 |
 | 流程门 | `build` + `Deploy` 两个 workflow **都绿** | 防止「只推了就说 CI 兜底」的假确认 |
 | 闸门覆盖门 | `verify-gate-coverage.mjs`（CI + `just verify-contracts`） | 2026-12-10 吸收自 assay 的 `gate-negative --coverage`：CI 每道闸门必须登记「靠什么证明会红」，新增没登记 / 登记了已摘 / 声称自测但 CI 没跑 / 自测空跑（脚本不认参数）/ 承诺引用不存在的闸门，六项机核；自身 6 条变异自证。这是 L-035「假绿闸门」的结构性防线 |
+| 策略锚点门 | `verify-agent-docs.mjs`（CI + `just verify-contracts`） | 2026-12-10 吸收自 assay 的 `check-invariants`：把 CLAUDE.md 关键「可核验策略」绑到源码 token，声明或实现任一漂移即红。当前锚定 SVG 降级两类条件 ↔ `jianzi-block.tsx::needsSvg`（修掉了文档里「泛音/打摘丁倽降级」的旧口径）；9 条变异含 2 条策略漂移自证 |
 | 识别 eval（手动） | `tools/eval-jianzi/` 42 条字体真字基线 + 扰动实验 | 视觉模型 exact 0% 的「模板坍缩」负结果；模板匹配 100% 的正结果 |
 | 运行探针（手动） | `/health`、`/translate/select` 启发式兜底、曲谱 CRUD 冒烟 | 确认连库、持久化、端到端真通 |
 

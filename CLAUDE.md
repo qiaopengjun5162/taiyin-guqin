@@ -112,7 +112,7 @@ just ci
 - **泛音空格阻断**: 泛音在 "泛" 后加空格（"泛 名十勾三"）断开 GSUB 上下文链，防止字体把音色标记和后续指法吞入同一条连字规则。
 - **连续同音省略（compact）**: 所有音色（散/泛/按）都参与 compact。连续两条 `toneType` 相同（且非 null）时隐藏音色标记。验证方法：读取 `ScoreView.map` 中的 `sameTone` 条件。
 - **状态保留（方案 B）**: `handleConfirm` 中提交后只保留 `toneType` 和 `rhythmMode`，清空 `leftFinger/hui/fen/rightAction/stringNumber`。验证方法：读取 `JianzipuKeyboard.handleConfirm` 中的 `setState` 调用。
-- **SVG 降级条件**: `needsSvg()` 返回 true 时使用 `SvgJianziBlock`。触发条件为 `toneType === "泛"` 或 `rightAction in ["打", "摘", "丁", "倽"]`。验证方法：读取 `jianzi-block.tsx` 的 `needsSvg` 函数。
+- **SVG 降级条件**: `needsSvg()` 返回 true 时使用 `SvgJianziBlock`。触发条件**只有两类**：① 两字徽位「十三」接分位（`hui === "十三" && fen !== null`）；②「抹 / 木」+ 走手音（`Boolean(slide) && rightAction in ["抹", "木"]`）。泛音、打/摘/丁/倽、十一十二徽都已回到字体整字——别按旧版「泛音或打摘丁倽降级」改回去（那是测错映射前字符导致的误判）。此声明由 `verify-agent-docs.mjs` 的「策略锚点」检查机核：与 `jianzi-block.tsx` 的 `needsSvg` 源码分支不符即红。
 - **GlyphSVG 坐标系**: `svg-jianzi-block.tsx` 的 `GlyphSVG` 组件必须做 `scale(1, -1)` y 翻转，因为字体提取的 path 使用 font coordinate space（y 向上），而 SVG viewBox 原点在左上（y 向下）。
 
 ## 撤销/重做
