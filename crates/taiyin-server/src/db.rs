@@ -75,10 +75,14 @@ mod tests {
      */
     fn with_env<T>(key: &str, value: Option<&str>, f: impl FnOnce() -> T) -> T {
         match value {
+            // SAFETY: 环境变量是进程级全局状态，`set_var` 因此是 unsafe。测试并行跑时
+            // 靠上方块注释的约定兜底——每个用例只写自己独有的 key，不碰别人的。
             Some(v) => unsafe { std::env::set_var(key, v) },
+            // SAFETY: 同上；`remove_var` 对不存在的 key 是幂等的，不会踩到其他用例。
             None => unsafe { std::env::remove_var(key) },
         }
         let out = f();
+        // SAFETY: 同上；收尾清掉本条用例的 key，不给后续用例留残留。
         unsafe { std::env::remove_var(key) };
         out
     }

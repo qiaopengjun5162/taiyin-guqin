@@ -73,6 +73,9 @@ just ci
 - 使用 `thiserror` / `anyhow` 处理错误（参考 rust-template 的 `error.rs` 模式）
 - release profile: LTO fat, panic abort, strip symbols
 - `cargo fmt` + `cargo clippy -- -D warnings` 是硬性要求
+- 每处 `unsafe` 块必须有 `// SAFETY:` 注释说明**它在什么条件下成立**（`clippy::undocumented_unsafe_blocks`，
+  在 `[workspace.lints.clippy]` 开启；CI 的 `--all-targets --all-features --tests --benches` 覆盖 lib/tests/examples）。
+  只写「这里安全」不算——要写清为什么成立，否则下一个人在前提不成立的地方照抄就是未定义行为。
 
 ## 前端规范
 

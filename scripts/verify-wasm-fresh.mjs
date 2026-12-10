@@ -19,8 +19,10 @@
  *
  * 不看 mtime（git clone 后全变、不可靠），看**内容指纹**：
  * 把产物哈希写进 `wasm-manifest.json`，与源码树哈希比对。
- * 源码哈希只覆盖 `crates/taiyin-core` 下会进入 wasm 的文件
- * （`.rs` / `Cargo.toml`），排除 `pkg/` 与本文件自身。
+ * 源码哈希覆盖 `crates/taiyin-core` 下会进入 wasm 的文件
+ * （`.rs` / `Cargo.toml`）**加上仓库根 `Cargo.lock`**（依赖版本也决定 cdylib
+ * 的机器码，2026-12-10 实测漏掉它会让「升级依赖后产物变旧」蒙混过关），
+ * 排除 `pkg/` 与本文件自身。
  *
  * **`tests/` / `benches/` / `examples/` 不算**（2026-12-01 收窄）：
  * 它们是 cargo 的独立 target，一行都不会进 `cdylib`。
@@ -53,6 +55,21 @@ const ARTIFACTS = [
 /** 只排除 crate 根下的独立 target 目录（它们不进 cdylib，见文件头）。 */
 const NON_LIB_DIRS = new Set(["tests", "benches", "examples"]);
 
+/**
+ * 依赖锁文件：**必须**算进指纹，否则依赖升级后产物悄悄变旧而闸门仍绿。
+ *
+ * 2026-12-10 实测撞到：`cargo update -p serde_json --precise 1.0.157` 之后，
+ * core 的 `src/` 与 `Cargo.toml` 一个字节没动，指纹不变、闸门绿；直到改了一行
+ * 注释触发重建，产物才从 660,078 → 665,568 字节（+5.5KB）——说明依赖代码
+ * 一直在进 cdylib，而指纹看不见它。这正是本脚本文件头要防的那种「绿得可疑」，
+ * 只是漏了「依赖也算源码」这一半。
+ *
+ * 只加 `Cargo.lock`，不加根 `Cargo.toml`：后者的 `[workspace.lints]` 不产码，
+ * 纳进来会让「加一条 lint」逼人重建字节不变的产物——文件头说过，闸门一旦开始
+ * 要求无意义动作，真过期时也没人细看。
+ */
+const LOCKFILE = join(ROOT, "Cargo.lock");
+
 /** 递归收集参与编译的源文件（排除构建产物目录）。 */
 function collectSources(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -69,7 +86,7 @@ function collectSources(dir, out = []) {
   return out;
 }
 
-/** 源码树指纹：按路径排序后逐个哈希，保证可重现。 */
+/** 源码树指纹：按路径排序后逐个哈希，保证可重现。含 Cargo.lock（见上）。 */
 function sourceFingerprint() {
   const files = collectSources(CORE_DIR).sort();
   const hash = createHash("sha256");
@@ -79,6 +96,10 @@ function sourceFingerprint() {
     hash.update(readFileSync(file));
     hash.update("\0");
   }
+  hash.update("[workspace:Cargo.lock]");
+  hash.update("\0");
+  hash.update(readFileSync(LOCKFILE));
+  hash.update("\0");
   return { fingerprint: hash.digest("hex"), fileCount: files.length };
 }
 
@@ -125,9 +146,9 @@ function main() {
 
   if (current.sourceFingerprint !== recorded.sourceFingerprint) {
     console.log(
-      "✗ Rust 源码已变更，但提交的 .wasm 还是旧的：\n" +
-        `   记录 ${recorded.sourceFingerprint.slice(0, 12)}（${recorded.sourceFileCount} 个文件）\n` +
-        `   当前 ${current.sourceFingerprint.slice(0, 12)}（${current.sourceFileCount} 个文件）\n` +
+      "✗ Rust 源码或 Cargo.lock 已变更，但提交的 .wasm 还是旧的：\n" +
+        `   记录 ${recorded.sourceFingerprint.slice(0, 12)}（源码 ${recorded.sourceFileCount} 个文件 + Cargo.lock）\n` +
+        `   当前 ${current.sourceFingerprint.slice(0, 12)}（源码 ${current.sourceFileCount} 个文件 + Cargo.lock）\n` +
         "   请运行 `just build-wasm` 重建并提交产物与清单。\n" +
         "   ⚠ 不重建的话，本地跑真实 WASM 的测试测的是旧逻辑——会「绿得很可疑」。",
     );

@@ -46,6 +46,7 @@
 | 构建 / 测试门 | `cargo nextest`（`--lib` 349 条 + 集成测试）+ 前端 `vitest`（1393 条 / 92 文件） | `waitFor` 不重试、`getByText` 多命中这类交互 bug |
 | 覆盖率门 | Rust `cargo llvm-cov nextest --lib --fail-under-lines 75`；前端 `vitest --coverage` 阈值（行 94 / 语句 91 / 分支 84 / 函数 92） | 2026-10-29 之前这两个数字**只上传 artifact、全程 `continue-on-error`**，等于没设防。⚠️ Rust 这条**只能以 CI 判定**：本机（macOS aarch64）会把更多行算进分母，同代码显示 ~56% 而 CI 84%，本地跑必假红（见 CLAUDE.md「覆盖率」节与 `scripts/coverage-local.mjs`） |
 | Lint 门 | 前端 `eslint --max-warnings 0`（2026-10-30 起） | 之前 warning 不算失败，`handlePlay` 未 `useCallback` 导致空格键监听每渲染重装的告警就这么溜过去 |
+| unsafe 安全前提门 | `clippy::undocumented_unsafe_blocks`（`[workspace.lints.clippy]`，随现有 `cargo clippy --all-targets --all-features --tests --benches -- -D warnings` 生效） | 2026-12-10 吸收自 assay 的 `check-unsafe`（例外必须留理由），但改用 Rust 官方 lint 而非自写登记表——理由写在 `// SAFETY:` 旁，删代码即删理由，不会长出「陈年垃圾场」。补了 4 处缺失前提（`gen_types.rs` 1、`db.rs` 3），变异实测「去掉 SAFETY 前缀 → 当场红，还原即绿」 |
 | 真浏览器冒烟门 | Playwright `scripts/smoke-browser.mjs`（CI web job，对着静态产物跑 43 条断言） | 假字「散四」、右侧导航 sticky 叠压、360px 滑杆溢出、手机键盘被推到 1128px（红了一个多月没人知道）——jsdom 结构性看不到 |
 | 部署门 | 前端静态导出 → GitHub Pages 构建 | 保证线上产物可构建 |
 | 流程门 | `build` + `Deploy` 两个 workflow **都绿** | 防止「只推了就说 CI 兜底」的假确认 |

@@ -19,8 +19,9 @@ fn main() {
     let out_dir =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/src/lib/generated");
 
-    // `set_var` 是 unsafe（可能与其他线程的读取产生数据竞争），
-    // 这里发生在 main 最开头、单线程设置环境变量，是安全的用法。
+    // SAFETY: `set_var` 是 unsafe（可能与其他线程的读取产生数据竞争），
+    // 这里发生在 main 最开头、尚未创建任何线程，不存在并发读环境变量的线程，
+    // 因此不满足数据竞争的前提。
     unsafe {
         std::env::set_var("TS_RS_EXPORT_DIR", &out_dir);
     }

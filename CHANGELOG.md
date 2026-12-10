@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+### 加固：unsafe 例外必须写安全前提 + WASM 指纹纳入依赖锁（2026-12-10）
+
+这轮没有新功能，只把两处「看着绿、其实没守」的地方补上。
+
+**一、每处 `unsafe` 必须有 `// SAFETY:` 前提。** 吸收自数验 assay 的
+`check-unsafe`（例外要留姓名和理由），但**没有**照抄它的外部登记表——Rust 已把
+这套判定内建进 clippy，自写脚本只会多一份会漂移的副本。改为在
+`[workspace.lints.clippy]` 开 `undocumented_unsafe_blocks`，随现有
+`cargo clippy --all-targets --all-features --tests --benches -- -D warnings` 生效，
+零新增 CI 步骤、零新增维护面。
+
+补齐 4 处缺失前提（`gen_types.rs:24`、`db.rs:78/79/82`）——理由本来就在源码注释里，
+只是没人机核它。变异实测：把一处 `// SAFETY:` 改成普通注释 → clippy 当场
+`unsafe block missing a safety comment` 并因 `-D warnings` 失败；还原即绿。
+
+**二、修一道真盲区：WASM 新鲜度指纹漏了 `Cargo.lock`。** 上一轮 `cargo audit`
+修复把 `serde_json` 升到 1.0.157，`crates/taiyin-core` 下源码一字未改，
+`verify-wasm-fresh` 照旧绿——可依赖机器码会进 cdylib。这次重建才露出来：
+产物 **660,078 → 665,568 字节（+5.5KB）**，差额全来自依赖，不是注释。
+
+指纹现按 `[workspace:Cargo.lock]` 标记纳入锁文件。**不**纳入根 `Cargo.toml`
+（`[workspace.lints]` 不产码，纳进来会让「加一条 lint」逼人重建字节不变的产物）。
+变异实测：往 `Cargo.lock` 追加一行注释 → 当场红并打出新旧指纹；还原 → 绿。
+教训记为台账 **L-052**（判据该问「哪些输入会改变产物字节」，而不是「哪些文件像源码」）。
+
+**三、顺手改正一处自相矛盾**：`docs/commitments.md` 承诺 2 还写着「敲简谱 1 有
+34 个位置」，而 `verify-public-numbers.mjs` 实测与四处对外文档都已是 **7**。
+这条恰好违反了同表第 5 条「文档数字与产物同源」，被闸门实测抓出后改正。
+
+**验证**：`just verify-contracts` 全绿；真 WASM 契约 `verify-wasm.mjs` 全过；
+小程序探针 `just verify-probe` 7 个校验器全过；三份 `.wasm` 产物 sha 一致。
+该批为工程加固，**前端用例数与 Rust 测试数不变**（无新增功能测试）。
+
 ### 修：降级存本机之后，界面不再声称已发布（2026-12-04）
 
 配了后端、但那一瞬间连不上时，保存会降级存进本机——这条路本身是对的（宁可存在
