@@ -28,9 +28,11 @@
 //! 改这些顺序前先看注释里的实测数字，否则会静默毁掉渲染。
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// 减字状态（与前端 `JianziState` 同形）。
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export_to = "JianziState.ts")]
 pub struct JianziState {
     #[serde(rename = "toneType", default)]
     pub tone_type: Option<String>,
@@ -124,6 +126,14 @@ fn right_action_glyph(action: &str) -> &str {
 /// 2026-11-18 实拍确认：想点「勾」的人找不到按钮，因为屏幕上没有「勾」这个字。
 pub fn right_action_name(glyph: &str) -> String {
     right_action_glyph(glyph).to_string()
+}
+
+/// 右手指法是否可被解析器识别（含全字与偏旁两种写法）。
+///
+/// `jianzi_rapid` 输出键盘字形（勹/木），`parse_jianzi_text` 输出全字（勾/抹）；
+/// 校验必须两种都认，否则「汉字输入」路径会被自己的约束表误判为未知指法。
+pub fn is_known_right_action(value: &str) -> bool {
+    RIGHT_ACTION_NAMES.contains(&value)
 }
 
 /// 在 s 开头最长匹配一个装饰记号；认不出返回 None。
@@ -349,18 +359,24 @@ pub fn parse_jianzi_text(text: &str) -> Option<JianziState> {
         result.slide = Some(mark.into());
         remaining = remaining[mark.len()..].to_string();
     }
-    if let Some(rest) = remaining.strip_prefix('半') {
-        result.fen = Some("半".into());
-        remaining = rest.to_string();
-    } else if let Some(c) = remaining.chars().next()
-        && is_fen_digit(c)
-    {
-        result.fen = Some(format!("{c}分"));
-        let mut rest = &remaining[c.len_utf8()..];
-        if let Some(r) = rest.strip_prefix('分') {
-            rest = r;
+    // 「半」既可能是分位（半），也是复合右手「半扶 / 半涓」的首字。
+    // 先判是否落在这两个复合指法上；若是，则留给第 5 步的右手解析，
+    // 不能在这里当成 fen，否则「食九半扶三」会被拆成 fen=半 + 无法解析的「扶三」。
+    let is_compound_half = remaining.starts_with("半扶") || remaining.starts_with("半涓");
+    if !is_compound_half {
+        if let Some(rest) = remaining.strip_prefix('半') {
+            result.fen = Some("半".into());
+            remaining = rest.to_string();
+        } else if let Some(c) = remaining.chars().next()
+            && is_fen_digit(c)
+        {
+            result.fen = Some(format!("{c}分"));
+            let mut rest = &remaining[c.len_utf8()..];
+            if let Some(r) = rest.strip_prefix('分') {
+                rest = r;
+            }
+            remaining = rest.to_string();
         }
-        remaining = rest.to_string();
     }
     if result.slide.is_none() {
         slide = match_slide_mark(&remaining).filter(|m| is_inline_mark(m));
@@ -841,6 +857,35 @@ mod tests {
         ] {
             assert!(pos(full) < pos(radical), "{full} 应排在 {radical} 前");
         }
+    }
+
+    #[test]
+    fn compound_half_fu_is_right_action_not_fen() {
+        // V-008：「半扶」的两个字必须整体当右手，不能被「半」截成 fen。
+        let s = parse_jianzi_text("食九半扶三").expect("半扶应可解析");
+        assert_eq!(s.left_finger.as_deref(), Some("食"));
+        assert_eq!(s.hui.as_deref(), Some("九"));
+        assert_eq!(s.fen, None);
+        assert_eq!(s.right_action.as_deref(), Some("半扶"));
+        assert_eq!(s.string_number.as_deref(), Some("三"));
+    }
+
+    #[test]
+    fn compound_half_juan_is_right_action_not_fen() {
+        // V-009：「半涓」同理，不能拆成 fen=半 + 涓。
+        let s = parse_jianzi_text("食九半涓三").expect("半涓应可解析");
+        assert_eq!(s.left_finger.as_deref(), Some("食"));
+        assert_eq!(s.hui.as_deref(), Some("九"));
+        assert_eq!(s.fen, None);
+        assert_eq!(s.right_action.as_deref(), Some("半涓"));
+        assert_eq!(s.string_number.as_deref(), Some("三"));
+    }
+
+    #[test]
+    fn bare_half_still_parses_as_fen() {
+        let s = parse_jianzi_text("大九半勾四").expect("半分位应可解析");
+        assert_eq!(s.fen.as_deref(), Some("半"));
+        assert_eq!(s.right_action.as_deref(), Some("勾"));
     }
 
     #[test]

@@ -112,6 +112,32 @@
 - **字体固有歧义 11 处已合并为等价写法**（一徽一分≡十一徽等 3 对轮廓完全相同 + md_N≡sm_N 光板数字 7 对）：任何算法都区分不开，命中任一等价写法计对，API 返回等价 truths。
 - 切分阈值（列/行 0.10×S 间隙容忍）按 213 真字实测内部白缝分布（列向 p99=2px、行向 max 0.36×字高）标定；改动 `sheet_segment.rs` 必须同步 `sheet_eval.py`（`http-check` 会逐格抓不一致）。
 
+### 3.3 IME 核心层（L2）验证基线（2026-12-20 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心单测（含 2 条 proptest） | **63 passed**（apply 幂等 / 快照 JSON 回放） | `cargo test -p taiyin-core --lib ime::` |
+| 核心 crate 全量 | **548 passed** | `cargo test -p taiyin-core` |
+| AC-1 三路径往返 | **100.0% (86/86)** | `node scripts/verify-ime.mjs`（严格闸门） |
+| AC-2 误输拒绝 | **100.0% (9/9)** | 同上（非法集全部命中 `expectedBlock`） |
+| HTTP 契约夹具 | **4 passed** | `cargo test -p taiyin-core --test ime_http_contract_fixture` |
+| 跨平台字形（核心计划模式） | Font 84 / Svg 2；溢宽 1（V-041 1.25em，待 M3） | `node scripts/verify-ime-render.mjs` |
+| WASM 导出面 | **75**（新增 6 个 `ime_*`） | `node scripts/verify-wasm-exports.mjs` |
+| WASM 体积 | **768,861 B**；旧基线 651,892 B → **+17.95%** | `node scripts/verify-wasm-budget.mjs` |
+
+**变异验证（改坏→红，均已恢复）**：
+
+| 变异 | 触发的测试 |
+| --- | --- |
+| 去掉「半扶 / 半涓」保护（回到被「半」截成 fen） | `compound_half_fu/juan_is_right_action_not_fen` 红 |
+| 右手校验不再认全字写法（只认键盘偏旁） | `valid_entries_commit_through_hanzi_input` 红 |
+| 渲染降级漏掉「木」（只留「抹」） | `truth_table_matches_two_conditions` 红 |
+| 历史深度 32 → 16 | `depth_limit_is_32` 红 |
+
+**体积超标原因（诚实记录，不掩盖）**：+17.95% 超出 NFR-1 的 5%。新增 `ime/` 10 个模块、
+6 个 JSON 出口与 serde / ts-rs 派生表是真实代码增量；复核 `wasm-opt -Oz` 只能再省约 7KB，
+确认不是漏优化。已 `--update` 新基线（`scripts/wasm-budget.json`），M4/T-M4-07 再复核是否需裁数据。
+
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 
 1. **提交前必扫 diff**：`git status` / `git diff --stat`（diff hygiene）。防 `tsconfig.json` 被 `pnpm dev` 误改这类无关改动混入提交。

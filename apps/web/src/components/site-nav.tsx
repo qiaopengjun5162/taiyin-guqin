@@ -44,6 +44,10 @@ type NavGroup = {
   items: readonly NavItem[];
 };
 
+/*
+ * 主路径只有工作台与简谱转减字；其余功能（识别 / 练习 / 查与学）都属于
+ * 冻结维护的扩展层，统一收进「更多」的一组，不再在首层并列抢注意力。
+ */
 const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: "nav.compose",
@@ -59,17 +63,24 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: "nav.item.translate",
         hint: "nav.item.translate.hint",
       },
+    ],
+  },
+  {
+    /*
+     * 扩展层统一入口，靠右展开。
+     *
+     * 2026-11-30 实测：390px 手机视口下右侧分组面板从 x=167 起、
+     * 宽 224px，右边缘落到 391——比视口宽 1px，页面多出 1px 横向滚动。
+     * 改成从右边缘对齐之后，面板永远不会把视口顶宽。
+     */
+    label: "nav.more",
+    align: "right",
+    items: [
       {
         href: "/recognize",
         label: "nav.item.recognize",
         hint: "nav.item.recognize.hint",
       },
-    ],
-  },
-  {
-    label: "nav.practice",
-    align: "left",
-    items: [
       {
         href: "/qin-board",
         label: "nav.item.qinBoard",
@@ -91,20 +102,6 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: "nav.item.practiceLog",
         hint: "nav.item.practiceLog.hint",
       },
-    ],
-  },
-  {
-    /*
-     * 最后一组靠右展开。
-     *
-     * 2026-11-30 实测：390px 手机视口下「查与学」的展开面板从 x=167 起、
-     * 宽 224px，右边缘落到 391——比视口宽 1px，页面多出 1px 横向滚动，
-     * 看起来像抖了一下。窄一点的机器（360px）会差更多。改成从右边缘
-     * 对齐之后，面板永远不会把视口顶宽。
-     */
-    label: "nav.learn",
-    align: "right",
-    items: [
       {
         href: "/zidian",
         label: "nav.item.dictionary",

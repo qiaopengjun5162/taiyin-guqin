@@ -19,11 +19,26 @@ import { useRevealRef } from "./reveal";
 import { SiteNav } from "./site-nav";
 import { SiteMapFooter } from "./site-map-footer";
 
+/** 冻结/实验状态徽章：扩展层页面用同一份标注，不新造外壳。 */
+export function FeatureStatusBadge({ status }: { status: "experimental" | "frozen" }) {
+  const t = useT();
+  return (
+    <p
+      data-feature-status={status}
+      className="mb-4 inline-flex items-center gap-2 rounded-md border border-amber-700/30 bg-amber-900/10 px-2.5 py-1 text-[12px] tracking-wider text-amber-900/80"
+    >
+      <span>{t("frozen.badge")}</span>
+      <span className="text-amber-900/50">{t("frozen.note")}</span>
+    </p>
+  );
+}
+
 export function FeatureShell({
   title,
   description,
   titleKey,
   descriptionKey,
+  status,
   children,
 }: {
   title: string;
@@ -31,6 +46,8 @@ export function FeatureShell({
   /** 有词条就优先用词条（中英文都有）；没有则回退到传入的中文字面量。 */
   titleKey?: MessageKey;
   descriptionKey?: MessageKey;
+  /** 扩展层冻结状态；主路径页面不传。 */
+  status?: "experimental" | "frozen";
   children: ReactNode;
 }) {
   const t = useT();
@@ -78,6 +95,11 @@ export function FeatureShell({
             {heading}
           </h1>
           <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-stone-400">{sub}</p>
+          {status ? (
+            <div className="mt-3">
+              <FeatureStatusBadge status={status} />
+            </div>
+          ) : null}
         </header>
         {/*
          * 内容卡与主页同一种材质：宣纸。

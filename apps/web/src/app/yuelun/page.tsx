@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BackToTop, SkipLink } from "@/components/page-chrome";
 import { SiteNav } from "@/components/site-nav";
 import { ChineseOnlyNotice } from "@/components/chinese-only-notice";
+import { FeatureStatusBadge } from "@/components/feature-shell";
 
 export const metadata: Metadata = {
   title: "乐论 · 太音读书 | 古琴减字谱",
@@ -41,6 +42,9 @@ export default function YuelunPage() {
         tabIndex={-1}
         className="flex flex-1 flex-col items-center px-4 py-10 xl:mt-6 xl:px-6"
       >
+        <div className="mb-2 w-full max-w-3xl">
+          <FeatureStatusBadge status="frozen" />
+        </div>
         {/* ── 品牌：朱砂印章 ── */}
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex items-center justify-center w-20 h-20 rounded-full border-[3px] border-[var(--vermillion)]/50 shadow-xl shadow-[var(--vermillion)]/5">

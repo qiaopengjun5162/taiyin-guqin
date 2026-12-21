@@ -1,0 +1,1766 @@
+{
+  "_comment": "由 scripts/gen-ime-golden.mjs 生成；不要手改。合法集来自 example-scores.ts、内置字典与特征轴补充，非法集按 spec FR-2 约束表构造。",
+  "version": 1,
+  "valid": [
+    {
+      "id": "V-001",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "七",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "二"
+      },
+      "text": "中七六勾二",
+      "sources": [
+        "dictionary#中七六勾二"
+      ]
+    },
+    {
+      "id": "V-002",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "中九挑六",
+      "sources": [
+        "dictionary#中九挑六"
+      ]
+    },
+    {
+      "id": "V-003",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "中九勾四",
+      "sources": [
+        "dictionary#中九勾四"
+      ]
+    },
+    {
+      "id": "V-004",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "三"
+      },
+      "text": "中九抹三",
+      "sources": [
+        "dictionary#中九抹三"
+      ]
+    },
+    {
+      "id": "V-005",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "中十勾五",
+      "sources": [
+        "dictionary#中十勾五"
+      ]
+    },
+    {
+      "id": "V-006",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "食九挑六",
+      "sources": [
+        "dictionary#食九挑六"
+      ]
+    },
+    {
+      "id": "V-007",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "食九勾四",
+      "sources": [
+        "dictionary#食九勾四"
+      ]
+    },
+    {
+      "id": "V-008",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "半扶",
+        "stringNumber": "三"
+      },
+      "text": "食九半扶三",
+      "sources": [
+        "dictionary#食九半扶三"
+      ]
+    },
+    {
+      "id": "V-009",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "半涓",
+        "stringNumber": "三"
+      },
+      "text": "食九半涓三",
+      "sources": [
+        "dictionary#食九半涓三"
+      ]
+    },
+    {
+      "id": "V-010",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "反涓",
+        "stringNumber": "三"
+      },
+      "text": "食九反涓三",
+      "sources": [
+        "dictionary#食九反涓三"
+      ]
+    },
+    {
+      "id": "V-011",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "叠涓",
+        "stringNumber": "三"
+      },
+      "text": "食九叠涓三",
+      "sources": [
+        "dictionary#食九叠涓三"
+      ]
+    },
+    {
+      "id": "V-012",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "圆锁",
+        "stringNumber": "三"
+      },
+      "text": "食九圆锁三",
+      "sources": [
+        "dictionary#食九圆锁三"
+      ]
+    },
+    {
+      "id": "V-013",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "抹勾",
+        "stringNumber": "三"
+      },
+      "text": "食九抹勾三",
+      "sources": [
+        "dictionary#食九抹勾三"
+      ]
+    },
+    {
+      "id": "V-014",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "三"
+      },
+      "text": "食九抹三",
+      "sources": [
+        "dictionary#食九抹三"
+      ]
+    },
+    {
+      "id": "V-015",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "短锁",
+        "stringNumber": "三"
+      },
+      "text": "食九短锁三",
+      "sources": [
+        "dictionary#食九短锁三"
+      ]
+    },
+    {
+      "id": "V-016",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "背锁",
+        "stringNumber": "三"
+      },
+      "text": "食九背锁三",
+      "sources": [
+        "dictionary#食九背锁三"
+      ]
+    },
+    {
+      "id": "V-017",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "连涓",
+        "stringNumber": "三"
+      },
+      "text": "食九连涓三",
+      "sources": [
+        "dictionary#食九连涓三"
+      ]
+    },
+    {
+      "id": "V-018",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "长锁",
+        "stringNumber": "三"
+      },
+      "text": "食九长锁三",
+      "sources": [
+        "dictionary#食九长锁三"
+      ]
+    },
+    {
+      "id": "V-019",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "食十勾五",
+      "sources": [
+        "dictionary#食十勾五"
+      ]
+    },
+    {
+      "id": "V-020",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "七",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "二"
+      },
+      "text": "名七六勾二",
+      "sources": [
+        "dictionary#名七六勾二"
+      ]
+    },
+    {
+      "id": "V-021",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "七",
+        "fen": null,
+        "slide": "注",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "三"
+      },
+      "text": "名七注勾三",
+      "sources": [
+        "dictionary#名七注勾三"
+      ]
+    },
+    {
+      "id": "V-022",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "名九挑六",
+      "sources": [
+        "dictionary#名九挑六"
+      ]
+    },
+    {
+      "id": "V-023",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "名九勾四",
+      "sources": [
+        "dictionary#名九勾四"
+      ]
+    },
+    {
+      "id": "V-024",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勾剔",
+        "stringNumber": "五"
+      },
+      "text": "名九勾剔五",
+      "sources": [
+        "dictionary#名九勾剔五"
+      ]
+    },
+    {
+      "id": "V-025",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "打摘",
+        "stringNumber": "四"
+      },
+      "text": "名九打摘四",
+      "sources": [
+        "dictionary#名九打摘四"
+      ]
+    },
+    {
+      "id": "V-026",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "三"
+      },
+      "text": "名九抹三",
+      "sources": [
+        "dictionary#名九抹三"
+      ]
+    },
+    {
+      "id": "V-027",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "十",
+        "fen": null,
+        "slide": "绰",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "名十绰勾五",
+      "sources": [
+        "dictionary#名十绰勾五"
+      ]
+    },
+    {
+      "id": "V-028",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "名十勾五",
+      "sources": [
+        "dictionary#名十勾五"
+      ]
+    },
+    {
+      "id": "V-029",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "十三",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "七"
+      },
+      "text": "名十三勾七",
+      "sources": [
+        "dictionary#名十三勾七"
+      ]
+    },
+    {
+      "id": "V-030",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "二"
+      },
+      "text": "大七六勾二",
+      "sources": [
+        "dictionary#大七六勾二"
+      ]
+    },
+    {
+      "id": "V-031",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "大七挑三",
+      "sources": [
+        "huafeihua#14",
+        "huafeihua#22",
+        "huafeihua#40"
+      ]
+    },
+    {
+      "id": "V-032",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "大七挑五",
+      "sources": [
+        "huafeihua#42",
+        "dictionary#大七挑五"
+      ]
+    },
+    {
+      "id": "V-033",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "大七挑六",
+      "sources": [
+        "huafeihua#15",
+        "huafeihua#41",
+        "huafeihua#44"
+      ]
+    },
+    {
+      "id": "V-034",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "大七挑四",
+      "sources": [
+        "huafeihua#16",
+        "huafeihua#26",
+        "huafeihua#28",
+        "huafeihua#45"
+      ]
+    },
+    {
+      "id": "V-035",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "一"
+      },
+      "text": "大七勾一",
+      "sources": [
+        "dictionary#大七勾一"
+      ]
+    },
+    {
+      "id": "V-036",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "三"
+      },
+      "text": "大七勾三",
+      "sources": [
+        "huafeihua#17",
+        "huafeihua#27",
+        "huafeihua#29",
+        "huafeihua#37",
+        "huafeihua#43",
+        "huafeihua#49"
+      ]
+    },
+    {
+      "id": "V-037",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "六"
+      },
+      "text": "大七勾六",
+      "sources": [
+        "huafeihua#24",
+        "huafeihua#39"
+      ]
+    },
+    {
+      "id": "V-038",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大七勾四",
+      "sources": [
+        "huafeihua#36",
+        "huafeihua#47"
+      ]
+    },
+    {
+      "id": "V-039",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "五"
+      },
+      "text": "大七抹五",
+      "sources": [
+        "huafeihua#48"
+      ]
+    },
+    {
+      "id": "V-040",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": "六分",
+        "slide": "绰",
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "四"
+      },
+      "text": "大九六绰抹四",
+      "sources": [
+        "constructed#1"
+      ]
+    },
+    {
+      "id": "V-041",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": "吟",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大九勾四吟",
+      "sources": [
+        "constructed#3"
+      ]
+    },
+    {
+      "id": "V-042",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": "注",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大九注勾四",
+      "sources": [
+        "dictionary#大九注勾四"
+      ]
+    },
+    {
+      "id": "V-043",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": "绰",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大九绰勾四",
+      "sources": [
+        "dictionary#大九绰勾四"
+      ]
+    },
+    {
+      "id": "V-044",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "大九挑六",
+      "sources": [
+        "dictionary#大九挑六"
+      ]
+    },
+    {
+      "id": "V-045",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大九勾四",
+      "sources": [
+        "dictionary#大九勾四"
+      ]
+    },
+    {
+      "id": "V-046",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "抹挑",
+        "stringNumber": "四"
+      },
+      "text": "大九抹挑四",
+      "sources": [
+        "dictionary#大九抹挑四"
+      ]
+    },
+    {
+      "id": "V-047",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "三"
+      },
+      "text": "大九抹三",
+      "sources": [
+        "dictionary#大九抹三"
+      ]
+    },
+    {
+      "id": "V-048",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "二"
+      },
+      "text": "大十勾二",
+      "sources": [
+        "huafeihua#18",
+        "huafeihua#23",
+        "huafeihua#38",
+        "huafeihua#46"
+      ]
+    },
+    {
+      "id": "V-049",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "大十勾五",
+      "sources": [
+        "dictionary#大十勾五"
+      ]
+    },
+    {
+      "id": "V-050",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "六"
+      },
+      "text": "大十勾六",
+      "sources": [
+        "dictionary#大十勾六"
+      ]
+    },
+    {
+      "id": "V-051",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十三",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "大十三六勾四",
+      "sources": [
+        "constructed#2"
+      ]
+    },
+    {
+      "id": "V-052",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十三",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "七"
+      },
+      "text": "大十三勾七",
+      "sources": [
+        "dictionary#大十三勾七"
+      ]
+    },
+    {
+      "id": "V-053",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "跪",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "跪九勾四",
+      "sources": [
+        "dictionary#跪九勾四"
+      ]
+    },
+    {
+      "id": "V-054",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "跪",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "跪十勾五",
+      "sources": [
+        "dictionary#跪十勾五"
+      ]
+    },
+    {
+      "id": "V-055",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "丁",
+        "stringNumber": "二"
+      },
+      "text": "散打二",
+      "sources": [
+        "dictionary#散打二"
+      ]
+    },
+    {
+      "id": "V-056",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "丁",
+        "stringNumber": "五"
+      },
+      "text": "散打五",
+      "sources": [
+        "huafeihua#31"
+      ]
+    },
+    {
+      "id": "V-057",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乇",
+        "stringNumber": "一"
+      },
+      "text": "散托一",
+      "sources": [
+        "dictionary#散托一"
+      ]
+    },
+    {
+      "id": "V-058",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "七"
+      },
+      "text": "散挑七",
+      "sources": [
+        "canghaixiaoxiao#0",
+        "huafeihua#1",
+        "huafeihua#10"
+      ]
+    },
+    {
+      "id": "V-059",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "散挑三",
+      "sources": [
+        "canghaixiaoxiao#6",
+        "xianwencao#2",
+        "dictionary#散挑三"
+      ]
+    },
+    {
+      "id": "V-060",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "二"
+      },
+      "text": "散挑二",
+      "sources": [
+        "canghaixiaoxiao#7"
+      ]
+    },
+    {
+      "id": "V-061",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "散挑五",
+      "sources": [
+        "canghaixiaoxiao#2",
+        "canghaixiaoxiao#4",
+        "xianwencao#1",
+        "xianwencao#4",
+        "huafeihua#3",
+        "huafeihua#8"
+      ]
+    },
+    {
+      "id": "V-062",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "散挑六",
+      "sources": [
+        "canghaixiaoxiao#1",
+        "canghaixiaoxiao#3",
+        "xianwencao#0",
+        "xianwencao#6",
+        "huafeihua#12",
+        "huafeihua#19",
+        "huafeihua#20",
+        "huafeihua#21",
+        "huafeihua#32"
+      ]
+    },
+    {
+      "id": "V-063",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "散挑四",
+      "sources": [
+        "canghaixiaoxiao#5",
+        "xianwencao#3"
+      ]
+    },
+    {
+      "id": "V-064",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "倽",
+        "stringNumber": "四"
+      },
+      "text": "散摘四",
+      "sources": [
+        "dictionary#散摘四"
+      ]
+    },
+    {
+      "id": "V-065",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "剔",
+        "stringNumber": "四"
+      },
+      "text": "散剔四",
+      "sources": [
+        "dictionary#散剔四"
+      ]
+    },
+    {
+      "id": "V-066",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "七"
+      },
+      "text": "散勾七",
+      "sources": [
+        "huafeihua#6",
+        "huafeihua#33"
+      ]
+    },
+    {
+      "id": "V-067",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "三"
+      },
+      "text": "散勾三",
+      "sources": [
+        "huafeihua#9",
+        "dictionary#散勾三"
+      ]
+    },
+    {
+      "id": "V-068",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "散勾五",
+      "sources": [
+        "huafeihua#25"
+      ]
+    },
+    {
+      "id": "V-069",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "六"
+      },
+      "text": "散勾六",
+      "sources": [
+        "xianwencao#5",
+        "huafeihua#0",
+        "huafeihua#2",
+        "huafeihua#5",
+        "huafeihua#34",
+        "huafeihua#35"
+      ]
+    },
+    {
+      "id": "V-070",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "散勾四",
+      "sources": [
+        "huafeihua#4",
+        "huafeihua#7",
+        "huafeihua#30"
+      ]
+    },
+    {
+      "id": "V-071",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "尸",
+        "stringNumber": "七"
+      },
+      "text": "散劈七",
+      "sources": [
+        "dictionary#散劈七"
+      ]
+    },
+    {
+      "id": "V-072",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "五"
+      },
+      "text": "散抹五",
+      "sources": [
+        "huafeihua#13",
+        "dictionary#散抹五"
+      ]
+    },
+    {
+      "id": "V-073",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "木",
+        "stringNumber": "六"
+      },
+      "text": "散抹六",
+      "sources": [
+        "huafeihua#11"
+      ]
+    },
+    {
+      "id": "V-074",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "中",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "五"
+      },
+      "text": "泛 中十勾五",
+      "sources": [
+        "dictionary#泛 中十勾五"
+      ]
+    },
+    {
+      "id": "V-075",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "二"
+      },
+      "text": "泛 名七勾二",
+      "sources": [
+        "dictionary#泛 名七勾二"
+      ]
+    },
+    {
+      "id": "V-076",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "泛 名九勾四",
+      "sources": [
+        "dictionary#泛 名九勾四"
+      ]
+    },
+    {
+      "id": "V-077",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "三"
+      },
+      "text": "泛 大七六勾三",
+      "sources": [
+        "dictionary#泛 大七六勾三"
+      ]
+    },
+    {
+      "id": "V-078",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "泛 大七挑三",
+      "sources": [
+        "fanyinlianxi#2"
+      ]
+    },
+    {
+      "id": "V-079",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "泛 大七挑五",
+      "sources": [
+        "fanyinlianxi#4"
+      ]
+    },
+    {
+      "id": "V-080",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "泛 大七挑六",
+      "sources": [
+        "fanyinlianxi#0",
+        "fanyinlianxi#1",
+        "fanyinlianxi#5"
+      ]
+    },
+    {
+      "id": "V-081",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "泛 大七挑四",
+      "sources": [
+        "fanyinlianxi#3"
+      ]
+    },
+    {
+      "id": "V-082",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "一"
+      },
+      "text": "泛 大七勾一",
+      "sources": [
+        "dictionary#泛 大七勾一"
+      ]
+    },
+    {
+      "id": "V-083",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "泛 大九挑六",
+      "sources": [
+        "dictionary#泛 大九挑六"
+      ]
+    },
+    {
+      "id": "V-084",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "泛 大九勾四",
+      "sources": [
+        "dictionary#泛 大九勾四"
+      ]
+    },
+    {
+      "id": "V-085",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "五",
+        "fen": "三分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "text": "泛 大五三勾四",
+      "sources": [
+        "constructed#4"
+      ]
+    },
+    {
+      "id": "V-086",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "七"
+      },
+      "text": "泛 大十勾七",
+      "sources": [
+        "dictionary#泛 大十勾七"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "id": "I-001",
+      "why": "散音不得有左手",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-SAN-NO-LEFT"
+      ]
+    },
+    {
+      "id": "I-002",
+      "why": "散音不得有装饰记号",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": "绰",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-SLIDE-ONLY-AN"
+      ]
+    },
+    {
+      "id": "I-003",
+      "why": "泛音不得有装饰记号",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": "绰",
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-SLIDE-ONLY-AN"
+      ]
+    },
+    {
+      "id": "I-004",
+      "why": "分位不能脱离徽位",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": null,
+        "fen": "七分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-FEN-FOLLOWS-HUI"
+      ]
+    },
+    {
+      "id": "I-005",
+      "why": "未知音色",
+      "state": {
+        "toneType": "未知",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-TONE-UNKNOWN"
+      ]
+    },
+    {
+      "id": "I-006",
+      "why": "弦序越界",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "八"
+      },
+      "expectedBlock": [
+        "C-STRING-RANGE"
+      ]
+    },
+    {
+      "id": "I-007",
+      "why": "右手取值未知",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "九",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "某",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-RIGHT-ACTION-KNOWN"
+      ]
+    },
+    {
+      "id": "I-008",
+      "why": "散音缺弦序",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": null
+      },
+      "expectedBlock": [
+        "C-COMPLETE-SAN"
+      ]
+    },
+    {
+      "id": "I-009",
+      "why": "按音缺徽位",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "勹",
+        "stringNumber": "四"
+      },
+      "expectedBlock": [
+        "C-COMPLETE-FAN-AN"
+      ]
+    }
+  ]
+}

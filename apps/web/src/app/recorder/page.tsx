@@ -10,6 +10,7 @@ export default function RecorderPage() {
     <FeatureShell
       title="录音回听"
       description="把自己弹的录下来，立刻回听。录音会记进本机练习记录；想看打卡和统计，去「练琴日志」。"
+      status="frozen"
     >
       <RecorderPanel scoreTitle="未命名曲谱" />
     </FeatureShell>

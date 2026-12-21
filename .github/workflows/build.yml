@@ -181,6 +181,13 @@ jobs:
         # 放在 Build WASM 之前：这一步只看提交进 git 的文件，与 CI 重建无关。
         # 见 scripts/verify-derived-data.mjs 与 just verify-derived-data。
         run: node scripts/verify-derived-data.mjs
+      - name: Verify frozen extension features
+        # 扩展层冻结：页面数/生产路由数/首层导航入口数不得增长，冻结路径与目录不得越界。
+        # 纯静态读取，放在 Build WASM 之前即可；--self-test 先跑 7 条变异。
+        # 分行写、不合并成 `&&`，理由见下文 L-035 注释。
+        run: |
+          node scripts/verify-frozen-features.mjs --self-test
+          node scripts/verify-frozen-features.mjs
       - name: Build WASM
         # 前端直接 import('@/wasm/taiyin_core')（经 tsconfig 的 '@/wasm/*': ['./wasm/*']
         # 解析到 apps/web/wasm），而 apps/web/wasm 被本地 .gitignore(*) 忽略、不进仓库，
@@ -222,6 +229,20 @@ jobs:
         run: |
           node scripts/verify-wasm-budget.mjs --self-test
           node scripts/verify-wasm-budget.mjs
+      - name: Verify core jianzi input (three paths + false input)
+        # 核心输入法黄金集闸门：读真实 WASM，对合法样本跑点选/汉字/缩写三路径，
+        # 比对 JianziState 与渲染串；非法样本须被拒且带 issue.id/messageKey。
+        # M0 先以「基线报告」模式记录一致率（不判红），M1 导出 ime_* 后自动切严格闸门。
+        # --self-test 跑 7 条变异证明闸门自己不会假绿。分行写、不合并 `&&`（L-035）。
+        run: |
+          node scripts/verify-ime.mjs --self-test
+          node scripts/verify-ime.mjs
+      - name: Verify input action cost budget
+        # 操作成本计费：点击=1、一次串输入=1、一次回车=1；记录按音/散音/缩写/汉字场景。
+        # M0 记录基线（点选按音 6+1），M2 改完交互后预算不达标即红。
+        run: |
+          node scripts/verify-ime-cost.mjs --self-test
+          node scripts/verify-ime-cost.mjs
       - name: Verify text identity
         # 减字字典的 id 由字形文本派生，全表搜索与编码串都拿它当等值判据。
         # 康熙部首（U+2F4A）与普通汉字（U+6728）肉眼完全一致、码点不同，
@@ -328,6 +349,13 @@ jobs:
         # 报「Executable doesn't exist」——不是页面不合格，是环境没装浏览器。
         # 装浏览器不属于「跑测试」，`pnpm install` 不会代劳，必须显式写。
         run: pnpm exec playwright install --with-deps chromium
+      - name: Verify cross-platform glyph rendering (IME golden set)
+        # 跨平台字形度量：真浏览器 + 真字体渲染黄金集每个合法谱字，量块宽（em）与
+        # 判定（字体/SVG），统计溢出条数。M0 基线报告不判红；双端可用 `--json` 输出
+        # 再 `--compare` 比对判定一致率。--self-test 跑 7 条变异自证不假绿。
+        run: |
+          node scripts/verify-ime-render.mjs --self-test
+          node scripts/verify-ime-render.mjs
       - name: Verify layout budget
         # 版面密度闸门：首屏可交互元素 / 文字块 / 页面高度 / 手机导航高度。
         #

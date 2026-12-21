@@ -753,6 +753,46 @@ pub fn parse_jianzi_text(input_json: &str) -> String {
     }
 }
 
+// ──────────────────────────────────────────────
+// L2 输入法核心层（6 个 JSON 导出）
+// ──────────────────────────────────────────────
+
+/// 新建输入会话。入参 `{"toneType"?,"rhythmMode"?,"editing"?,"noteId"?}`。
+#[wasm_bindgen]
+pub fn ime_new(input_json: &str) -> String {
+    crate::ime::wire::ime_new_json(input_json)
+}
+
+/// 应用一条输入命令。入参 `{"snapshot":…,"command":…}`。
+#[wasm_bindgen]
+pub fn ime_apply(input_json: &str) -> String {
+    crate::ime::wire::ime_apply_json(input_json)
+}
+
+/// 查询候选。入参 `{"snapshot":…,"prefix":"…"}`。
+#[wasm_bindgen]
+pub fn ime_candidates(input_json: &str) -> String {
+    crate::ime::wire::ime_candidates_json(input_json)
+}
+
+/// 校验减字状态。入参 `{"state":…}`。
+#[wasm_bindgen]
+pub fn ime_validate(input_json: &str) -> String {
+    crate::ime::wire::ime_validate_json(input_json)
+}
+
+/// 渲染决策。入参 `{"state":…}`。
+#[wasm_bindgen]
+pub fn ime_render_plan(input_json: &str) -> String {
+    crate::ime::wire::ime_render_plan_json(input_json)
+}
+
+/// 输入法配置（槽位链 / 允许值 / 标签）。无入参。
+#[wasm_bindgen]
+pub fn ime_config() -> String {
+    crate::ime::wire::ime_config_json()
+}
+
 /// 减字谱 / 简谱 → 标准 MIDI 文件（SMF format 0）字节。
 ///
 /// 输入 JSON: `{"notes":[{"jianpuNumber":"5","duration":"四分","jianzi":{...},

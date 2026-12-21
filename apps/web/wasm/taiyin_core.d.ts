@@ -213,82 +213,13 @@ export function describe_arrangement(input_json: string): string;
  */
 export function describe_phrases(input_json: string): string;
 /**
- * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * 渲染决策。入参 `{"state":…}`。
  */
-export function practice_week_range(input_json: string): string;
+export function ime_render_plan(input_json: string): string;
 /**
- * 本月范围。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ * 输入法配置（槽位链 / 允许值 / 标签）。无入参。
  */
-export function practice_month_range(input_json: string): string;
-/**
- * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
- * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
- */
-export function practice_summarize(input_json: string): string;
-/**
- * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
- */
-export function practice_streak_days(input_json: string): string;
-/**
- * 逐日条带（缺记录的日子也占位）。
- * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
- */
-export function practice_recent_days(input_json: string): string;
-/**
- * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
- */
-export function practice_last_gap_days(input_json: string): string;
-/**
- * 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
- */
-export function practice_tempo_ladder(): string;
-/**
- * 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
- */
-export function practice_is_cleared(input_json: string): string;
-/**
- * 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
- */
-export function practice_next_tempo(input_json: string): string;
-/**
- * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
- */
-export function translate_jianpu_to_jianzi(input_json: string): string;
-/**
- * 5 个谱面结构记号及其释义。
- */
-export function structure_marks(): string;
-/**
- * 减字状态 → 字体可渲染的减字文本（「大九勾四」）。
- *
- * 输入 JSON: `{"state":{"toneType":"按","leftFinger":"大","hui":"九",
- *   "rightAction":"勹","stringNumber":"四"}}`
- * 输出 JSON: `"大九勾四"`
- *
- * 序列化顺序就是字体连字规则：分数在前、内折记号在后、吟猱挂字尾。
- * 网页 / 小程序 / App 必须拼出同一个字，否则用户会以为「这个字坏了」。
- */
-export function jianzi_to_text(input_json: string): string;
-/**
- * 谱字 → 单音。只有简单形式能压回单音，复杂形式返回 `{"error":...}`。
- *
- * 输入 JSON: `{"puzi": <Puzi JSON>}`；输出：`{"note": <GuqinNote>}` 或 `{"error": "..."}`。
- */
-export function puzi_to_note(input_json: string): string;
-/**
- * 曲谱里四种谱字形式各有多少。旧谱全部落 simple；出现其它三种才说明真用了新模型。
- *
- * 输入 JSON: `GuqinScore`；输出：`{"total","simple","cuochuo","annotation","standalone"}`。
- */
-export function score_puzi_summary(input_json: string): string;
-/**
- * 减字文本 → 状态。解析不出完整减字时返回 `null`。
- *
- * 输入 JSON: `{"text":"大九勾四"}`；输出：状态对象或 `null`。
- */
-export function parse_jianzi_text(input_json: string): string;
+export function ime_config(): string;
 /**
  * 减字谱 / 简谱 → 标准 MIDI 文件（SMF format 0）字节。
  *
@@ -345,6 +276,104 @@ export function format_score_text(input_json: string): string;
  */
 export function score_section_headings(input_json: string): string;
 /**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ */
+export function practice_week_range(input_json: string): string;
+/**
+ * 本月范围。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ */
+export function practice_month_range(input_json: string): string;
+/**
+ * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+ * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
+ */
+export function practice_summarize(input_json: string): string;
+/**
+ * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
+ */
+export function translate_jianpu_to_jianzi(input_json: string): string;
+/**
+ * 5 个谱面结构记号及其释义。
+ */
+export function structure_marks(): string;
+/**
+ * 减字状态 → 字体可渲染的减字文本（「大九勾四」）。
+ *
+ * 输入 JSON: `{"state":{"toneType":"按","leftFinger":"大","hui":"九",
+ *   "rightAction":"勹","stringNumber":"四"}}`
+ * 输出 JSON: `"大九勾四"`
+ *
+ * 序列化顺序就是字体连字规则：分数在前、内折记号在后、吟猱挂字尾。
+ * 网页 / 小程序 / App 必须拼出同一个字，否则用户会以为「这个字坏了」。
+ */
+export function jianzi_to_text(input_json: string): string;
+/**
+ * 谱字 → 单音。只有简单形式能压回单音，复杂形式返回 `{"error":...}`。
+ *
+ * 输入 JSON: `{"puzi": <Puzi JSON>}`；输出：`{"note": <GuqinNote>}` 或 `{"error": "..."}`。
+ */
+export function puzi_to_note(input_json: string): string;
+/**
+ * 曲谱里四种谱字形式各有多少。旧谱全部落 simple；出现其它三种才说明真用了新模型。
+ *
+ * 输入 JSON: `GuqinScore`；输出：`{"total","simple","cuochuo","annotation","standalone"}`。
+ */
+export function score_puzi_summary(input_json: string): string;
+/**
+ * 减字文本 → 状态。解析不出完整减字时返回 `null`。
+ *
+ * 输入 JSON: `{"text":"大九勾四"}`；输出：状态对象或 `null`。
+ */
+export function parse_jianzi_text(input_json: string): string;
+/**
+ * 新建输入会话。入参 `{"toneType"?,"rhythmMode"?,"editing"?,"noteId"?}`。
+ */
+export function ime_new(input_json: string): string;
+/**
+ * 应用一条输入命令。入参 `{"snapshot":…,"command":…}`。
+ */
+export function ime_apply(input_json: string): string;
+/**
+ * 查询候选。入参 `{"snapshot":…,"prefix":"…"}`。
+ */
+export function ime_candidates(input_json: string): string;
+/**
+ * 校验减字状态。入参 `{"state":…}`。
+ */
+export function ime_validate(input_json: string): string;
+/**
+ * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+ */
+export function practice_streak_days(input_json: string): string;
+/**
+ * 逐日条带（缺记录的日子也占位）。
+ * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+ */
+export function practice_recent_days(input_json: string): string;
+/**
+ * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+ */
+export function practice_last_gap_days(input_json: string): string;
+/**
+ * 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
+ * → `{"points":[{"index":1,"best":0.6},…]}`。
+ */
+export function practice_sticking_points(input_json: string): string;
+/**
+ * 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
+ */
+export function practice_tempo_ladder(): string;
+/**
+ * 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
+ */
+export function practice_is_cleared(input_json: string): string;
+/**
+ * 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
+ */
+export function practice_next_tempo(input_json: string): string;
+/**
  * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
  */
 export function practice_nearest_tempo(input_json: string): string;
@@ -371,11 +400,6 @@ export function practice_cleared_count(input_json: string): string;
  * 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
  */
 export function practice_next_uncleared_index(input_json: string): string;
-/**
- * 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
- * → `{"points":[{"index":1,"best":0.6},…]}`。
- */
-export function practice_sticking_points(input_json: string): string;
 /**
  * 将一串简谱音符批量翻译为候选减字。
  *
@@ -578,6 +602,12 @@ export interface InitOutput {
   readonly get_lianmei_options: () => [number, number];
   readonly get_rapid_slots: () => [number, number];
   readonly group_into_bars: (a: number, b: number) => [number, number];
+  readonly ime_apply: (a: number, b: number) => [number, number];
+  readonly ime_candidates: (a: number, b: number) => [number, number];
+  readonly ime_config: () => [number, number];
+  readonly ime_new: (a: number, b: number) => [number, number];
+  readonly ime_render_plan: (a: number, b: number) => [number, number];
+  readonly ime_validate: (a: number, b: number) => [number, number];
   readonly jianpu_to_midi: (a: number, b: number) => [number, number];
   readonly jianzi_pitch: (a: number, b: number) => [number, number];
   readonly jianzi_signature: (a: number, b: number) => [number, number];

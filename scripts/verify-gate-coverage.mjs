@@ -53,7 +53,14 @@ const CI = ".github/workflows/build.yml";
  * 键用文件名（含 .mjs），与 CI 里 `node scripts/<name>` 一一对应。
  */
 const GATE_COVERAGE = {
-  // —— 自带 --self-test，CI 先自证再实跑（12）——
+  // —— 自带 --self-test，CI 先自证再实跑（16）——
+  "verify-frozen-features.mjs": { mode: "selftest", note: "7 条变异（新增页面/生产路由/顶栏入口/冻结路径缺失/冻结目录越界/扩展层非法依赖）" },
+  "verify-ime.mjs": { mode: "selftest", note: "7 条变异（三路径一致/状态不一致/渲染串不一致/运行异常/漏拒/缺 messageKey/软约束误升级）" },
+  "verify-ime-cost.mjs": { mode: "selftest", note: "9 条变异（点击/串输入/回车口径、混合相加、基线 6+1、预算内/超预算/无预算、未知动作）" },
+  "verify-ime-render.mjs": {
+    mode: "selftest",
+    note: "7 条变异（规则真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移）",
+  },
   "verify-agent-docs.mjs": { mode: "selftest", note: "9 条变异：删链接/灌内容/抄标题/死链/清空真相 + 2 条策略漂移（文档改回旧口径 / needsSvg 源码分支被改）" },
   "verify-domain-contracts.mjs": { mode: "selftest", note: "20 条变异逐项对账" },
   "verify-duration-code-contract.mjs": { mode: "selftest", note: "8 条变异（时值码四处同源）" },

@@ -4,16 +4,16 @@
   "headroomPct": 10,
   "artifacts": {
     "apps/web/wasm/taiyin_core_bg.wasm": {
-      "bytes": 651892,
-      "ceiling": 717082
+      "bytes": 768861,
+      "ceiling": 845748
     },
     "apps/web/public/wasm/taiyin_core_bg.wasm": {
-      "bytes": 651892,
-      "ceiling": 717082
+      "bytes": 768861,
+      "ceiling": 845748
     },
     "apps/miniprogram-wasm-probe/wasm/taiyin_core_bg.wasm": {
-      "bytes": 651892,
-      "ceiling": 717082
+      "bytes": 665568,
+      "ceiling": 732125
     }
   }
 }

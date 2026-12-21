@@ -134,7 +134,30 @@ verify-wasm-exports:
 # WASM 体积预算：产物可以变大，但不能悄悄变大一个数量级。
 # 基线在 scripts/wasm-budget.json；确实该变大就 `--update`，让新基线出现在 diff 里。
 verify-wasm-budget:
+    node scripts/verify-wasm-budget.mjs --self-test
     node scripts/verify-wasm-budget.mjs
+
+# 核心输入法三路径一致 + 误输闸门（读真实 WASM 与黄金集；M0 为基线报告）。
+# --self-test 先用 7 条变异证明闸门自己不会假绿。
+verify-ime:
+    node scripts/verify-ime.mjs --self-test
+    node scripts/verify-ime.mjs
+
+# 核心输入法操作成本计费（点击/串输入/回车各计 1；M0 记录基线，M2 起硬判红）。
+verify-ime-cost:
+    node scripts/verify-ime-cost.mjs --self-test
+    node scripts/verify-ime-cost.mjs
+
+# 跨平台字形度量（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
+# 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对判定一致率。
+verify-ime-render:
+    node scripts/verify-ime-render.mjs --self-test
+    node scripts/verify-ime-render.mjs
+
+# 扩展层冻结闸门：页面/生产路由/首层导航入口不得增长，扩展目录不得越界。
+verify-frozen:
+    node scripts/verify-frozen-features.mjs --self-test
+    node scripts/verify-frozen-features.mjs
 
 # 文本同一性：同形异码（康熙部首 / 兼容汉字 / 全角字母数字 / 零宽）不得进仓库。
 # 减字字典的 id 是由字形文本派生的，一串看着一样的字查不到就是静默失效。

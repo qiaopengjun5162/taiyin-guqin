@@ -1,8 +1,8 @@
 {
-  "sourceFingerprint": "e6d61cdb9d636f1cf54d0e0b1f1b7c9e10702d08e169bef54bdbaac2be872b41",
-  "sourceFileCount": 31,
+  "sourceFingerprint": "13623c6ea63ec44bdad38bdcc82011307933b15b528f1e6e6ddf696abd98bab2",
+  "sourceFileCount": 42,
   "artifacts": {
-    "apps/web/wasm/taiyin_core_bg.wasm": "bf7f62439d6e75f1dd4de8e2ac770484214ff9ec54bbab3d600daa4371a050bf",
-    "apps/web/public/wasm/taiyin_core_bg.wasm": "bf7f62439d6e75f1dd4de8e2ac770484214ff9ec54bbab3d600daa4371a050bf"
+    "apps/web/wasm/taiyin_core_bg.wasm": "7e0fec1c8f1cea8a15dc7210d9ba3a8b291016113f1745fa019d46a5d1724bb1",
+    "apps/web/public/wasm/taiyin_core_bg.wasm": "7e0fec1c8f1cea8a15dc7210d9ba3a8b291016113f1745fa019d46a5d1724bb1"
   }
 }
