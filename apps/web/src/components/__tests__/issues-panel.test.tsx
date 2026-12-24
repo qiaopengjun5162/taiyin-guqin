@@ -22,11 +22,20 @@ function entry(over: Partial<AttributionEntry> = {}): AttributionEntry {
   };
 }
 
-/** 从「归因 N 条：适配器 a / 归位 b / 编排 c」里把三个分类计数抠出来。 */
-function summaryCounts(text: string | null): { total: number; parts: number[] } | null {
-  const match = text?.match(/归因 (\d+) 条：适配器 (\d+) \/ 归位 (\d+) \/ 编排 (\d+)/);
+/** 从「适配器 a / 归位 b / 编排 c，合计 t 条」里把三个分类计数与合计抠出来。 */
+function summaryCounts(
+  text: string | null,
+): { total: number; parts: number[]; sum: number } | null {
+  const match = text?.match(
+    /适配器 (\d+) \/ 归位 (\d+) \/ 编排 (\d+)，合计 (\d+) 条/,
+  );
   if (!match) return null;
-  return { total: Number(match[1]), parts: [Number(match[2]), Number(match[3]), Number(match[4])] };
+  const parts = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return {
+    total: Number(match[4]),
+    parts,
+    sum: parts.reduce((a, b) => a + b, 0),
+  };
 }
 
 describe("IssuesPanel", () => {
@@ -88,23 +97,70 @@ describe("IssuesPanel", () => {
     expect(summary).not.toBeNull();
     expect(summary!.total).toBe(3);
     expect(summary!.parts).toEqual([1, 1, 1]);
+    // 三个分类之和必须等于合计（REQ-ATTR-5）。
+    expect(summary!.sum).toBe(summary!.total);
     // 分组标题的条数加起来必须等于明细条数（REQ-ATTR-5）。
     const groups = getAllByTestId(/^attribution-group-/);
     expect(groups).toHaveLength(2); // 逐音的两环各一组；适配器环是整份拒绝，另成一块
+    const fatalRows = getByTestId("musicxml-fatal").querySelectorAll("li").length;
     const groupCounts = groups.map((group) => {
       const m = group.textContent?.match(/环 (\d+) 条/);
       expect(m, `分组标题没写条数：${group.textContent}`).not.toBeNull();
       return Number(m![1]);
     });
     expect(groupCounts.reduce((a, b) => a + b, 0)).toBe(summary!.parts[1] + summary!.parts[2]);
-    // 每一组里的行都要真在。漏渲染某一组时上面两条都可能还是自洽的，
-    // 只有「明细行数 == 合计」这条能证明用户看得见全部留白。
+    // 界面上能数到的明细行（红框里的 + 各分组里的）必须等于合计。
     const rows = getAllByTestId(/^attribution-group-/).flatMap((group) =>
       Array.from(group.querySelectorAll("li")),
     );
     expect(rows).toHaveLength(2);
+    expect(fatalRows + rows.length).toBe(summary!.total);
     expect(getByTestId("musicxml-fatal").textContent).toContain("整份没有产出");
     expect(getByTestId("musicxml-fatal").textContent).toContain("measure 3");
+  });
+
+  it("空组样本下合计仍等于明细数（只有归位环 / 只有适配器环）", () => {
+    const placeOnly = render(
+      <IssuesPanel
+        attribution={[
+          entry({ sourceIndex: 0, eventIndex: 0, originalMidi: 51 }),
+          entry({ sourceIndex: 2, eventIndex: 2, originalMidi: 64 }),
+        ]}
+      />,
+    );
+    const p = summaryCounts(placeOnly.getByTestId("attribution-summary").textContent);
+    expect(p).not.toBeNull();
+    expect(p!.parts).toEqual([0, 2, 0]);
+    expect(p!.total).toBe(2);
+    expect(p!.sum).toBe(p!.total);
+    expect(placeOnly.getAllByTestId(/^attribution-group-/)).toHaveLength(1);
+    expect(
+      placeOnly.getByTestId("attribution-group-place").querySelectorAll("li"),
+    ).toHaveLength(2);
+    placeOnly.unmount();
+
+    const adapterOnly = render(
+      <IssuesPanel
+        attribution={[
+          entry({
+            stage: "adapter",
+            reason: "parse_error",
+            sourceIndex: -1,
+            eventIndex: -1,
+            originalMidi: null,
+          }),
+        ]}
+      />,
+    );
+    const a = summaryCounts(adapterOnly.getByTestId("attribution-summary").textContent);
+    expect(a).not.toBeNull();
+    expect(a!.parts).toEqual([1, 0, 0]);
+    expect(a!.total).toBe(1);
+    expect(a!.sum).toBe(a!.total);
+    expect(adapterOnly.queryByTestId("issues-panel")).not.toBeInTheDocument();
+    expect(
+      adapterOnly.getByTestId("musicxml-fatal").querySelectorAll("li"),
+    ).toHaveLength(1);
   });
 
   it("适配器环整份拒绝时给红框，且不编造「第 N 个音」", () => {

@@ -12,7 +12,8 @@
  *
  * ## 合计必须由明细数出来
  *
- * 「归因 4 条」这行不是写死的分类计数，而是对同一份数组求和（REQ-ATTR-5）。
+ * 「适配器 N / 归位 M / 编排 K，合计 T 条」里的 T 就是 `attribution.length`，
+ * 各环节条数是对同一份数组逐段过滤出来的（REQ-ATTR-5），不是另写一份分类计数。
  * 分组标题里的条数同样来自那一段 `entries.length`。这样「分组合计 ≠ 明细数」
  * 在这段代码里无法被写出来——真要错，只可能是渲染漏了某一组，
  * 而那会被 `attribution-group-*` 的断言抓到。
@@ -73,6 +74,12 @@ export function IssuesPanel({
     entries: entriesOf(stage),
   })).filter((group) => group.stage !== "adapter" && group.entries.length > 0);
 
+  const stageCounts = STAGES.map(({ stage, name }) => ({
+    stage,
+    name,
+    count: entriesOf(stage).length,
+  }));
+
   return (
     <div className="flex flex-col gap-1.5">
       {attribution.length > 0 && (
@@ -80,13 +87,13 @@ export function IssuesPanel({
           data-testid="attribution-summary"
           className="text-[10px] leading-relaxed tracking-wider text-stone-600"
         >
-          归因 {attribution.length} 条：
-          {STAGES.map(({ stage, name }, i) => (
+          {stageCounts.map(({ stage, name, count }, i) => (
             <span key={stage}>
-              {name} {entriesOf(stage).length}
-              {i < STAGES.length - 1 ? " / " : ""}
+              {name} {count}
+              {i < stageCounts.length - 1 ? " / " : ""}
             </span>
           ))}
+          ，合计 {attribution.length} 条
         </p>
       )}
 
