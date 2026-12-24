@@ -2071,7 +2071,7 @@ wasm-opt 读不到 `target_features` 段就退回自己的默认特性集，而�
 | 实测最小特性集 | 逐个加：只 `--enable-bulk-memory` → 仍红（sign-ext）；`+ --enable-sign-ext` → 仍红（`i32.trunc_sat_f64_s`）；`+ --enable-nontrapping-float-to-int` → **绿**。再加 mutable-globals / multivalue / reference-types 产物字节一字不差 → 刻意只留最小集，多给等于悄悄放宽校验面 |
 | 落地 | `crates/taiyin-core/Cargo.toml` 新增 `[package.metadata.wasm-pack.profile.release] wasm-opt = ["-O", 三个 flag]`。stable 重建后三份产物与 HEAD **逐字节相同**（sha256 前缀 `7ed42d9e`），体积基线与文档数字一律不动 |
 | 变异验证 | ① 注释掉那一行 → 本地 nightly 建：红（688/25/21）；② 还原 → 绿（exit 0）；③ 只改 Cargo.toml 不重建探针 → `verify-artifacts` 判 FAIL「源码或构建配置变了但探针产物没重建」——L-058 挂上去的那条**今天第二次由闸门而不是由人抓住漏重建** |
-| 顺手挖出 desync 的 CI 假红 | 查这一轮时发现：L-058 的 `desync` 假设「三份拷贝由同一次 build 产生」，而 CI 的 `Build WASM` 只刷新 web 两份——探针那份仍是提交值，跨工具链/平台必然不等，**这道闸门在 CI 里会恒假红**。本机模拟证实：web 换成 844,195 B、探针留 813,300 B → 判「同源拷贝尺寸不齐」；在 CI 的 Build WASM 步末尾补一行 `build-worker.mjs` 后三份同为 844,195 B → 绿。提交态的三份同源照旧由 `miniprogram-probe.yml` 的 sha256 逐字节守（比尺寸更强），这条只管「本次 build 自洽」 |
+| 顺手挖出 desync 的 CI 假红 | 查这一轮时发现：L-058 的 `desync` 假设「三份拷贝由同一次 build 产生」，而 CI 的 `Build WASM` 只刷新 web 两份——探针那份仍是提交值，跨工具链/平台必然不等，**这道闸门在 CI 里会恒假红**。本机模拟证实：web 换成 844,195 B、探针留 813,300 B → 判「同源拷贝尺寸不齐」；补跑 `build-worker.mjs` 让三份同为 844,195 B → 绿。**`cc8abbf` 的 CI 实跑当场兑现**：`Build WASM` 已绿（特性 flag 生效），下一步就红 —— `FAIL 同源拷贝尺寸不齐：apps/web/wasm/…, apps/web/public/wasm/… = 805590 B` / `apps/miniprogram-wasm-probe/wasm/… = 813300 B`。修法即本机验证过的那行：CI 的 `Build WASM` 步末尾补 `build-worker.mjs`。**提交态**的三份同源照旧由 `miniprogram-probe.yml` 的 sha256 逐字节守（比尺寸更强），这条只管「本次 build 自洽」。附带一条：CI 那份 805,590 B 比本地提交的还小 7,710 B，体积上限没被触动，基线不动 |
 
 **通用规则**：
 
