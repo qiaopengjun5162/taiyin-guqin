@@ -875,44 +875,63 @@ export function score_section_headings(input_json) {
 }
 
 /**
- * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * 曲谱 → 结构化中间层（JSON）：每音同时带减字指法与音高节奏，外加小节 / 分段结构。
+ *
+ * 输入与 `format_score_text` 同形（notes + options）；输出是 pretty JSON 文档
+ * （schemaVersion=1，含 meta / lossy / sections / bars / notes）。
+ * 有损项写进 `lossy` 数组并带理由（`id`、`lianmei`），不无声吞掉。
+ *
+ * 既有文本 / MIDI / 图片等出口不受影响——这是并行出口。
  * @param {string} input_json
  * @returns {string}
  */
-export function practice_week_range(input_json) {
-    let deferred2_0;
-    let deferred2_1;
+export function format_score_structured(input_json) {
+    let deferred3_0;
+    let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_week_range(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
+        const ret = wasm.format_score_structured(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
 /**
- * 本月范围。输入 `{"date":"2026-12-03"}`，
- * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ * 结构化中间层读回：JSON 进、`{meta, notes}` 出（notes 与前端 `NoteColumn` 同形）。
+ *
+ * 供「导出 → 读回」往返校验与后续导入方使用。版本不符、`index` 跳号、
+ * 时值名不在表里都报错，不静默丢音。
  * @param {string} input_json
  * @returns {string}
  */
-export function practice_month_range(input_json) {
-    let deferred2_0;
-    let deferred2_1;
+export function parse_structured_json(input_json) {
+    let deferred3_0;
+    let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_month_range(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
+        const ret = wasm.parse_structured_json(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -1129,6 +1148,48 @@ export function ime_candidates(input_json) {
 }
 
 /**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_week_range(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_week_range(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 本月范围。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_month_range(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_month_range(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
  * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
  * @param {string} input_json
@@ -1150,17 +1211,18 @@ export function practice_summarize(input_json) {
 }
 
 /**
- * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+ * 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
+ * → `{"tempo":0.7}`。
  * @param {string} input_json
  * @returns {string}
  */
-export function practice_streak_days(input_json) {
+export function practice_join_tempo(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_streak_days(ptr0, len0);
+        const ret = wasm.practice_join_tempo(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1170,18 +1232,17 @@ export function practice_streak_days(input_json) {
 }
 
 /**
- * 逐日条带（缺记录的日子也占位）。
- * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+ * 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
  * @param {string} input_json
  * @returns {string}
  */
-export function practice_recent_days(input_json) {
+export function practice_cleared_count(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_recent_days(ptr0, len0);
+        const ret = wasm.practice_cleared_count(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1223,6 +1284,47 @@ export function practice_sticking_points(input_json) {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.practice_sticking_points(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_streak_days(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_streak_days(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 逐日条带（缺记录的日子也占位）。
+ * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_recent_days(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_recent_days(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1362,47 +1464,6 @@ export function practice_record_tempo(input_json) {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.practice_record_tempo(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
- * → `{"tempo":0.7}`。
- * @param {string} input_json
- * @returns {string}
- */
-export function practice_join_tempo(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_join_tempo(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
- * @param {string} input_json
- * @returns {string}
- */
-export function practice_cleared_count(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.practice_cleared_count(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);

@@ -10,7 +10,10 @@
  * 排版进核心之后没有第二条路可走，所以直接抛错，由导出入口提示失败。
  */
 import { describe, it, expect } from "vitest";
-import { formatScoreAsText } from "../score-export";
+import {
+  formatScoreAsStructured,
+  formatScoreAsText,
+} from "../score-export";
 import { isWasmReady } from "../taiyin-wasm";
 import { createEmptyState } from "../jianzi";
 import type { NoteColumn } from "../types";
@@ -35,5 +38,15 @@ describe("formatScoreAsText 引擎未就绪", () => {
 
   it("空谱也一样抛错（不因为「没音符」就放过）", () => {
     expect(() => formatScoreAsText([])).toThrow(/核心/);
+  });
+});
+
+describe("formatScoreAsStructured 引擎未就绪", () => {
+  it("抛错，而不是给一份残缺的结构化 JSON", () => {
+    expect(() => formatScoreAsStructured([oneNote])).toThrow(/核心/);
+  });
+
+  it("空谱也一样抛错", () => {
+    expect(() => formatScoreAsStructured([])).toThrow(/核心/);
   });
 });

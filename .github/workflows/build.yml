@@ -265,6 +265,14 @@ jobs:
         # Rust 测试锁纯函数行为；这里锁「导出到 wasm 后前端真正拿到什么」。
         # fail-closed：任何一份缺失、issues/unplaced 漂移、arrange 空都直接红。
         run: node scripts/verify-musicxml.mjs
+      - name: Verify structured export roundtrip
+        # 结构化中间层（任务 9.2）：真实 WASM 导出 → 读回，音数/指法/音高节奏/题跋/分段/小节
+        # 必须与源曲谱一致；有损项（id / lianmei）必须显式声明理由、且确实丢失，未声明字段不许漂移。
+        # --self-test 18 条变异逐条核对失败原因片段（防被别的检查顺带拦住造成假绿）。
+        # 分行写、不合并 `&&`（L-035）。
+        run: |
+          node scripts/verify-roundtrip.mjs --self-test
+          node scripts/verify-roundtrip.mjs
       - name: Verify text identity
         # 减字字典的 id 由字形文本派生，全表搜索与编码串都拿它当等值判据。
         # 康熙部首（U+2F4A）与普通汉字（U+6728）肉眼完全一致、码点不同，

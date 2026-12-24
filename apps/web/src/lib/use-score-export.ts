@@ -1,7 +1,7 @@
 /**
  * 曲谱导出 —— 从 `page.tsx` 拆出来的一个关注点。
  *
- * 五条导出通道（PNG / SVG / WAV / MIDI / 文本）各有各的失败方式，
+ * 六条导出通道（PNG / SVG / WAV / MIDI / 文本 / 结构化 JSON）各有各的失败方式，
  * 但都共享同一组上下文（曲谱、标题、拍号、速度、定弦、基准音）。
  * 散在页面里时，任何一条要加参数都得在 2000 行里找齐全部六处。
  *
@@ -19,7 +19,11 @@ import { useCallback, useState, type RefObject } from "react";
 import { encodeJianziBatchSync } from "./taiyin-wasm";
 import { renderScoreToBuffer, downloadWav } from "./audio-export";
 import { scoreToMidi, downloadMidi } from "./midi-export";
-import { formatScoreAsText, downloadTextFile } from "./score-export";
+import {
+  formatScoreAsStructured,
+  formatScoreAsText,
+  downloadTextFile,
+} from "./score-export";
 import { useExportImage } from "./use-export-image";
 import type { NoteColumn, ScoreMeta } from "./types";
 import type { TuningId } from "./tuning";
@@ -97,6 +101,27 @@ export function useScoreExport({
     }
   }, [score, scoreTitle, scoreMeta, beatsPerBar, tuningLabel, onError]);
 
+  /** 导出结构化中间层（JSON）：每音指法 + 音高节奏 + 小节/分段，有损项显式声明。 */
+  const exportStructured = useCallback(() => {
+    try {
+      const json = formatScoreAsStructured(score, {
+        title: scoreTitle,
+        beatsPerBar,
+        tuning: tuningLabel,
+        alias: scoreMeta?.alias,
+        annotation: scoreMeta?.annotation,
+        postscript: scoreMeta?.postscript,
+      });
+      downloadTextFile(
+        json,
+        `${scoreTitle || "taiyin-score"}.score.json`,
+        "application/json;charset=utf-8",
+      );
+    } catch {
+      onError("结构化导出失败");
+    }
+  }, [score, scoreTitle, scoreMeta, beatsPerBar, tuningLabel, onError]);
+
   /** 导出旋律为 WAV 音频（离线渲染，与播放音色一致）。 */
   const exportWav = useCallback(async () => {
     if (score.length === 0) return;
@@ -171,6 +196,7 @@ export function useScoreExport({
     exportPng,
     exportSvg,
     exportText,
+    exportStructured,
     exportWav,
     exportMidi,
     exportPdf,

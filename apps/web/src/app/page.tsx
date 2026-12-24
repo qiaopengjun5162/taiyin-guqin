@@ -498,6 +498,7 @@ export default function Home() {
     exportPng,
     exportSvg,
     exportText,
+    exportStructured,
     exportWav,
     exportMidi,
     exportPdf,
@@ -2057,6 +2058,7 @@ export default function Home() {
                 onExportPng={exportPng}
                 onExportSvg={exportSvg}
                 onExportText={exportText}
+                onExportStructured={exportStructured}
                 onExportWav={exportWav}
                 onExportMidi={exportMidi}
                 onExportPdf={exportPdf}
