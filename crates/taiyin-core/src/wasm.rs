@@ -873,6 +873,27 @@ pub fn score_section_headings(input_json: &str) -> Result<String, JsError> {
     crate::score_text::headings_json(input_json).map_err(|e| JsError::new(&e))
 }
 
+/// 曲谱 → 结构化中间层（JSON）：每音同时带减字指法与音高节奏，外加小节 / 分段结构。
+///
+/// 输入与 `format_score_text` 同形（notes + options）；输出是 pretty JSON 文档
+/// （schemaVersion=1，含 meta / lossy / sections / bars / notes）。
+/// 有损项写进 `lossy` 数组并带理由（`id`、`lianmei`），不无声吞掉。
+///
+/// 既有文本 / MIDI / 图片等出口不受影响——这是并行出口。
+#[wasm_bindgen]
+pub fn format_score_structured(input_json: &str) -> Result<String, JsError> {
+    crate::structured_export::format_json(input_json).map_err(|e| JsError::new(&e))
+}
+
+/// 结构化中间层读回：JSON 进、`{meta, notes}` 出（notes 与前端 `NoteColumn` 同形）。
+///
+/// 供「导出 → 读回」往返校验与后续导入方使用。版本不符、`index` 跳号、
+/// 时值名不在表里都报错，不静默丢音。
+#[wasm_bindgen]
+pub fn parse_structured_json(input_json: &str) -> Result<String, JsError> {
+    crate::structured_export::parse_json(input_json).map_err(|e| JsError::new(&e))
+}
+
 // ──────────────────────────────────────────────
 // 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
 // ──────────────────────────────────────────────

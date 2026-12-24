@@ -2,7 +2,13 @@
  * @vitest-environment node
  */
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
-import { formatScoreAsText, downloadTextFile, sectionHeadingsByNote } from "../score-export";
+import {
+  formatScoreAsStructured,
+  formatScoreAsText,
+  downloadTextFile,
+  sectionHeadingsByNote,
+} from "../score-export";
+import { getWasmSync } from "../taiyin-wasm";
 import { createEmptyState } from "@/lib/jianzi";
 import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import type { NoteColumn, JianziState } from "../types";
@@ -305,6 +311,157 @@ describe("formatScoreAsText", () => {
       annotateRhythm: true,
     }).split("\n")[2];
     expect(line.trim()).toBe("-");
+  });
+});
+
+describe("formatScoreAsStructured", () => {
+  const rich: NoteColumn[] = [
+    makeNote({
+      id: "n1",
+      jianpuNumber: "5",
+      duration: "四分",
+      lyric: "宫",
+      jianzi: {
+        ...createEmptyState(),
+        toneType: "散",
+        rightAction: "乚",
+        stringNumber: "一",
+      },
+    }),
+    makeNote({
+      id: "n2",
+      jianpuNumber: "6",
+      jianpuOctave: "·",
+      duration: "八分",
+      jianpuDot: true,
+      jianzi: {
+        ...createEmptyState(),
+        toneType: "按",
+        leftFinger: "大",
+        hui: "九",
+        fen: "六",
+        slide: "绰",
+        rightAction: "勾",
+        stringNumber: "四",
+        structureMark: "少息",
+      },
+      lianmei: { kind: "同声", headId: "n1" },
+      section: { title: "引子" },
+    }),
+    makeNote({
+      id: "n3",
+      jianpuNumber: "1",
+      jianpuOctave: "··",
+      duration: "全",
+      jianzi: {
+        ...createEmptyState(),
+        toneType: "泛",
+        rightAction: "挑",
+        stringNumber: "七",
+      },
+      section: {},
+    }),
+    makeNote({
+      id: "n4",
+      jianpuNumber: "2",
+      duration: "四分",
+      jianzi: {
+        ...createEmptyState(),
+        toneType: "散",
+        rightAction: "乚",
+        stringNumber: "二",
+      },
+    }),
+  ];
+
+  it("导出的是带版本、小节与分段的中间层 JSON", () => {
+    const doc = JSON.parse(
+      formatScoreAsStructured(rich, {
+        title: "测试曲",
+        tuning: "正调 · 1=F",
+        beatsPerBar: 4,
+        alias: "别名",
+        annotation: "解题",
+        postscript: "后记",
+      }),
+    );
+    expect(doc.schemaVersion).toBe(1);
+    expect(doc.meta).toEqual({
+      title: "测试曲",
+      alias: "别名",
+      tuning: "正调 · 1=F",
+      annotation: "解题",
+      postscript: "后记",
+      beatsPerBar: 4,
+    });
+    expect(doc.notes).toHaveLength(4);
+    expect(doc.notes[1].pitch).toEqual({
+      number: "6",
+      octave: "·",
+      duration: "八分",
+      dotted: true,
+    });
+    expect(doc.notes[1].fingering.structureMark).toBe("少息");
+    expect(doc.notes[1].section).toEqual({ title: "引子" });
+    expect(doc.notes[2].section).toEqual({});
+    // 段首重置小节号；全音符满一小节，后一音进第 2 小节
+    expect(doc.notes.map((n: { bar: number }) => n.bar)).toEqual([1, 1, 1, 2]);
+    expect(doc.sections.map((s: { heading: string }) => s.heading)).toEqual([
+      "一、引子",
+      "二",
+    ]);
+    expect(
+      doc.bars.map((b: { sectionOrdinal: number; bar: number }) => [
+        b.sectionOrdinal,
+        b.bar,
+      ]),
+    ).toEqual([
+      [0, 1],
+      [1, 1],
+      [2, 1],
+      [2, 2],
+    ]);
+    expect(doc.lossy.map((l: { field: string }) => l.field)).toEqual([
+      "id",
+      "lianmei",
+    ]);
+    expect(
+      doc.lossy.every((l: { reason: string }) => l.reason.trim().length > 0),
+    ).toBe(true);
+  });
+
+  it("过桥读回：音数、指法、音高节奏与分段一致，有损项只丢 id 与 lianmei", () => {
+    const exported = formatScoreAsStructured(rich, {
+      title: "测试曲",
+      beatsPerBar: 4,
+    });
+    const doc = JSON.parse(exported);
+    const parsed = JSON.parse(getWasmSync().parse_structured_json(exported));
+    expect(parsed.meta).toEqual(doc.meta);
+    expect(parsed.notes).toHaveLength(doc.notes.length);
+    parsed.notes.forEach(
+      (got: Record<string, unknown>, i: number) => {
+        const src = rich[i];
+        expect(got.id).toBe(`structured-${i}`);
+        expect(got.jianpuNumber).toBe(src.jianpuNumber);
+        expect(got.jianpuOctave).toBe(src.jianpuOctave);
+        expect(got.duration).toBe(src.duration);
+        expect(got.jianpuDot).toBe(src.jianpuDot);
+        expect(got.jianzi).toEqual(doc.notes[i].fingering);
+        expect(got.lyric ?? null).toBe(src.lyric ?? null);
+        expect(got.section ?? null).toEqual(src.section ?? null);
+        // 有损项真的丢了：lianmei 不在读回结果里
+        expect("lianmei" in got).toBe(false);
+      },
+    );
+  });
+
+  it("时值名不认识时转抛核心原文", () => {
+    expect(() =>
+      formatScoreAsStructured([
+        makeNote({ duration: "三十二分" as NoteColumn["duration"] }),
+      ]),
+    ).toThrow(/第 1 个音.*三十二分/);
   });
 });
 

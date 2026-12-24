@@ -45,6 +45,11 @@ fn duration_code(duration: &str) -> Option<&'static str> {
     }
 }
 
+/// 时值名是否在可导出表里。结构化导出与文本导出共用这张表，不各抄一份。
+pub(crate) fn duration_is_exportable(duration: &str) -> bool {
+    duration_code(duration).is_some()
+}
+
 /// 补空格到 `CELL_WIDTH` 个 UTF-16 码元（已够宽就原样返回，与 `padEnd` 一致）。
 fn pad_cell(s: &str) -> String {
     let width = s.encode_utf16().count();
@@ -103,23 +108,23 @@ fn code_cell(
 /// 插入 / 删除 / 撤销 / 草稿 / 存档都不需要额外同步——它跟着那个音走。
 #[derive(Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase", default)]
-struct SectionMark {
+pub(crate) struct SectionMark {
     /// 小标题（如「引子」「入慢」）。不给就是「有段无题」，只写段号。
-    title: Option<String>,
+    pub(crate) title: Option<String>,
 }
 
 /// 输入里的一个音（只要排版用得上的字段）。
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
-struct TextNote {
-    jianpu_number: Option<String>,
-    jianpu_octave: String,
-    duration: String,
-    jianpu_dot: bool,
-    lyric: Option<String>,
-    jianzi: JianziState,
+pub(crate) struct TextNote {
+    pub(crate) jianpu_number: Option<String>,
+    pub(crate) jianpu_octave: String,
+    pub(crate) duration: String,
+    pub(crate) jianpu_dot: bool,
+    pub(crate) lyric: Option<String>,
+    pub(crate) jianzi: JianziState,
     /// 此音起一段；`None` = 接着上一段写下去。
-    section: Option<SectionMark>,
+    pub(crate) section: Option<SectionMark>,
 }
 
 impl Default for TextNote {
@@ -138,27 +143,27 @@ impl Default for TextNote {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct TextExportOptions {
-    title: Option<String>,
+pub(crate) struct TextExportOptions {
+    pub(crate) title: Option<String>,
     /// 每小节拍数。`None` 时按 4 拍（与 JS 的默认参数一致）。
-    beats_per_bar: Option<f64>,
+    pub(crate) beats_per_bar: Option<f64>,
     /// 定弦显示名（如「蕤宾调 · 紧五弦 · 1=B♭」）。不给就不写这一行。
-    tuning: Option<String>,
+    pub(crate) tuning: Option<String>,
     /// 别名（一名多叫的写法，如「《流水》又名《七十二滚拂》」）。
     ///
     /// 三者（别名 / 解题 / 后记）来自明代琴谱的六段式：标题 → 别名 → 所用调 →
     /// 琴操解题 → 曲谱 → 后记。它们都是**谱面的题跋**，不是「备注」：
     /// 传统里别人的名字、编谱者对这首曲子的交代，就长在谱的头尾上。
     /// 空串与缺省都当「没给」，全部不给时输出与原文本逐字节相同。
-    alias: Option<String>,
+    pub(crate) alias: Option<String>,
     /// 琴操解题（这首曲子是什么、根据什么、为何这样分段）。写在定弦之后。
-    annotation: Option<String>,
+    pub(crate) annotation: Option<String>,
     /// 后记（打谱者的体会 / 版本交代）。写在谱末「共 N 音」之后。
-    postscript: Option<String>,
+    pub(crate) postscript: Option<String>,
     /// 每音的减字码，与 notes 等长；编不出码的位置是 `null`。
-    codes: Option<Vec<Option<String>>>,
+    pub(crate) codes: Option<Vec<Option<String>>>,
     /// 给码标上时值（`ad9g4:8.`），让导出的文本能被「减字码入谱」原样读回。
-    annotate_rhythm: bool,
+    pub(crate) annotate_rhythm: bool,
 }
 
 #[derive(Deserialize)]
@@ -172,9 +177,17 @@ struct FormatRequest {
 ///
 /// 出错（时值名不在表里）返回 `Err`，而不是把 `undefined` 之类的字样写进文件。
 pub fn format_json(input_json: &str) -> Result<String, String> {
+    let (notes, options) = parse_request(input_json)?;
+    format_score(&notes, &options)
+}
+
+/// 解析导出入参（文本导出与结构化导出共用同一份 wire）。
+pub(crate) fn parse_request(
+    input_json: &str,
+) -> Result<(Vec<TextNote>, TextExportOptions), String> {
     let req: FormatRequest =
         serde_json::from_str(input_json).map_err(|e| format!("导出参数解析失败：{e}"))?;
-    format_score(&req.notes, &req.options)
+    Ok((req.notes, req.options))
 }
 
 /// 印刷段头要写的字。输入 `{"titles":[null,"入慢"]}`，
@@ -293,7 +306,7 @@ fn chinese_ordinal(n: usize) -> String {
 }
 
 /// 段头一行：`一、引子`，没有小标题时只有段号。
-fn section_heading(section: &SectionMark, ordinal: usize) -> String {
+pub(crate) fn section_heading(section: &SectionMark, ordinal: usize) -> String {
     let number = chinese_ordinal(ordinal);
     match section
         .title

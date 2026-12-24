@@ -102,6 +102,47 @@ export function formatScoreAsText(
   return getWasmSync().format_score_text(JSON.stringify(payload));
 }
 
+export type StructuredExportOptions = Omit<
+  TextExportOptions,
+  "codes" | "annotateRhythm"
+>;
+
+/**
+ * 将 NoteColumn[] 格式化为结构化中间层（JSON）。
+ *
+ * 核心在 `structured_export.rs`：每音同时带指法、音高节奏、小节与分段，
+ * 有损项（`id` / `lianmei`）显式写进 `lossy` 数组，不静默丢。
+ * 与文本出口并行，既有出口一个字节都不动。
+ */
+export function formatScoreAsStructured(
+  notes: NoteColumn[],
+  options: StructuredExportOptions = {},
+): string {
+  if (!isWasmReady()) {
+    throw new Error("结构化导出核心还没加载好，请稍候重试");
+  }
+  const payload = {
+    notes: notes.map((n) => ({
+      jianpuNumber: n.jianpuNumber,
+      jianpuOctave: n.jianpuOctave,
+      duration: n.duration,
+      jianpuDot: n.jianpuDot,
+      lyric: n.lyric ?? null,
+      jianzi: n.jianzi,
+      section: n.section ?? null,
+    })),
+    options: {
+      title: options.title ?? null,
+      tuning: options.tuning ?? null,
+      beatsPerBar: options.beatsPerBar ?? 4,
+      alias: options.alias ?? null,
+      annotation: options.annotation ?? null,
+      postscript: options.postscript ?? null,
+    },
+  };
+  return getWasmSync().format_score_structured(JSON.stringify(payload));
+}
+
 /**
  * 纸上段头该怎么写：`["一、引子", "二", …]`，与 `titles` 一一对应。
  *
@@ -157,8 +198,12 @@ export function sectionHeadingsByNote(
 }
 
 /** 触发浏览器下载一个文本文件。 */
-export function downloadTextFile(content: string, filename: string): void {
-  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+export function downloadTextFile(
+  content: string,
+  filename: string,
+  mime: string = "text/plain;charset=utf-8",
+): void {
+  const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

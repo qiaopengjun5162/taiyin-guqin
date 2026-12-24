@@ -100,6 +100,37 @@ describe("exportText", () => {
   });
 });
 
+describe("exportStructured", () => {
+  it("成功时下载 .score.json（application/json），且不报错", () => {
+    const create = vi.fn((blob: Blob) => {
+      expect(blob.type).toBe("application/json;charset=utf-8");
+      return "blob:x";
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      value: create,
+      configurable: true,
+    });
+    const { result, onError } = setup([note()]);
+
+    result.current.exportStructured();
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(clicked).toEqual(["小曲.score.json"]);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("核心拒绝时走 onError，不下载半份文件", () => {
+    const { result, onError } = setup([
+      note({ duration: "三十二分" as NoteColumn["duration"] }),
+    ]);
+
+    result.current.exportStructured();
+
+    expect(onError).toHaveBeenCalledWith("结构化导出失败");
+    expect(clicked).toEqual([]);
+  });
+});
+
 describe("空谱不弹错误", () => {
   /*
    * 空谱时 WAV / MIDI 两个按钮本来就是禁用的，程序路径走到这里只说明

@@ -369,6 +369,23 @@ describe("SaveLoadToolbar", () => {
     expect(onExportText).toHaveBeenCalledTimes(1);
   });
 
+  it("shows structured export button and calls onExportStructured", () => {
+    const onExportStructured = vi.fn();
+    const { getByLabelText } = render(
+      <SaveLoadToolbar
+        title=""
+        onTitleChange={vi.fn()}
+        onSave={vi.fn()}
+        onLoad={vi.fn()}
+        hasNotes
+        saveStatus="idle"
+        onExportStructured={onExportStructured}
+      />,
+    );
+    fireEvent.click(getByLabelText("导出结构化曲谱"));
+    expect(onExportStructured).toHaveBeenCalledTimes(1);
+  });
+
   it("shows example select and calls onLoadExample", () => {
     const onLoadExample = vi.fn();
     const { container } = render(

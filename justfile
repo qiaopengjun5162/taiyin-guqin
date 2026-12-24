@@ -179,6 +179,12 @@ verify-frozen:
 verify-musicxml:
     node scripts/verify-musicxml.mjs
 
+# 结构化中间层往返闸门（任务 9.2）：真实 WASM 导出→读回，音数/指法/音高节奏一致，
+# 有损项（id / lianmei）显式且确实丢失；--self-test 18 条变异证明断言不会假绿。
+verify-roundtrip:
+    node scripts/verify-roundtrip.mjs --self-test
+    node scripts/verify-roundtrip.mjs
+
 # 文本同一性：同形异码（康熙部首 / 兼容汉字 / 全角字母数字 / 零宽）不得进仓库。
 # 减字字典的 id 是由字形文本派生的，一串看着一样的字查不到就是静默失效。
 # 处理这些字符的代码（全角→半角折叠表）用行末 `text-identity-allow` 豁免，空豁免会判红。
@@ -282,7 +288,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-gate-coverage verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry

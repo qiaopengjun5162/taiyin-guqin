@@ -15,6 +15,7 @@ interface SaveLoadToolbarProps {
   onExportPng?: () => void;
   onExportSvg?: () => void;
   onExportText?: () => void;
+  onExportStructured?: () => void;
   onExportWav?: () => void;
   onExportMidi?: () => void;
   onExportPdf?: () => void;
@@ -83,6 +84,7 @@ export function SaveLoadToolbar({
   onExportPng,
   onExportSvg,
   onExportText,
+  onExportStructured,
   onExportWav,
   onExportMidi,
   onExportPdf,
@@ -157,6 +159,13 @@ export function SaveLoadToolbar({
       hint: t("toolbar.exportTextHint"),
       onClick: onExportText,
       hidden: !onExportText,
+    },
+    {
+      label: t("toolbar.exportStructured"),
+      aria: "导出结构化曲谱",
+      hint: t("toolbar.exportStructuredHint"),
+      onClick: onExportStructured,
+      hidden: !onExportStructured,
     },
     {
       label: "MIDI",
