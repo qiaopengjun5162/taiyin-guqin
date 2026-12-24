@@ -212,7 +212,7 @@ describe("MusicXmlMode", () => {
 
     await waitFor(() =>
       expect(getByTestId("attribution-summary").textContent).toContain(
-        "归因 2 条：适配器 0 / 归位 1 / 编排 1",
+        "适配器 0 / 归位 1 / 编排 1，合计 2 条",
       ),
     );
     expect(getByTestId("attribution-group-place").textContent).toContain("第 2 个音");
