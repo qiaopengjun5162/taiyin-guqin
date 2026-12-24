@@ -2071,6 +2071,7 @@ wasm-opt 读不到 `target_features` 段就退回自己的默认特性集，而�
 | 实测最小特性集 | 逐个加：只 `--enable-bulk-memory` → 仍红（sign-ext）；`+ --enable-sign-ext` → 仍红（`i32.trunc_sat_f64_s`）；`+ --enable-nontrapping-float-to-int` → **绿**。再加 mutable-globals / multivalue / reference-types 产物字节一字不差 → 刻意只留最小集，多给等于悄悄放宽校验面 |
 | 落地 | `crates/taiyin-core/Cargo.toml` 新增 `[package.metadata.wasm-pack.profile.release] wasm-opt = ["-O", 三个 flag]`。stable 重建后三份产物与 HEAD **逐字节相同**（sha256 前缀 `7ed42d9e`），体积基线与文档数字一律不动 |
 | 变异验证 | ① 注释掉那一行 → 本地 nightly 建：红（688/25/21）；② 还原 → 绿（exit 0）；③ 只改 Cargo.toml 不重建探针 → `verify-artifacts` 判 FAIL「源码或构建配置变了但探针产物没重建」——L-058 挂上去的那条**今天第二次由闸门而不是由人抓住漏重建** |
+| 顺手挖出 desync 的 CI 假红 | 查这一轮时发现：L-058 的 `desync` 假设「三份拷贝由同一次 build 产生」，而 CI 的 `Build WASM` 只刷新 web 两份——探针那份仍是提交值，跨工具链/平台必然不等，**这道闸门在 CI 里会恒假红**。本机模拟证实：web 换成 844,195 B、探针留 813,300 B → 判「同源拷贝尺寸不齐」；在 CI 的 Build WASM 步末尾补一行 `build-worker.mjs` 后三份同为 844,195 B → 绿。提交态的三份同源照旧由 `miniprogram-probe.yml` 的 sha256 逐字节守（比尺寸更强），这条只管「本次 build 自洽」 |
 
 **通用规则**：
 
@@ -2082,6 +2083,11 @@ wasm-opt 读不到 `target_features` 段就退回自己的默认特性集，而�
 > （`rustc` / `wasm-pack` / `wasm-opt` / runner image），不是重读自己的 commit。
 > 推论二：能本地复现的失败不要用 push 试错——`RUSTUP_TOOLCHAIN=nightly` 一条环境变量
 > 就拿到了和 CI 一模一样的 688 条错误。
+>
+> 推论三（本轮补上的那条假红）：**闸门在本地成立，不代表它在 CI 成立**。
+> CI 会在闸门之前重建你以为没人动的文件，于是「三份拷贝同尺寸」这种在本地由同一次
+> `just rebuild-probe-wasm` 保证的断言，到了 CI 就变成恒不等。上闸之前先问一句：
+> 它读的那些文件，在这条流水线的执行顺序里，此刻是谁写的？
 >
 > 诚实边界：三个 flag 在 binaryen **130**（CI 钉的那版）上确实存在且能放行，这条是
 > 本机拿 130 的 tarball 实跑出来的；但 CI 那一侧的 rustc 1.101 产物与本机 nightly 产物
