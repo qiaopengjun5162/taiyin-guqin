@@ -71,7 +71,7 @@ const GATE_COVERAGE = {
   "verify-text-identity.mjs": { mode: "selftest", note: "康熙部首/码点混淆变异" },
   "verify-tuning-contract.mjs": { mode: "selftest", note: "7 条变异（定弦名字四份同源）" },
   "verify-visual-gates-sync.mjs": { mode: "selftest", note: "3 条变异（两份可见性判断漂移）" },
-  "verify-wasm-budget.mjs": { mode: "selftest", note: "10 项自检：超 1 字节判红、同源拷贝尺寸不齐判红、缺失/未登记分开报、缺失不参与同源比较" },
+  "verify-wasm-budget.mjs": { mode: "selftest", note: "12 项自检：超 1 字节判红、同源拷贝尺寸不齐判红、同尺寸不同 sha256 判红、缺失/未登记分开报、缺失不参与同源比较" },
   "verify-wasm-exports.mjs": { mode: "selftest", note: "5 条变异（ABI 导出面漂移）" },
   "verify-publish.mjs": { mode: "selftest", note: "32 条自检（含 22 条变异），离线可跑；CI 另跑 --copy-only 物料口径" },
   // —— fail-closed：无自测开关，靠产物/断言本身拒绝（7）——
