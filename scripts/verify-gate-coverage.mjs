@@ -75,7 +75,7 @@ const GATE_COVERAGE = {
   "verify-publish.mjs": { mode: "selftest", note: "32 条自检（含 22 条变异），离线可跑；CI 另跑 --copy-only 物料口径" },
   // —— fail-closed：无自测开关，靠产物/断言本身拒绝（7）——
   "audit-readability.mjs": { mode: "failclosed", note: "最小样本量检查 + 真实浏览器对比度断言，空页判红" },
-  "smoke-browser.mjs": { mode: "failclosed", note: "43 条真浏览器交互断言，缺一条即红" },
+  "smoke-browser.mjs": { mode: "failclosed", note: "真浏览器交互断言，缺一条即红；条数由脚本自己打印（2026-12-24 实测 51 条），不写进文档免漂移" },
   "gen-ime-golden.mjs": { mode: "failclosed", note: "--check 逐字节比对黄金集与其源（示例曲/真实曲夹具/字典/构造），手改或漏重生成即红；覆盖断言要求「示例曲 ∪ 真实曲」每个减字状态 ∈ golden.valid" },
   "verify-audit-exemptions.mjs": { mode: "failclosed", note: "toml↔yml 豁免集合必须完全相等" },
   "verify-derived-data.mjs": { mode: "failclosed", note: "派生数据与源逐字节对账，漂移即红" },

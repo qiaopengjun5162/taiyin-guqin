@@ -438,7 +438,8 @@ jobs:
           done
           node scripts/audit-readability.mjs --base http://localhost:4174/taiyin-guqin
       - name: Smoke browser (real interaction)
-        # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互（43 条断言）。
+        # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互（断言条数由脚本自己打印，
+        # 2026-12-24 实测 51 条——注释里写死的「43 条」随页签那段断言落地就漂了，没人回头改）。
         # 覆盖 jsdom 结构性看不到的东西——假字、sticky 叠压、栅格溢出、
         # 触控目标过小、手机键盘被推到 1.6 屏外这类「单测全绿但用户说不能用」的坑。
         #

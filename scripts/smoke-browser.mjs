@@ -38,7 +38,8 @@
  * 没人知道」就是它。本地可选执行的检查不是门禁。
  *
  * 进门之前先回答了一个问题：它能对**静态产物**跑通吗？能——上面那条 serve 的
- * 用法实测 43 条全过、rc=0。同时踩到一个假红陷阱：同一份产物改用
+ * 用法实测全过、rc=0（当时 43 条；2026-12-24 是 51 条——条数由脚本自己打印，别抄进文档）。
+ * 同时踩到一个假红陷阱：同一份产物改用
  * `python3 -m http.server` 起，6 条子页面断言全红，报的是
  * `Directory listing for /taiyin-guqin/jianzipu/`——python 不会把 `/jianzipu`
  * 映射到 `jianzipu.html`，于是列出了 `dist/jianzipu/` 这个只放 RSC 载荷的目录。
@@ -61,7 +62,14 @@ import { chromium, devices } from "playwright";
 const BASE = process.env.SMOKE_URL ?? "http://localhost:3000/taiyin-guqin";
 
 const failures = [];
+/*
+ * 断言条数由脚本自己数。文档里写死「43 条」已经错过一次：页签互斥那段（+8 条）
+ * 落地后没人回头改注释，于是「43」在四处文档里躺成一句假话。**能跑出来的数字
+ * 不要抄进文档**——抄的那一次就是它开始漂移的那一天。
+ */
+let checks = 0;
 const check = (name, ok, detail = "") => {
+  checks += 1;
   if (ok) {
     console.log(`✓ ${name}`);
   } else {
@@ -897,7 +905,7 @@ try {
 
 console.log(
   failures.length === 0
-    ? "\n全部通过：页面在实际浏览器里可渲染、可交互、可用。"
-    : `\n${failures.length} 项未通过：\n  - ${failures.join("\n  - ")}`,
+    ? `\n全部通过（${checks} 条断言）：页面在实际浏览器里可渲染、可交互、可用。`
+    : `\n${checks} 条断言中 ${failures.length} 项未通过：\n  - ${failures.join("\n  - ")}`,
 );
 process.exit(failures.length === 0 ? 0 : 1);

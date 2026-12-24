@@ -2018,6 +2018,7 @@ apps/miniprogram-wasm-probe/wasm/…   665568   ← 没重建，且**没有闸�
 | 锚点换成组件根上的 `data-testid` | 新增 `jianpu-panel`（`jianpu-translator.tsx:36`）、`code-panel`（`jianzi-code-import.tsx:109`），与已有的 `musicxml-panel` 同构；smoke 三行都改成 `[data-testid="…-panel"]` |
 | 反向钉住锚点 | 两个组件测试各加一条「根节点带面板锚点」。浏览器脚本引用组件结构是**跨层依赖**：只有慢闸门知道锚点叫什么，改名要 40 秒才发现；钉在单测里 1 秒就红 |
 | 变异验证 | ① 把 `jianpu-panel` 改名 → 单测 `1 failed / 15 passed`；② 同一次改名跑 smoke → `✗ … — jianpu=0 musicxml=0 code=0`（证明锚点是活的，不是恒真）；③ 还原 → smoke 全绿 |
+| 顺手治了同源的数字 | 查这条时发现「smoke 跑 43 条断言」在 4 处文档里写着，而实跑是 **51** 条——`8f87ccd` 加页签那段时没人回头改。现在条数由脚本自己数并打进收尾那行（`全部通过（N 条断言）`），文档只留「以脚本输出为准」。**能跑出来的数字不要抄进文档**：抄的那一次就是它开始漂移的那一天 |
 
 **通用规则**：
 
@@ -2027,6 +2028,64 @@ apps/miniprogram-wasm-probe/wasm/…   665568   ← 没重建，且**没有闸�
 > 否则闸门报的是量尺的毛病，而人会去改页面。
 >
 > 附带一条：新写的闸门必须**真跑过一次**才算落地。CI 没执行到的步骤等于不存在（见 L-057）。
+
+### L-060 · 钉死了 binaryen，却没钉 rustc：stable 自己升级把 `Build WASM` 打红
+
+| | |
+| --- | --- |
+| **踩坑时间** | 2026-12-24，`e010888` 与 `9c184ac` 两轮 `web` job |
+| **症状** | `Build WASM` 步 exit 1：`[wasm-validator error in function 1853] unexpected false: memory.copy operations require bulk memory operations [--enable-bulk-memory-opt]`，另有 `memory.fill operations require bulk memory` 与 `all used features should be allowed` → `Fatal: error validating input` |
+| **代价** | 两轮 CI 全红，web job 后面二十多道闸门**一步没跑**（L-057 的形状重演）；外加一轮"难道是我改坏的"自我怀疑 |
+
+这两个 commit 没有一行 Rust 改动：`git diff 50ebd96..HEAD -- crates/taiyin-core/Cargo.toml`
+是空的，改的是前端与闸门脚本。红的地方却是编译 wasm。
+
+真正的变量在日志里，不在 diff 里。同一份 workflow、同一个 binaryen、同一个 wasm-pack：
+
+```
+50ebd96  13:55  rustc 1.100.1 (20ddd0171 2026-11-25)  wasm-pack 0.15.2  wasm-opt 130  → Build WASM 绿
+9c184ac  14:41  rustc 1.101.0 (4fe83d837 2026-12-22)  wasm-pack 0.15.2  wasm-opt 130  → Build WASM 红
+```
+
+（版本是从两份 job 日志里 grep `rustc 1\.` / `wasm-opt version` 出来的。）
+rust 1.101.0 在 12-22 发布，`rust-toolchain.toml` 与 CI 写的都是 `stable`，于是它在
+两次运行之间自己换了代。
+
+根因不在"新 rustc 生成了旧 binaryen 看不懂的指令"——`memory.copy` 是 2019 年的标准操作。
+根因是**产物不再自我声明用了哪些特性**：
+
+```
+rustc 1.100.1 建的模块：strings 里有 target_features、+bulk-memory、+sign-ext、+multivalue、+reference-types
+rustc 1.102-nightly 建的模块：这些字符串一个都没有
+```
+
+wasm-opt 读不到 `target_features` 段就退回自己的默认特性集，而那个集合不含 bulk-memory；
+`-O` 于是判这些模块非法。CI 里那段"钉 v130 防旧 wasm-opt 弄坏 externref 表"的注释，
+防的是**工具太旧**；这次坏在**上游不再自我描述**，钉多新都没用。
+
+| 手段 | 做法 |
+| --- | --- |
+| 本地复现，不用 push 试错 | 本机已有 nightly：`RUSTUP_TOOLCHAIN=nightly wasm-pack build --target web crates/taiyin-core` → 退出码 1，错误计数 **688 / 25 / 21**，与 CI 日志逐类相同。此后这类 CI 失败可在本机重放 |
+| 130 / 133 双版本矩阵 | 拿同一个无声明模块（990,051 B）分别喂给 CI 那个版本的 wasm-opt 和本机 brew 的：`130 plain -O` → FAIL 688/25/21；`133 plain -O` → FAIL 688/25/21；`130 -O +三个 flag` → **OK** 836,838 B；`133 -O +三个 flag` → **OK** 836,688 B。**版本不是变量**，升 pin 这条路可以排除 |
+| 排除"`wasm-opt = false`" | 关掉优化器产物 990,051 B，比现在大 **21.8%**（813,300 B）；这份 wasm 是首屏必须等它下完的东西，不能为此变大 |
+| 实测最小特性集 | 逐个加：只 `--enable-bulk-memory` → 仍红（sign-ext）；`+ --enable-sign-ext` → 仍红（`i32.trunc_sat_f64_s`）；`+ --enable-nontrapping-float-to-int` → **绿**。再加 mutable-globals / multivalue / reference-types 产物字节一字不差 → 刻意只留最小集，多给等于悄悄放宽校验面 |
+| 落地 | `crates/taiyin-core/Cargo.toml` 新增 `[package.metadata.wasm-pack.profile.release] wasm-opt = ["-O", 三个 flag]`。stable 重建后三份产物与 HEAD **逐字节相同**（sha256 前缀 `7ed42d9e`），体积基线与文档数字一律不动 |
+| 变异验证 | ① 注释掉那一行 → 本地 nightly 建：红（688/25/21）；② 还原 → 绿（exit 0）；③ 只改 Cargo.toml 不重建探针 → `verify-artifacts` 判 FAIL「源码或构建配置变了但探针产物没重建」——L-058 挂上去的那条**今天第二次由闸门而不是由人抓住漏重建** |
+
+**通用规则**：
+
+> 钉版本要钉**两端**。CI 钉死了 binaryen，却让 rustc 跟着 `stable` 每六周自己换代，
+> 等于把兼容性责任外包给"上游别变"。上游真变了，报错的是中间那层工具，
+> 而它和本次 diff 看起来毫无关系——两轮红都是零行 Rust 改动死在编译 wasm。
+>
+> 推论一：遇到「CI 红但我的 diff 无关」，第一件事是**比对两次运行里的工具链版本**
+> （`rustc` / `wasm-pack` / `wasm-opt` / runner image），不是重读自己的 commit。
+> 推论二：能本地复现的失败不要用 push 试错——`RUSTUP_TOOLCHAIN=nightly` 一条环境变量
+> 就拿到了和 CI 一模一样的 688 条错误。
+>
+> 诚实边界：三个 flag 在 binaryen **130**（CI 钉的那版）上确实存在且能放行，这条是
+> 本机拿 130 的 tarball 实跑出来的；但 CI 那一侧的 rustc 1.101 产物与本机 nightly 产物
+> 不是同一个字节流，最终仍以 `web` job 绿为准（L-057）。
 
 ## 还没被闸门守住的部分（诚实清单）
 
