@@ -176,7 +176,19 @@
 | 前端全量 | **1751 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
 | 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
 | WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |
+| WASM 体积（三份同源） | raw **813,300 B** / gzip -9 309,172 B / brotli 236,854 B；三份基线相等，预算内 | `node scripts/verify-wasm-budget.mjs` |
+| 探针产物对账 | 7 个校验器全过；`precheck` PASS 9 / WARN 2 / FAIL 0 | `just rebuild-probe-wasm`（建完自动跑 `just verify-artifacts`） |
 | 闸门覆盖登记 | **PASS 6 / FAIL 0**，自测 6/6 | `just verify-gate-coverage` |
+
+**体积基线为什么现在比「三份是否同尺寸」**（2026-12-24 二次踩坑补的）：
+`just build-wasm` 只刷 `apps/web` 两份，探针那份归 `rebuild-probe-wasm` 管。
+`44bcb1c` 之后 web 是 768,861 → 813,300，探针一直躺在 665,568（blob `f700056`），
+**每个产物只和自己的旧上限比，于是全都绿**；直到今天重建探针，它才撞出自己的旧上限
+（+22.2%）被 CI 拦下。修法不是「记得跑闸门」，而是让漂移自己露头：
+`evaluate()` 多一类 `desync`，三份尺寸不齐即红，且 `rebuild-probe-wasm` 建完就地跑
+`verify-artifacts`（fresh / exports / budget / probe 四条）。变异验证：裁掉探针 1 字节
+→ 红；把 665,568 的旧 blob 放回去（**这套产物在 12-20 的 CI 上是绿的**）→ 红；
+还原 `cmp` 一致 → 绿。见台账 L-058。
 
 **渲染健康闸门的判据（改这里必须同步本表）**：四种互斥结论
 `healthy | placeholder_hit | overflow | measure_failed`，阈值
@@ -227,7 +239,7 @@
 4. **红灯归因三分类**：eval / env / model（代码），再决定动哪、是否需人裁定豁免。
 5. **eval 全过即收口**：不无限小步迭代（「一直在路上」）。
 6. **新测试必须亲手看它红一次**（变异验证）：写完断言后，故意把被测逻辑改坏（`if (!res.ok)` → `if (false)`、去掉 `content.trim().is_empty()` 守卫），确认测试**确实变红**，再改回来。理由很朴素——**一条从没红过的测试，等于没测**；绿得心安理得，往往是因为断言根本没碰到代码。这步 30 秒，比事后写复盘便宜得多。
-7. **收尾清单从 CI 反查，不从记忆列**：`grep -nE "run: |node scripts/" .github/workflows/build.yml` 得到闸门全集，逐条打勾。改过 Rust 源码或 release profile 时**必跑 `just rebuild-probe-wasm`**——`build-wasm` 只管 web 两份产物，探针那一份会安静地留在旧版本（见 `error-ledger.md` L-057，2026-11-08 曾漂移四天，2026-12-24 本地全绿仍被 CI 抓一次）。
+7. **收尾清单从 CI 反查，不从记忆列**：`grep -nE "run: |node scripts/" .github/workflows/build.yml` 得到闸门全集，逐条打勾。改过 Rust 源码或 release profile 时**必跑 `just rebuild-probe-wasm`**——`build-wasm` 只管 web 两份产物，探针那一份会安静地留在旧版本（见 `error-ledger.md` L-057，2026-11-08 曾漂移四天，2026-12-24 本地全绿仍被 CI 抓一次）。同一天第二次踩坑补上后半句：**光跑命令还不够，命令得自己验收**——`rebuild-probe-wasm` 现在建完即跑 `just verify-artifacts`（fresh / exports / budget / probe），不再靠人记得回头补跑（L-058）。
 
 ## 5. 反模式（Anti-patterns）
 
@@ -238,6 +250,7 @@
 - **跳过规划 / 设计思考**：因 Agent 能写代码就不在架构与边界上认真判断。
 - **把「快速确认」当成「不确认」**：信号没看就推进。
 - **按记忆列收尾清单**：本地十几道闸门全绿、push 后 CI 红在一条没跑过的探针闸门——那张清单测的是"我以为 CI 有哪些闸门"（L-057）。
+- **只让产物和自己的旧基线比**：每份拷贝各自"预算内"，三份却根本不同尺寸。同源的东西要横向比，不是纵向比（L-058）。
 - **无限加功能 / 小步空转**：不到达条件不停手。
 
 ## 6. 与其他文档的关系

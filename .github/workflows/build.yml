@@ -223,9 +223,13 @@ jobs:
       - name: Verify WASM size budget
         # 此前所有闸门都是「通过/失败」，**没有一条管性能**：把 wasm 从 637KB 拖到
         # 3MB，CI 会一路绿灯。而这份 wasm 是首屏唯一必须等它下完的东西
-        # （raw 651,892B ≈ gzip 248KB / brotli 192KB）。
+        # （raw 813,300B ≈ gzip 302KB / brotli 231KB，2026-12-24 复测）。
         # 量的是磁盘字节而非压缩后字节——不引入 gzip 版本差异，结果可重现。
         # 体积确实该涨就 `node scripts/verify-wasm-budget.mjs --update`，让新基线进 diff。
+        # 它还比「三份拷贝是否同尺寸」：`verify-wasm-fresh` 只管 apps/web 两份，探针那份
+        # 没人对账——自 44bcb1c 起连着错过两轮重建（web 651,892→768,861→813,300，
+        # 探针停在 665,568 / blob f700056）。今天实跑红的是「超自己的旧上限」；
+        # 同尺寸这条是补上的——它在漂移发生当次就报，而不是等追平时才炸。
         run: |
           node scripts/verify-wasm-budget.mjs --self-test
           node scripts/verify-wasm-budget.mjs

@@ -70,9 +70,19 @@ verify-derived-data:
     node scripts/verify-derived-data.mjs
 
 # 重建 web + 小程序探针的 WASM（一条命令闭环）。
-# 只跑 build-wasm 会让探针停在旧二进制 —— 2026-11-08 就是这么漂移了四天。
+# 只跑 build-wasm 会让探针停在旧二进制 —— 2026-11-08 就是这么漂移了四天，
+# 2026-12-24 又漂了一次（且建完没重跑闸门，红在 CI 才发现）。
+# 所以建完就地跑 verify-artifacts：产物对不上时这条命令本身就该失败。
 rebuild-probe-wasm: build-wasm
     node apps/miniprogram-wasm-probe/scripts/build-worker.mjs
+    just verify-artifacts
+
+# 所有依赖 WASM 产物的闸门。改过 Rust 核心并重建产物后跑这一条，别凭记忆列清单。
+verify-artifacts:
+    node scripts/verify-wasm-fresh.mjs
+    node scripts/verify-wasm-exports.mjs
+    node scripts/verify-wasm-budget.mjs
+    node apps/miniprogram-wasm-probe/scripts/verify-all.mjs
 
 # 探针全部校验（七项：六项逻辑 + 真机前静态预检，含产物同源）
 verify-probe:

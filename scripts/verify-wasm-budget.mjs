@@ -19,8 +19,13 @@
  *   brotli  196,544 B
  *   过 wasm-opt 后实际发布 614,279 B
  *
- * 也就是说手机用户要下 ~192–248KB 才开始用。翻三倍就是雪崩，而 diff 里只会看到
- * 一个二进制文件的哈希变了——和 `wasm-manifest.json` 当初的问题一模一样。
+ * 2026-12-24 复测（同一份产物）：raw 813,300 B / gzip -9 309,172 B / brotli 236,854 B。
+ * 三周 +24.8%，两段涨幅都能落到 commit 上：651,892 → 768,861 是输入法（`44bcb1c`
+ * 当时 --update 记下的就是 768,861），768,861 → 813,300 是 MusicXML 适配层与三环归因
+ * （`8f87ccd`，+5.8% 落在余量里所以没触发闸门）。
+ *
+ * 也就是说手机用户要下 ~231–302KB 才开始用（12-03 是 ~192–248KB）。翻三倍就是雪崩，
+ * 而 diff 里只会看到一个二进制文件的哈希变了——和 `wasm-manifest.json` 当初的问题一模一样。
  *
  * 这里量的是**磁盘字节**，不是压缩后字节：不引入 gzip/brotli 版本差异，
  * 结果可重现。压缩比在 wasm 上足够稳定，盯住 raw 就等于盯住了传输量。
@@ -64,11 +69,19 @@ export function ceilingFor(bytes, headroomPct = HEADROOM_PCT) {
  *   oversize   —— 产物长大了：要么优化，要么确认接受后 --update
  *   missing    —— 预算里写了、磁盘上没有：产物被删了或没构建
  *   unbudgeted —— 磁盘上有、预算里没有：新增了一份拷贝没人管
+ *   desync     —— 拷贝之间体积对不上：同一个 build 只会有一份真相，少重建了一处
+ *
+ * `desync` 是 2026-12-24 CI 补上的。三份 wasm 是逐字节相同的拷贝，基线却各记各的：
+ * `44bcb1c` 那次 `--update` 写下 768,861 / 768,861 / **665,568**——三个数字不齐就摆在
+ * diff 里躺了四天，没有一条闸门去读它。等 `just rebuild-probe-wasm` 把探针追平到
+ * 813,300，它才撞出自己的旧上限（+22.2%）。
+ * 所以这里不只比上限——**先比同源**：漂移的签名是数字不齐，不是数字变大。
  */
 export function evaluate(budget, sizes) {
   const oversize = [];
   const missing = [];
   const unbudgeted = [];
+  const desync = [];
 
   for (const [path, entry] of Object.entries(budget.artifacts ?? {})) {
     const bytes = sizes[path];
@@ -90,7 +103,19 @@ export function evaluate(budget, sizes) {
     if (!(path in (budget.artifacts ?? {}))) unbudgeted.push(path);
   }
 
-  return { oversize, missing, unbudgeted };
+  // 同源拷贝必须同尺寸：三份是同一个 build 复制出来的（cmp 逐字节相同）。
+  // 「尺寸不齐」= 少重建了一处。它比「超过自己的上限」出现得早得多：
+  // 探针的旧基线对自己永远绿灯，只有和 web 摆在一起才露馅。
+  const groups = new Map();
+  for (const [path, bytes] of Object.entries(sizes)) {
+    if (!groups.has(bytes)) groups.set(bytes, []);
+    groups.get(bytes).push(path);
+  }
+  if (groups.size > 1) {
+    for (const [bytes, paths] of groups) desync.push({ bytes, paths });
+  }
+
+  return { oversize, missing, unbudgeted, desync };
 }
 
 function selfTest() {
@@ -132,11 +157,40 @@ function selfTest() {
   // 7. 上限向上取整：651892 × 1.1 = 717081.2 → 717082
   assert("上限向上取整", ceilingFor(651892) === 717082);
 
+  // 8. 同源拷贝尺寸不齐 → 必须报（这就是 2026-12-24 探针漂移的签名）
+  const twoBudgets = {
+    artifacts: {
+      "a.wasm": { bytes: 1000, ceiling: 1100 },
+      "b.wasm": { bytes: 1000, ceiling: 1100 },
+    },
+  };
+  const skew = evaluate(twoBudgets, { "a.wasm": 1000, "b.wasm": 900 });
+  assert(
+    "同源拷贝尺寸不齐被识别",
+    skew.desync.length === 2 &&
+      skew.desync.every((g) => g.paths.length === 1) &&
+      // 各自都还在自己上限内——只比上限的话这道红根本不会亮
+      skew.oversize.length === 0,
+    JSON.stringify(skew),
+  );
+
+  // 9. 尺寸一致 → 同源这项不能误报
+  const synced = evaluate(twoBudgets, { "a.wasm": 1000, "b.wasm": 1000 });
+  assert("同源尺寸一致不误报", synced.desync.length === 0);
+
+  // 10. 产物缺失时不叠加同源误报（一份在、一份没构建 ≠ 两份不同源）
+  const half = evaluate(twoBudgets, { "a.wasm": 1000 });
+  assert(
+    "缺失产物不参与同源比较",
+    half.missing.length === 1 && half.desync.length === 0,
+    JSON.stringify(half),
+  );
+
   if (bad) {
     console.error(`\n✗ self-test ${bad} 项失败——闸门自己不可信`);
     process.exit(1);
   }
-  console.log("\n✓ self-test 7 项全过");
+  console.log("\n✓ self-test 10 项全过");
 }
 
 function measure() {
@@ -173,7 +227,7 @@ if (process.argv.includes("--update")) {
     _comment:
       "WASM 体积基线。由 scripts/verify-wasm-budget.mjs --update 生成；" +
       `闸门比的是 bytes × ${1 + HEADROOM_PCT / 100}，挡的是数量级回归，不是几百字节浮动。` +
-      "实测 raw 651,892B ≈ gzip 248KB / brotli 192KB——这是首屏必须等它下完的东西。" +
+      "实测 raw 813,300B ≈ gzip 302KB / brotli 231KB——这是首屏必须等它下完的东西。" +
       "要让体积上涨，先问「这一屏是不是又多背了一门数据」，再决定优化还是调基线。",
     generatedBy: "scripts/verify-wasm-budget.mjs",
     headroomPct: HEADROOM_PCT,
@@ -196,7 +250,7 @@ try {
   process.exit(1);
 }
 
-const { oversize, missing, unbudgeted } = evaluate(budget, sizes);
+const { oversize, missing, unbudgeted, desync } = evaluate(budget, sizes);
 let failures = 0;
 
 for (const m of missing) {
@@ -217,6 +271,20 @@ for (const o of oversize) {
   console.error(
     `FAIL 超出体积预算：${o.path}\n` +
       `     基线 ${o.baseline} B → 现在 ${o.bytes} B（+${pct}%，上限 ${o.ceiling} B）`,
+  );
+}
+
+for (const g of desync) {
+  failures++;
+  console.error(
+    `FAIL 同源拷贝尺寸不齐：${g.paths.join(", ")} = ${g.bytes} B\n` +
+      `     三份是同一个 build 的拷贝，尺寸不该不同——少重建了一处。`,
+  );
+}
+
+if (desync.length) {
+  console.error(
+    "     一次重建全部三份：`just rebuild-probe-wasm`（只跑 build-wasm 不管探针）。",
   );
 }
 
