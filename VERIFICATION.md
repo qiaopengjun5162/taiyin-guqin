@@ -173,7 +173,7 @@
 | 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
 | 渲染健康自测 | **18 项全过** | `node scripts/verify-ime-render.mjs --self-test` |
 | 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
-| 前端全量 | **1751 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
+| 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
 | 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
 | WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |
 | WASM 体积（三份同源） | raw **813,300 B** / gzip -9 309,172 B / brotli 236,854 B；三份基线相等，预算内 | `node scripts/verify-wasm-budget.mjs` |
@@ -252,6 +252,7 @@
 - **按记忆列收尾清单**：本地十几道闸门全绿、push 后 CI 红在一条没跑过的探针闸门——那张清单测的是"我以为 CI 有哪些闸门"（L-057）。
 - **只让产物和自己的旧基线比**：每份拷贝各自"预算内"，三份却根本不同尺寸。同源的东西要横向比，不是纵向比（L-058）。
 - **把 env 红当成 eval 红排查**：零行 Rust 改动，`web` job 却死在 `Build WASM`——因为 CI 的 rust `stable` 在两次运行之间自己换代了（1.100.1 → 1.101.0）。CI 红而 diff 与失败层无关时，第一步是 `grep` 两次 job 日志里的工具链版本（`rustc` / `wasm-pack` / `wasm-opt` / runner image），不是重读自己的 commit（L-060）。
+- **把「真的看不见」当成「闸门坏了」**：一条老闸门在 main 上是绿的、在你的分支上红了，那是分支写坏了，不是量尺失准——先做基线比对再怀疑工具（L-061）。反例是 L-059：那条**从未执行过**的新闸门红得没有道理，红的是锚点不唯一。
 - **无限加功能 / 小步空转**：不到达条件不停手。
 
 ## 6. 与其他文档的关系

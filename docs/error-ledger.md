@@ -2093,6 +2093,58 @@ wasm-opt 读不到 `target_features` 段就退回自己的默认特性集，而�
 > 本机拿 130 的 tarball 实跑出来的；但 CI 那一侧的 rustc 1.101 产物与本机 nightly 产物
 > 不是同一个字节流，最终仍以 `web` job 绿为准（L-057）。
 
+### L-061 · 徽章挑了个"看着像次要"的颜色，于是"本页已冻结"这句没人看得见
+
+| | |
+| --- | --- |
+| **踩坑时间** | 2026-12-24，run `51612355932`（head `c355f92`）的 `web` job |
+| **症状** | `Audit readability` 结论 FAIL：`jianzipu / yuelun / zidian / recognize / qin-board / tuner / practice-log` 七个功能页在 desktop 与 mobile **全部红**，每页两条，最低对比 `1.31` |
+| **代价** | 一轮 CI（前面 33 步全绿，只红在最后三道视觉闸门的第二道），以及一次"又是闸门坏了吗"的误判风险 |
+
+CI 的逐字输出：
+
+```
+jianzipu    desktop    2599   179     0            2       1.31       0  FAIL
+    ⚠ 1.31  14px  "此功能处于冻结维护期：只修问题，不新增能"
+    ⚠ 1.57  14px  "实验"
+```
+
+**这次红的是页面，不是量尺。** 判据在 `scripts/audit-readability.mjs:192,219`：
+非禁用文字 `cr < 3` 就是红线。两条文字来自 `apps/web/src/components/feature-shell.tsx`
+的 `FeatureStatusBadge`——一个 `text-amber-900/80`、一个 `text-amber-900/50`。
+`amber-900` 是深棕（`#78350f`），而徽章画在**页头**，页头底下是深墨 `--ink: #1c1b1a`，
+不是那张宣纸内容卡。深棕叠深墨 = 1.31:1 = 事实上没写字。
+
+关键的一次判读省了半天：**同一条闸门在 main 上是绿的**（run `46887668181` →
+`success Audit readability`），红只出现在本分支。所以这不是 L-059 那种"量尺不唯一"的
+假红，而是 `44bcb1c` 带来的真回归。CI 里 `Smoke browser` 被 `skipped`（同 job 上游红了），
+于是这条红反而是**这个分支第一次真正跑到可读性闸门**——上一次它被 L-060 挡在前面。
+
+同一个形状在本项目已是第三次：2026-11-29 记录「浅底深字画在深墨底，实测 1.52:1」，
+2026-11-30 记录「次要文字浅色叠浅色——实测对比度 1.54:1」（`feature-shell.tsx:110-114`
+的注释就写着这条），2026-12-24 又踩一次。**注释挡不住下一次**，能挡住的只有量尺。
+
+| 手段 | 做法 |
+| --- | --- |
+| 换回语义 token | `text-amber-900/80` → `text-[var(--ty-aux-strong)]`、`text-amber-900/50` → `text-[var(--ty-aux)]`。`globals.css:340-354` 那层「可读性兜底」让 token 随表面翻面：墨底 `#e6c487`/`#cfc2ab` = **10.44 / 9.90:1**，纸上 `#7a4a12`/`#5c4a35` = **6.52 / 7.39:1**（WCAG 相对亮度算式现算，非估算） |
+| 单测钉住类名 | `feature-shell.test.tsx` 新增一条：徽章根与说明文字必须各带一个 token 类，且 `not.toMatch(/text-amber-\d/)`。理由与 L-059 的"反向钉住锚点"同构——jsdom 算不出对比度，但能钉住**产生对比度的那个决定** |
+| 变异验证（逐条独立） | ① 只把徽章根改回 `text-amber-900/80` → `AssertionError: expected 'mb-4 inline-flex …' to contain 'text-[var(--ty-aux-strong)]'`，`1 failed / 3 passed`；② 只把说明文字改回 `text-amber-900/50` → `AssertionError: expected 'text-amber-900/50' to contain 'text-[var(--ty-aux)]'`。两个子句各杀各的，不是恒真 |
+| 本地按 CI 的方式跑一遍 | `pnpm --filter web build` → 软链成 `/taiyin-guqin` → `npx serve` → `node scripts/audit-readability.mjs --base http://localhost:4174/taiyin-guqin`：**20 行全 PASS**，最低对比从 1.31 升到 4.66~5.91，`<4.5(非禁用)` 归零。同产物再跑 `smoke-browser` 51/51、`verify-layout-budget`、`verify-layout-geometry` 全绿 |
+| 不写进 precommit 的代价 | `just precommit` 不含这道闸门：它要 `dist` + 静态服务器（一次约 4 分钟）。所以本地"全绿"从来不包括它——**这条必须按 `build.yml` 的顺序反查，而不是按记忆**（L-057） |
+
+**通用规则**：
+
+> 文案的颜色不是审美选择，是**可达性契约**。凡"要人读的话"，颜色只能来自会随表面翻面的
+> 语义 token；手挑的 Tailwind 色 + `/alpha` 只在新底色出现时红，而它一定会出现。
+>
+> 推论：CI 红了先做**基线比对**——同一条闸门在 main 绿、在本分支红，那是自己写坏了；
+> 在 main 也红，才轮到怀疑量尺和环境（L-059 / L-060 是另外两形状）。
+> 一句话：**先看闸门有没有红过，再看闸门对不对。**
+
+诚实边界：单测钉的是类名，不是像素；真正兜住"改完还是看不见"的仍是 CI 那道浏览器闸门。
+token 的 10.44/9.90 是拿 `#1c1b1a` 纯底算的，真实页头还有渐变纹理与 `bg-amber-900/10`
+那层芯片底色——审计脚本按合成后的 `effBg()` 实测为 4.66~5.91，比算式低，仍以实测为准。
+
 ## 还没被闸门守住的部分（诚实清单）
 
 台账里只有「已落地」的手段才算数。下面这些是**已知缺口**，记下来免得下次以为已经防住了：

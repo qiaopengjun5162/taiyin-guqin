@@ -86,4 +86,29 @@ describe("FeatureShell · 功能页外壳版式", () => {
     // 跳转链接在 main 之外，否则 Tab 进了内容又会绕回它
     expect(main?.contains(skip)).toBe(false);
   });
+
+  /**
+   * 冻结/实验徽章的文字必须走上下文感知的语义色。
+   *
+   * 2026-12-24：CI 的 `Audit readability` 报 7 个功能页 FAIL——徽章写的是
+   * `text-amber-900/80` 与 `/50`，画在深墨底上实测 1.57:1 与 1.31:1。
+   * jsdom 算不出对比度（没有真实样式层），所以这里钉住**产生该对比度的类名**：
+   * 换回任何手挑的琥珀色（`text-amber-*`）这条就红，而浏览器闸门兜住"改完还是看不见"。
+   */
+  it("冻结徽章的两段文字都用语义 token，不用手挑琥珀色", () => {
+    const { container } = render(
+      <FeatureShell title="简谱定法" description="看减字怎么读" status="frozen">
+        <p>内容</p>
+      </FeatureShell>,
+    );
+    const badge = container.querySelector("[data-feature-status='frozen']");
+    expect(badge).not.toBeNull();
+    // 徽章本身在页头，祖先链上没有 bg-[var(--paper)] 可依赖 → 自己必须是 token 色
+    expect(badge?.className).toContain("text-[var(--ty-aux-strong)]");
+    expect(badge?.className).not.toMatch(/text-amber-\d/);
+    const note = badge?.querySelector("span + span");
+    expect(note?.textContent).toContain("冻结维护期");
+    expect(note?.className).toContain("text-[var(--ty-aux)]");
+    expect(note?.className).not.toMatch(/text-amber-\d/);
+  });
 });

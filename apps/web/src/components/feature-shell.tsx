@@ -19,16 +19,23 @@ import { useRevealRef } from "./reveal";
 import { SiteNav } from "./site-nav";
 import { SiteMapFooter } from "./site-map-footer";
 
-/** 冻结/实验状态徽章：扩展层页面用同一份标注，不新造外壳。 */
+/**
+ * 冻结/实验状态徽章：扩展层页面用同一份标注，不新造外壳。
+ *
+ * ⚠️ 文字颜色只走 `--ty-aux` / `--ty-aux-strong`，不写 `text-amber-900/*` 这类手挑的半透明色。
+ * 这枚徽章画在**深墨底**上，而 amber-900 是深棕：`/80` 与 `/50` 实测 1.57:1 与 1.31:1，
+ * 等于把「这页是冻结维护期」这句要人读的话画没了。语义 token 随表面翻面
+ * （墨底浅金 9.9~10.4:1、纸上深棕 6.5~7.4:1），既能读又不会被下一次改底色打回原形（L-061）。
+ */
 export function FeatureStatusBadge({ status }: { status: "experimental" | "frozen" }) {
   const t = useT();
   return (
     <p
       data-feature-status={status}
-      className="mb-4 inline-flex items-center gap-2 rounded-md border border-amber-700/30 bg-amber-900/10 px-2.5 py-1 text-[12px] tracking-wider text-amber-900/80"
+      className="mb-4 inline-flex items-center gap-2 rounded-md border border-amber-700/30 bg-amber-900/10 px-2.5 py-1 text-[12px] tracking-wider text-[var(--ty-aux-strong)]"
     >
       <span>{t("frozen.badge")}</span>
-      <span className="text-amber-900/50">{t("frozen.note")}</span>
+      <span className="text-[var(--ty-aux)]">{t("frozen.note")}</span>
     </p>
   );
 }
