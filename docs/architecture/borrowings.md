@@ -551,6 +551,11 @@ wasm-bindgen 版本微升都会浮动）。三种失败分开报——超预算�
 手写路径），再谈降级。我们的 `verify-ime-render.mjs` 已经在数这个（Font 109 / Svg 2），
 但**没有把"Svg 那条为什么非降级不可"记成可追的账**——这条记进 `docs/error-ledger.md`
 的诚实清单，与 L-055 的字尾吟猱豁免同批处理。
+→ **已落地（2026-12-24）**：`verify-ime-render.mjs` 的 `SVG_ACCOUNT` 逐 reason 记
+`why` / `liftWhen`（两条：`Hui13WithFen` 2em、`MoWithSlide` 1.5em 宽 × 2em 高），
+`renderHealthPass` 拒收未登记 reason，`--self-test` 与 ts-rs 生成的 `RenderReason.ts`
+对账（18 → 21 项；变异：加未登记变体 → 自测红，删一条台账 → 自测 2 条红 + 实跑列问责缺口）。
+台账正文见 `docs/error-ledger.md` L-055 下方。
 
 ## 四之六、Astigmo（Andrew Healey）：把"眼睛的问题"变成一个可打分的函数
 
