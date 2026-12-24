@@ -8,6 +8,7 @@ pub mod config;
 pub mod db;
 mod error;
 pub mod favorites;
+pub mod feedback;
 pub mod llm;
 pub mod mailer;
 mod models;

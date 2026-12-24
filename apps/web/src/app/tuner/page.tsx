@@ -10,6 +10,7 @@ export default function TunerPage() {
     <FeatureShell
       title="调音与定弦"
       description="用麦克风校弦，或者换一个调式。定弦决定每个减字反推出来的音高，换调后工作台里的播放与导出会跟着变。"
+      status="frozen"
     >
       <TunerPanel />
     </FeatureShell>

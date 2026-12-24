@@ -7,8 +7,23 @@
  * 只验证 page.tsx 自己的状态机与参数传递是否正确。
  * 真音频合成、真 WAV 编码、真 HTTP 分别由 audio-export / audio-synth / api 的测试守。
  */
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  beforeAll,
+} from "vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+  act,
+} from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { NoteColumn } from "@/lib/types";
@@ -75,10 +90,14 @@ const h = vi.hoisted(() => ({
  * 单独放一个容器、不塞进 `h`：`h` 里全是 vi.fn()，beforeEach 会一律 mockReset，
  * 混进一个普通函数就会连 beforeEach 一起炸掉。
  */
-const practiceEnd = vi.hoisted(() => ({ current: null as null | (() => void) }));
+const practiceEnd = vi.hoisted(() => ({
+  current: null as null | (() => void),
+}));
 
 /** 可切换的存储模式：默认 browser（与既有用例一致），迁移用例里临时切 server。 */
-const storeState = vi.hoisted(() => ({ storageMode: "browser" as "server" | "browser" }));
+const storeState = vi.hoisted(() => ({
+  storageMode: "browser" as "server" | "browser",
+}));
 
 /** 播放 hook：用真实 useState 撑起 isPlaying，让按钮文案能跟着变。 */
 vi.mock("@/lib/use-score-player", async () => {
@@ -169,7 +188,10 @@ vi.mock("@/lib/api", () => {
       const items = await h.listScores();
       const offset = options?.offset ?? 0;
       const limit = options?.limit ?? items.length;
-      return { items: items.slice(offset, offset + limit), total: items.length };
+      return {
+        items: items.slice(offset, offset + limit),
+        total: items.length,
+      };
     },
     createScore: h.createScore,
     getScore: h.getScore,
@@ -185,7 +207,11 @@ vi.mock("@/lib/api", () => {
     reportScore: h.reportScore,
     // 登录态存在时「社区后端」面板会打开即校验会话；本文件只测收藏接线，
     // 这个校验给个恒成功的替身，别让一条无关的请求把用例带崩
-    fetchCurrentUser: async () => ({ id: "u-1", email: "qin@you.com", display_name: "我" }),
+    fetchCurrentUser: async () => ({
+      id: "u-1",
+      email: "qin@you.com",
+      display_name: "我",
+    }),
     loginAccount: vi.fn(),
     registerAccount: vi.fn(),
     logoutAccount: vi.fn(),
@@ -214,7 +240,9 @@ vi.mock("@/lib/taiyin-wasm", async (importOriginal) => {
     ...actual,
     translateJianpuToJianziSync: h.translateJianpuToJianziSync,
     translateJianpuSequenceToJianziSync: vi.fn(),
-    translateJianpuToJianzi: () => { throw new Error("仍在走 async 单音翻译"); },
+    translateJianpuToJianzi: () => {
+      throw new Error("仍在走 async 单音翻译");
+    },
     splitPhrases: h.splitPhrases,
   };
 });
@@ -226,20 +254,36 @@ import { createEmptyState } from "@/lib/jianzi";
 
 const EXAMPLE = "沧海一声笑";
 
+/**
+ * 「你的谱」里的音符列。
+ *
+ * `#score-area` 是**你的纸**（也是导出的根）。首屏那张只读样品谱长在它外面，
+ * 所以这里必须限定范围——否则「刚打开是空谱」「删除后回到空谱」这类断言
+ * 会数到样品那张谱上，永远为真。
+ */
 function noteColumns(container: HTMLElement): NodeListOf<Element> {
-  return container.querySelectorAll("[data-note-column]");
+  const area = container.querySelector("#score-area") ?? container;
+  return area.querySelectorAll("[data-note-column]");
 }
 
-/** 加载一首示例曲谱，返回容器。 */
+/**
+ * 加载一首示例曲谱，返回容器。
+ *
+ * 2026-12-03：空态卡片上那行三个示例按钮删了（同一张纸上两份示例入口），
+ * 所以这里改成走工具栏的下拉——与真人现在唯一的那条路一致。
+ * 顺带一个好处：`fireEvent.change` 触发的路径就是生产路径，
+ * 不需要再假设「卡片上应该有一个叫某某的按钮」。
+ */
 async function loadExample() {
   const utils = render(<Home />);
-  fireEvent.click(screen.getByRole("button", { name: EXAMPLE }));
+  fireEvent.change(screen.getByLabelText("加载示例"), {
+    target: { value: "canghaixiaoxiao" },
+  });
   await waitFor(() => {
     expect(noteColumns(utils.container).length).toBeGreaterThan(0);
   });
   return utils;
 }
-
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
   practiceEnd.current = null;
@@ -249,7 +293,9 @@ beforeEach(() => {
   resetTuningCache();
   // jsdom 没有实现 scrollIntoView，点击音符列会走到这里
   Element.prototype.scrollIntoView = vi.fn();
-  h.renderScoreToBuffer.mockResolvedValue({ length: 1024 } as unknown as AudioBuffer);
+  h.renderScoreToBuffer.mockResolvedValue({
+    length: 1024,
+  } as unknown as AudioBuffer);
   h.listScores.mockResolvedValue([]);
   h.localListScores.mockResolvedValue([]);
   h.createScore.mockResolvedValue({ id: "new-id", title: "", notes: [] });
@@ -272,24 +318,32 @@ describe("Home · 空谱与示例", () => {
   it("空谱时禁用播放、隐藏导出入口", async () => {
     const { container } = render(<Home />);
 
-    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(screen.queryByLabelText("导出音频")).toBeNull();
     expect(screen.queryByLabelText("导出图片（PNG）")).toBeNull();
     expect(screen.queryByLabelText("导出文本")).toBeNull();
-    // 空谱就是引导页：三个动作在同一张纸上
-    expect(container.textContent).toContain("这张谱还是空的");
+    // 空谱就是引导页：一张只读样品谱 + 两个动作，同一处
+    expect(container.textContent).toContain("示例 ·《沧海一声笑（片段）》");
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
-    // 空态给出两个示例快捷入口（标题去掉「（片段）」）
-    expect(screen.getByRole("button", { name: EXAMPLE })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "仙翁操" })).toBeTruthy();
+    // 空态只有**一个**示例入口：工具栏里的下拉。
+    // 2026-12-03 删掉了卡片上那行三个示例按钮——同一张纸上两份示例入口，
+    // 而且它紧跟在「先听一首」后面，把主按钮的优势稀释成「四个里挑一个」。
+    // 这条断言现在反向守：那两个按钮不许回来。
+    expect(screen.getByLabelText("加载示例")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: EXAMPLE })).toBeNull();
+    expect(screen.queryByRole("button", { name: "仙翁操" })).toBeNull();
   });
 
   it("加载示例后出现音符列与导出入口", async () => {
     const { container } = await loadExample();
 
     expect(noteColumns(container).length).toBe(8);
-    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
     expect(screen.getByLabelText("导出音频")).toBeTruthy();
     expect(screen.getByLabelText("导出图片（PNG）")).toBeTruthy();
     expect(screen.getByLabelText("导出矢量图（SVG）")).toBeTruthy();
@@ -343,7 +397,8 @@ describe("Home · 播放与节拍器", () => {
     fireEvent.click(screen.getByLabelText("启动节拍器"));
     expect(h.toggleMetronome).toHaveBeenCalledTimes(1);
 
-    const dots = () => container.querySelectorAll('[aria-hidden] > span').length;
+    const dots = () =>
+      container.querySelectorAll("[aria-hidden] > span").length;
     expect(dots()).toBe(4); // 默认 4/4
 
     fireEvent.change(screen.getByLabelText("拍号"), { target: { value: "3" } });
@@ -407,7 +462,9 @@ describe("Home · 音频导出", () => {
 
   it("渲染失败时给出可读错误，不下载文件", async () => {
     await loadExample();
-    h.renderScoreToBuffer.mockRejectedValue(new Error("OfflineAudioContext 不可用"));
+    h.renderScoreToBuffer.mockRejectedValue(
+      new Error("OfflineAudioContext 不可用"),
+    );
 
     fireEvent.click(screen.getByLabelText("导出音频"));
 
@@ -416,7 +473,9 @@ describe("Home · 音频导出", () => {
     });
     expect(h.downloadWav).not.toHaveBeenCalled();
     // 失败后按钮要恢复可点，不能卡在「导出中…」
-    expect((screen.getByLabelText("导出音频") as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByLabelText("导出音频") as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("导出文本走文本下载通道", async () => {
@@ -523,13 +582,80 @@ describe("Home · 保存与加载", () => {
     await waitFor(() => expect(saveBtn.textContent).toBe("已保存"));
   });
 
+  it("后端连不上降级存本机后，不再声称「已发布」，也不给打不开的分享链接", async () => {
+    // 回归：`canShare` 曾经只看 `storageMode === "server"`，而降级存本机后
+    // 它仍是 "server"——界面写着「已发布（公开）」，点分享拿到的是 `?score=local-…`，
+    // 换台设备打开就是 404。
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValue(new TypeError("Failed to fetch"));
+    await loadExample();
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+
+    // 降级要说真话，而不是静默成功
+    await screen.findByText(/已存到本机浏览器/);
+    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    expect(screen.queryByText("已发布（公开）")).toBeNull();
+    expect(screen.getByText("存本机")).toBeTruthy();
+    // 存键也跟着改口径：现在点它只会再试一次发布，不是「已在社区上改」
+    expect(screen.getByLabelText("保存")).toBeTruthy();
+  });
+
+  it("后端一直连不上：再存一次是原地更新，不往本机库里堆重复稿", async () => {
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValue(new TypeError("Failed to fetch"));
+    await loadExample();
+    const rows = () =>
+      JSON.parse(window.localStorage.getItem("taiyin.scores.v1") ?? "[]");
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const firstId = rows()[0].id;
+    expect(firstId.startsWith("local-")).toBe(true);
+
+    // 改一处再存：仍然连不上，但本机库里应该还是那一份
+    fireEvent.change(screen.getByLabelText("曲谱名称"), {
+      target: { value: "改了名的谱" },
+    });
+    fireEvent.click(screen.getByLabelText("保存"));
+    await waitFor(() => expect(rows()[0].title).toBe("改了名的谱"));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].id).toBe(firstId);
+  });
+
+  it("网络恢复后再存：本机稿能发布进社区，分享链接随之出现", async () => {
+    storeState.storageMode = "server";
+    h.createScore.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await loadExample();
+    const rows = () =>
+      JSON.parse(window.localStorage.getItem("taiyin.scores.v1") ?? "[]");
+
+    fireEvent.click(screen.getByLabelText("发布到社区"));
+    await screen.findByText(/已存到本机浏览器/);
+    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    expect(rows()).toHaveLength(1);
+
+    // 后端回来：同一份稿应该被发布，而不是永远锁在本机
+    h.createScore.mockResolvedValue({ id: "server-id", title: "", notes: [] });
+    fireEvent.click(screen.getByLabelText("保存"));
+    await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("复制分享链接")).toBeTruthy();
+    expect(screen.getByText("已发布（公开）")).toBeTruthy();
+
+    // 发布成功之后，本机那份降级副本要撤下：留着它，「本机」tab 里就多一首同名旧稿，
+    // 下次从那儿打开再保存会再发一份（2026-12-04）
+    await waitFor(() => expect(rows()).toHaveLength(0));
+  });
+
   it("保存失败时展示后端错误消息", async () => {
     await loadExample();
     h.createScore.mockRejectedValue(new ApiError("数据库连接失败", 500));
 
     fireEvent.click(screen.getByLabelText("保存"));
 
-    await waitFor(() => expect(screen.getByText("数据库连接失败")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("数据库连接失败")).toBeTruthy(),
+    );
     expect(screen.getByLabelText("保存").textContent).toBe("保存失败");
   });
 
@@ -540,7 +666,9 @@ describe("Home · 保存与加载", () => {
     fireEvent.click(screen.getByLabelText("加载曲谱"));
 
     await waitFor(() =>
-      expect(screen.getByText("无法连接到服务器，请确认后端已启动")).toBeTruthy(),
+      expect(
+        screen.getByText("无法连接到服务器，请确认后端已启动"),
+      ).toBeTruthy(),
     );
   });
 
@@ -565,9 +693,20 @@ describe("Home · 保存与加载", () => {
       },
     ];
     h.listScores.mockResolvedValue([
-      { id: "s1", title: "旧曲", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-02T00:00:00Z" },
+      {
+        id: "s1",
+        title: "旧曲",
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-02T00:00:00Z",
+      },
     ]);
-    h.getScore.mockResolvedValue({ id: "s1", title: "旧曲", notes: saved, created_at: "", updated_at: "" });
+    h.getScore.mockResolvedValue({
+      id: "s1",
+      title: "旧曲",
+      notes: saved,
+      created_at: "",
+      updated_at: "",
+    });
 
     const { container } = render(<Home />);
     fireEvent.click(screen.getByLabelText("加载曲谱"));
@@ -576,18 +715,58 @@ describe("Home · 保存与加载", () => {
     fireEvent.click(row);
 
     await waitFor(() => expect(noteColumns(container).length).toBe(1));
-    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe("旧曲");
+    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe(
+      "旧曲",
+    );
   });
 
   it("保存时把当前定弦一起提交", async () => {
     await loadExample();
 
-    fireEvent.change(screen.getByLabelText("定弦（调式）"), { target: { value: "ruibin" } });
+    fireEvent.change(screen.getByLabelText("定弦（调式）"), {
+      target: { value: "ruibin" },
+    });
     fireEvent.click(screen.getByLabelText("保存"));
 
     await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(1));
     // 第三个参数就是定弦：不随谱走的话，换台机器打开就按正调反推，差半音
     expect(h.createScore.mock.calls[0][2]).toBe("ruibin");
+  });
+
+  it("题跋随首次发布提交，再保存时整体覆盖", async () => {
+    await loadExample();
+    fireEvent.change(screen.getByLabelText("别名"), {
+      target: { value: "七十二滚拂" },
+    });
+    fireEvent.change(screen.getByLabelText("解题"), {
+      target: { value: "据《天闻阁琴谱》" },
+    });
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "一九五六年打谱" },
+    });
+
+    const saveBtn = screen.getByLabelText("保存");
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(1));
+    // 第 5 个参数是题跋（与署名一样是可选的尾参数）
+    expect(h.createScore.mock.calls[0][4]).toEqual({
+      alias: "七十二滚拂",
+      annotation: "据《天闻阁琴谱》",
+      postscript: "一九五六年打谱",
+    });
+
+    // 改一句再存：走 updateScore，题跋作为**整体**跟着过去
+    await waitFor(() => expect(saveBtn.textContent).toBe("已保存"));
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "庚子年重打" },
+    });
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(h.updateScore).toHaveBeenCalledTimes(1));
+    expect(h.updateScore.mock.calls[0][1].meta).toEqual({
+      alias: "七十二滚拂",
+      annotation: "据《天闻阁琴谱》",
+      postscript: "庚子年重打",
+    });
   });
 
   it("加载蕤宾调的曲谱后定弦跟着切过去", async () => {
@@ -614,7 +793,9 @@ describe("Home · 保存与加载", () => {
     fireEvent.click(await screen.findByText("紧五弦曲"));
 
     await waitFor(() =>
-      expect((screen.getByLabelText("定弦（调式）") as HTMLSelectElement).value).toBe("ruibin"),
+      expect(
+        (screen.getByLabelText("定弦（调式）") as HTMLSelectElement).value,
+      ).toBe("ruibin"),
     );
   });
 });
@@ -635,6 +816,92 @@ describe("Home · 编辑与删除", () => {
     expect(container.textContent).not.toContain("正在编辑第 1 音");
   });
 
+  it("勾「此音起一段」并写段名：谱面出段头，导出文本带段号", async () => {
+    const { container } = await loadExample();
+
+    fireEvent.click(noteColumns(container)[1]);
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    fireEvent.change(screen.getByLabelText("本段小标题"), {
+      target: { value: "入慢" },
+    });
+    // 逐字不进撤销栈，失焦才补一帧
+    fireEvent.blur(screen.getByLabelText("本段小标题"));
+
+    // 谱面上立刻能看到段头（不必等导出）
+    expect(
+      container.querySelector("#score-area [data-section-heading]")
+        ?.textContent,
+    ).toContain("入慢");
+
+    // 纸上的段头带段号：核心算的那一行只在打印态出现，
+    // 屏幕上的段名同时让位（否则纸上会是「一、入慢入慢」）
+    expect(
+      container.querySelector("#score-area [data-section-heading-print]")
+        ?.textContent,
+    ).toBe("一、入慢");
+
+    fireEvent.click(screen.getByLabelText("导出文本"));
+    await waitFor(() => expect(h.downloadTextFile).toHaveBeenCalledTimes(1));
+    const [text] = h.downloadTextFile.mock.calls[0];
+    // 段号由核心顺次算出来：音上的标记只说「这里起一段」，不说「第几段」
+    expect(text).toContain("一、入慢");
+  });
+
+  it("取消分段后段头消失，存档里不留空对象", async () => {
+    const { container } = await loadExample();
+
+    fireEvent.click(noteColumns(container)[1]);
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    expect(
+      container.querySelector("#score-area [data-section-heading]"),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByLabelText("此音起一段"));
+    expect(
+      container.querySelector("#score-area [data-section-heading]"),
+    ).toBeNull();
+  });
+
+  it("打印稿头尾齐了：标题 / 别名 / 定弦 / 解题 / 后记", async () => {
+    const { container } = await loadExample();
+    fireEvent.change(screen.getByLabelText("别名"), {
+      target: { value: "七十二滚拂" },
+    });
+    fireEvent.change(screen.getByLabelText("解题"), {
+      target: { value: "据《天闻阁琴谱》" },
+    });
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "庚子年重打" },
+    });
+
+    const head = container.querySelector("#score-area [data-print-score-head]");
+    expect(head?.textContent).toContain("沧海一声笑");
+    expect(head?.textContent).toContain("别名：七十二滚拂");
+    expect(head?.textContent).toContain("定弦：正调");
+    expect(head?.textContent).toContain("据《天闻阁琴谱》");
+
+    const tail = container.querySelector(
+      "#score-area [data-print-score-postscript]",
+    );
+    expect(tail?.textContent).toContain("庚子年重打");
+
+    // 页脚那份曲名是给截图用的；纸上已有谱头，同一句话不该印两处
+    const footTitle = Array.from(
+      container.querySelectorAll("#export-footer p"),
+    ).find((p) => (p.textContent ?? "").includes("沧海一声笑"));
+    expect(footTitle?.className).toContain("print:hidden");
+  });
+
+  it("空谱不印谱头（不留一张空白的纸眉）", () => {
+    const { container } = render(<Home />);
+    expect(
+      container.querySelector("#score-area [data-print-score-head]"),
+    ).toBeNull();
+    expect(
+      container.querySelector("#score-area [data-print-score-postscript]"),
+    ).toBeNull();
+  });
+
   it("点 × 删除该音符", async () => {
     const { container } = await loadExample();
     expect(noteColumns(container).length).toBe(8);
@@ -653,7 +920,9 @@ describe("Home · 编辑与删除", () => {
 
     await waitFor(() => expect(noteColumns(container).length).toBe(0));
     // 撤销后重做可用
-    expect((screen.getByLabelText("重做") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText("重做") as HTMLButtonElement).disabled).toBe(
+      false,
+    );
 
     fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
     await waitFor(() => expect(noteColumns(container).length).toBe(8));
@@ -684,6 +953,26 @@ describe("Home · 导出 PDF", () => {
 
     printSpy.mockRestore();
   });
+
+  it("打印期间文档标题换成曲名，打印完还原：存下来的 PDF 不该叫「打谱工具」", async () => {
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    await loadExample();
+
+    const before = document.title;
+    let titleAtPrint = "";
+    printSpy.mockImplementation(() => {
+      titleAtPrint = document.title;
+    });
+
+    fireEvent.click(screen.getByLabelText("导出 PDF"));
+
+    expect(titleAtPrint).toContain("沧海一声笑");
+    expect(titleAtPrint).toContain("太音");
+    // 打印器读完标题就还原，页面不能带着曲名跑下去
+    expect(document.title).toBe(before);
+
+    printSpy.mockRestore();
+  });
 });
 
 describe("Home · 歌词跳转", () => {
@@ -692,7 +981,9 @@ describe("Home · 歌词跳转", () => {
     fireEvent.change(screen.getByLabelText("加载示例"), {
       target: { value: "huafeihua" },
     });
-    await waitFor(() => expect(noteColumns(container).length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(noteColumns(container).length).toBeGreaterThan(0),
+    );
 
     // 花非花前 10 个是前奏（无歌词），第 11 个起带歌词
     const lyrics = screen.getAllByTitle("点击从此音开始播放");
@@ -709,7 +1000,9 @@ describe("Home · 歌词跳转", () => {
     fireEvent.change(screen.getByLabelText("加载示例"), {
       target: { value: "huafeihua" },
     });
-    await waitFor(() => expect(noteColumns(container).length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(noteColumns(container).length).toBeGreaterThan(0),
+    );
 
     fireEvent.click(screen.getByLabelText("启动节拍器"));
     expect(h.toggleMetronome).toHaveBeenCalledTimes(1);
@@ -814,8 +1107,12 @@ describe("Home · 曲谱删除", () => {
     fireEvent.click(await screen.findByTitle("删除"));
 
     await waitFor(() => expect(noteColumns(container).length).toBe(0));
-    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe("未命名曲谱");
-    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe(
+      "未命名曲谱",
+    );
+    expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it("删除失败时提示「删除失败」", async () => {
@@ -851,8 +1148,20 @@ describe("Home · 加载失败", () => {
 
 describe("Home · 本机→社区一键迁移", () => {
   const LOCAL_TWO = [
-    { id: "l1", title: "平沙落雁", tuning: "zhengdiao" as const, created_at: "", updated_at: "" },
-    { id: "l2", title: "潇湘水云", tuning: "ruibin" as const, created_at: "", updated_at: "" },
+    {
+      id: "l1",
+      title: "平沙落雁",
+      tuning: "zhengdiao" as const,
+      created_at: "",
+      updated_at: "",
+    },
+    {
+      id: "l2",
+      title: "潇湘水云",
+      tuning: "ruibin" as const,
+      created_at: "",
+      updated_at: "",
+    },
   ];
 
   it("server 模式下把本机谱逐个发布到社区", async () => {
@@ -875,15 +1184,27 @@ describe("Home · 本机→社区一键迁移", () => {
 
     await waitFor(() => expect(h.createScore).toHaveBeenCalledTimes(2));
     expect(confirmSpy).toHaveBeenCalled();
-    expect(h.createScore.mock.calls.map((c) => c[0])).toEqual(["平沙落雁", "潇湘水云"]);
-    expect(h.createScore.mock.calls.map((c) => c[3])).toEqual(["张百忍", "张百忍"]);
+    expect(h.createScore.mock.calls.map((c) => c[0])).toEqual([
+      "平沙落雁",
+      "潇湘水云",
+    ]);
+    expect(h.createScore.mock.calls.map((c) => c[3])).toEqual([
+      "张百忍",
+      "张百忍",
+    ]);
     confirmSpy.mockRestore();
   });
 
   it("社区已有同名谱时跳过，不重复发布", async () => {
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([
-      { id: "c1", title: "平沙落雁", tuning: "zhengdiao" as const, created_at: "", updated_at: "" },
+      {
+        id: "c1",
+        title: "平沙落雁",
+        tuning: "zhengdiao" as const,
+        created_at: "",
+        updated_at: "",
+      },
     ]);
     h.localListScores.mockResolvedValue(LOCAL_TWO);
     h.localGetScore.mockResolvedValue({ ...LOCAL_TWO[1], notes: [] });
@@ -936,7 +1257,9 @@ describe("Home · 曲谱分享链接", () => {
 
     await waitFor(() => expect(h.getScore).toHaveBeenCalledWith("abc"));
     await waitFor(() =>
-      expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe("平沙落雁"),
+      expect(
+        (screen.getByLabelText("曲谱名称") as HTMLInputElement).value,
+      ).toBe("平沙落雁"),
     );
     // 加载后记下服务器 id，分享按钮随之出现
     expect(await screen.findByLabelText("复制分享链接")).toBeTruthy();
@@ -949,7 +1272,9 @@ describe("Home · 曲谱分享链接", () => {
 
     render(<Home />);
 
-    await waitFor(() => expect(screen.getByText("已载入 张百忍 的《平沙落雁》")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("已载入 张百忍 的《平沙落雁》")).toBeTruthy(),
+    );
   });
 
   it("点分享按钮把含 ?score= 的链接写入剪贴板", async () => {
@@ -967,7 +1292,9 @@ describe("Home · 曲谱分享链接", () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toContain("score=abc");
-    await waitFor(() => expect(screen.getByText("分享链接已复制")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("分享链接已复制")).toBeTruthy(),
+    );
   });
 
   it("分享的曲谱不存在时给出提示", async () => {
@@ -977,7 +1304,9 @@ describe("Home · 曲谱分享链接", () => {
 
     render(<Home />);
 
-    await waitFor(() => expect(screen.getByText("分享的曲谱不存在或已删除")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("分享的曲谱不存在或已删除")).toBeTruthy(),
+    );
   });
 });
 
@@ -1046,7 +1375,9 @@ describe("Home · 我发布的社区谱可删", () => {
     expect(btn).not.toBeNull();
     fireEvent.click(btn as Element);
 
-    await waitFor(() => expect(h.localDeleteScore).toHaveBeenCalledWith("local-1"));
+    await waitFor(() =>
+      expect(h.localDeleteScore).toHaveBeenCalledWith("local-1"),
+    );
     expect(h.deleteScore).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
   });
@@ -1074,7 +1405,9 @@ describe("Home · 未保存保护", () => {
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(noteColumns(container).length).toBe(before);
-    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe("我正在录的谱");
+    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe(
+      "我正在录的谱",
+    );
   });
 
   it("没有未保存修改时不打扰", async () => {
@@ -1117,6 +1450,18 @@ describe("Home · 未保存保护", () => {
     const evt = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(evt);
     expect(evt.defaultPrevented).toBe(false);
+  });
+
+  it("谱字一个没动、只写了题跋，也算有未保存修改", () => {
+    render(<Home />);
+    // 空谱状态下写一段后记：内容确实变了，不能因为谱是空的就判成「干净」
+    fireEvent.change(screen.getByLabelText("后记"), {
+      target: { value: "丙午冬月，据《天闻阁琴谱》重打。" },
+    });
+
+    const evt = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(evt);
+    expect(evt.defaultPrevented).toBe(true);
   });
 
   it("保存成功后不再拦页", async () => {
@@ -1182,7 +1527,9 @@ describe("Home · 自动草稿", () => {
     fireEvent.click(await screen.findByRole("button", { name: "恢复" }));
 
     await waitFor(() => expect(noteColumns(container).length).toBe(2));
-    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe("昨夜录的谱");
+    expect((screen.getByLabelText("曲谱名称") as HTMLInputElement).value).toBe(
+      "昨夜录的谱",
+    );
     // 草稿本来就没存进库，恢复后仍应显示「未保存」
     expect(screen.getByLabelText("有未保存的修改")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "恢复" })).toBeNull();
@@ -1245,18 +1592,33 @@ describe("Home · 自动草稿", () => {
 });
 
 describe("Home · 收藏（跟账号走）", () => {
-  const SESSION = { token: "tok-fav", user: { id: "u-1", email: "qin@you.com", display_name: "我" } };
+  const SESSION = {
+    token: "tok-fav",
+    user: { id: "u-1", email: "qin@you.com", display_name: "我" },
+  };
 
   it("登录且收过谱：默认落在「我的收藏」，点星即取消并从列表消失", async () => {
     const auth = await import("@/lib/auth");
     auth.setStoredSession(SESSION);
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([
-      { id: "c1", title: "广陵散", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+      {
+        id: "c1",
+        title: "广陵散",
+        tuning: "zhengdiao",
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
     ]);
     h.listFavoritesPage.mockResolvedValue({
       items: [
-        { id: "f1", title: "平沙落雁", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+        {
+          id: "f1",
+          title: "平沙落雁",
+          tuning: "zhengdiao",
+          created_at: "2026-10-01T00:00:00Z",
+          updated_at: "2026-10-01T00:00:00Z",
+        },
       ],
       total: 1,
     });
@@ -1270,7 +1632,9 @@ describe("Home · 收藏（跟账号走）", () => {
     expect(await screen.findByText("平沙落雁")).toBeTruthy();
     expect(screen.getByRole("button", { name: /我的收藏/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "取消收藏「平沙落雁」" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "取消收藏「平沙落雁」" }),
+    );
 
     await waitFor(() => expect(h.unfavoriteScore).toHaveBeenCalledWith("f1"));
     // 取消后这一行要立刻消失：留在原地会让人以为没生效，再点一次
@@ -1282,7 +1646,13 @@ describe("Home · 收藏（跟账号走）", () => {
     auth.setStoredSession(SESSION);
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([
-      { id: "c1", title: "广陵散", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+      {
+        id: "c1",
+        title: "广陵散",
+        tuning: "zhengdiao",
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
     ]);
     h.listFavoritesPage.mockResolvedValue({ items: [], total: 0 });
     h.listFavoriteIds.mockResolvedValue([]);
@@ -1302,7 +1672,13 @@ describe("Home · 收藏（跟账号走）", () => {
     auth.clearStoredSession();
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([
-      { id: "c1", title: "广陵散", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+      {
+        id: "c1",
+        title: "广陵散",
+        tuning: "zhengdiao",
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
     ]);
 
     render(<Home />);
@@ -1318,7 +1694,13 @@ describe("Home · 收藏（跟账号走）", () => {
     auth.setStoredSession(SESSION);
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([
-      { id: "c1", title: "广陵散", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+      {
+        id: "c1",
+        title: "广陵散",
+        tuning: "zhengdiao",
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
     ]);
     h.listFavoritesPage.mockRejectedValue(new Error("favorites down"));
 
@@ -1332,19 +1714,34 @@ describe("Home · 收藏（跟账号走）", () => {
 describe("Home · 收藏翻页", () => {
   it("收藏多于一页时「加载更多」按 offset 续取，且不重复渲染", async () => {
     const auth = await import("@/lib/auth");
-    auth.setStoredSession({ token: "tok-page", user: { id: "u-1", email: "qin@you.com", display_name: "我" } });
+    auth.setStoredSession({
+      token: "tok-page",
+      user: { id: "u-1", email: "qin@you.com", display_name: "我" },
+    });
     storeState.storageMode = "server";
     h.listScores.mockResolvedValue([]);
     h.listFavoritesPage
       .mockResolvedValueOnce({
         items: [
-          { id: "f1", title: "平沙落雁", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+          {
+            id: "f1",
+            title: "平沙落雁",
+            tuning: "zhengdiao",
+            created_at: "2026-10-01T00:00:00Z",
+            updated_at: "2026-10-01T00:00:00Z",
+          },
         ],
         total: 2,
       })
       .mockResolvedValueOnce({
         items: [
-          { id: "f2", title: "潇湘水云", tuning: "zhengdiao", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" },
+          {
+            id: "f2",
+            title: "潇湘水云",
+            tuning: "zhengdiao",
+            created_at: "2026-10-01T00:00:00Z",
+            updated_at: "2026-10-01T00:00:00Z",
+          },
         ],
         total: 2,
       });
@@ -1357,9 +1754,14 @@ describe("Home · 收藏翻页", () => {
     fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
 
     await waitFor(() =>
-      expect(h.listFavoritesPage).toHaveBeenLastCalledWith({ limit: 50, offset: 1 }),
+      expect(h.listFavoritesPage).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 1,
+      }),
     );
-    expect(await screen.findByText("潇湘水云", {}, { timeout: 5000 })).toBeTruthy();
+    expect(
+      await screen.findByText("潇湘水云", {}, { timeout: 5000 }),
+    ).toBeTruthy();
     // 第一页那条还在，没被整页替换掉
     expect(screen.getByText("平沙落雁")).toBeTruthy();
   });
@@ -1391,12 +1793,17 @@ describe("Home · 社区翻页（回归：按钮点了没反应）", () => {
     await screen.findByText("社区谱0", {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
 
-    expect(await screen.findByText("社区谱50", {}, { timeout: 5000 })).toBeTruthy();
+    expect(
+      await screen.findByText("社区谱50", {}, { timeout: 5000 }),
+    ).toBeTruthy();
   }, 20000);
 });
 
 describe("Home · 举报（只记录，不当场下架）", () => {
-  const SESSION = { token: "tok-rep", user: { id: "u-1", email: "qin@you.com", display_name: "我" } };
+  const SESSION = {
+    token: "tok-rep",
+    user: { id: "u-1", email: "qin@you.com", display_name: "我" },
+  };
 
   /** 登录 + 社区里有一首别人的谱，打开列表等它就位。 */
   async function openCommunity() {
@@ -1453,7 +1860,9 @@ describe("Home · 举报（只记录，不当场下架）", () => {
 
   it("接口失败时把服务端原话显示出来，不吞成「举报失败」", async () => {
     const api = await import("@/lib/api");
-    h.reportScore.mockRejectedValue(new api.ApiError("举报需要登录：匿名举报无法去重", 401));
+    h.reportScore.mockRejectedValue(
+      new api.ApiError("举报需要登录：匿名举报无法去重", 401),
+    );
     await openCommunity();
 
     fireEvent.click(screen.getByRole("button", { name: /举报「广陵散」/ }));

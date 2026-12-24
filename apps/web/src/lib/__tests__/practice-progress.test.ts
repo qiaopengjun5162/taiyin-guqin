@@ -1,10 +1,12 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll } from "vitest";
+import { loadRealWasm } from "./load-wasm";
 import {
   TEMPO_LADDER,
   clearedCount,
+  coreTempoLadder,
   isCleared,
   joinTempo,
   nearestTempo,
@@ -18,7 +20,25 @@ import {
   type PhraseProgress,
 } from "../practice-progress";
 
-const KEY = scoreProgressKey(null, "花非花", 12);
+/**
+ * 档位口径（档梯、过关、只升不降、卡点排序）已迁进 Rust，这里守的是**薄壳**：
+ * 调用真的走到核心、对象引用在「没升档」时不变、引擎挂了朝「没练过」退化。
+ * 不装载真实产物的话前两条全是空跑——绿了也没有意义。
+ */
+beforeAll(loadRealWasm);
+
+/**
+ * 谱的身份键必须在**引擎就绪之后**才算。
+ *
+ * 这一行原本写在模块级，迁移之后它拿到的是降级值 `""`：于是下面所有
+ * 「存进去能读回来」都写在同一个空键上，彼此覆盖、各自绿。
+ * 薄壳的降级把失败变得安静，测试就得自己把顺序扎住。
+ */
+let KEY: string;
+beforeAll(() => {
+  KEY = scoreProgressKey(null, "花非花", 12);
+  expect(KEY).not.toBe("");
+});
 
 describe("档位", () => {
   beforeEach(() => {
@@ -30,6 +50,12 @@ describe("档位", () => {
     for (let i = 1; i < TEMPO_LADDER.length; i++) {
       expect(TEMPO_LADDER[i] - TEMPO_LADDER[i - 1]).toBeCloseTo(0.1, 6);
     }
+  });
+
+  it("按钮表与核心的档梯逐项一致——抄错一份不该靠人眼发现", () => {
+    // 上面那条比对的是「等距」，就算整条表往上挪 0.1 也照样绿；
+    // 这一条拿核心的 `TEMPO_LADDER` 做真值。
+    expect(coreTempoLadder()).toEqual([...TEMPO_LADDER]);
   });
 
   it("下一档从第一个更大的算起——旧数据 0.75 要跳 0.8，不能退回 0.7", () => {
@@ -49,6 +75,9 @@ describe("档位", () => {
     expect(nearestTempo(0.74)).toBe(0.7);
     expect(nearestTempo(0.76)).toBe(0.8);
     expect(nearestTempo(3)).toBe(1);
+    // 0.65 看着在正中间，但 `0.7 - 0.65 < 0.65 - 0.6`（浮点表示所限）→ 0.7。
+    // 断言它等于核心的行为，而不是等于「数学上应该」的答案。
+    expect(nearestTempo(0.65)).toBe(0.7);
   });
 });
 
@@ -73,9 +102,7 @@ describe("谱的身份", () => {
   });
 
   it("音数变了就是另一份进度——谱改了，旧成绩不许挂在新的句上", () => {
-    expect(scoreProgressKey(null, "花非花", 12)).not.toBe(
-      scoreProgressKey(null, "花非花", 13),
-    );
+    expect(scoreProgressKey(null, "花非花", 12)).not.toBe(scoreProgressKey(null, "花非花", 13));
   });
 });
 
@@ -155,5 +182,52 @@ describe("卡点句", () => {
   it("零档位不算卡住——那是没走到过，不是走到了但抖", () => {
     expect(stickingPoints(["a"], { a: 0 })).toEqual([]);
     expect(stickingPoints([], {})).toEqual([]);
+  });
+});
+
+/**
+ * 薄壳的降级契约：口径全在核心，核心说「这个输入不合法」时薄壳必须朝
+ * **「没练过」** 一侧退化，而不是把异常扔给面板。
+ *
+ * 这里的错输入用 `NaN` / 错类型造：`JSON.stringify(NaN)` 是 `null`，
+ * 反序列化成 `f64` 当场失败，正好就是「核心报错」那条路径。
+ *
+ * 降级方向的理由：整套 UI 的风险不是「少报」，而是「假报」。
+ * 凭空画出一根「已到原速」的朱砂线，比让人从最慢一档重新试一遍伤人。
+ */
+describe("核心报错时朝「没练过」退化", () => {
+  it("过关判定与下一档退化成「未过关 / 没有下一档」", () => {
+    expect(isCleared(Number.NaN)).toBe(false);
+    expect(nextTempo(Number.NaN)).toBeNull();
+    // 吸附失败时原样返回，不自作主张抬到某一档
+    expect(nearestTempo(Number.NaN)).toBeNaN();
+  });
+
+  it("谱的身份退化成空键——空键从来没被写过，读回的是空进度", () => {
+    const key = scoreProgressKey(null, undefined as unknown as string, 3);
+    expect(key).toBe("");
+    expect(readProgress(key)).toEqual({});
+  });
+
+  it("记成绩失败时返回原对象：不覆盖已有记录、也不引发重渲染", () => {
+    const prev: PhraseProgress = { s1: 0.8 };
+    const next = recordTempo(prev, "s1", Number.NaN);
+    expect(next).toBe(prev);
+  });
+
+  it("合练退回手选档位：那是人刚刚亲手拨上去的", () => {
+    expect(joinTempo(Number.NaN, 1, 0.6)).toBe(0.6);
+  });
+
+  it("计数退化成 0，下一句指向第一句", () => {
+    const broken = { a: "0.8" } as unknown as PhraseProgress;
+    expect(clearedCount(undefined as unknown as string[], {})).toBe(0);
+    expect(nextUnclearedIndex(["a", "b"], broken)).toBe(0);
+    // 真没有句子时仍然是 null，不会凭空指一个不存在的下标
+    expect(nextUnclearedIndex([], broken)).toBeNull();
+  });
+
+  it("卡点列表退化成空：编不出理由的「卡住」没有可用价值", () => {
+    expect(stickingPoints(["a"], { a: "0.8" } as unknown as PhraseProgress)).toEqual([]);
   });
 });

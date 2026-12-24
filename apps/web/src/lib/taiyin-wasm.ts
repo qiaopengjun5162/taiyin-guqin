@@ -311,12 +311,43 @@ export interface PhraseSpan {
   stats: PathStats;
 }
 
+/**
+ * 编排环排不出落点的原因。**有限枚举**，与 Rust `jianpu::ArrangeReject` 同名同值。
+ *
+ * 界面「该退给谁改」这句话必须由原因决定，不能让模型现编：
+ * 编出来的解释听上去顺，用户就照着改一个其实没问题的音。
+ */
+export type ArrangeReject = "no_candidate" | "target_octave_unreachable";
+
+/** 编排环的一个留白。 */
+export interface ArrangeIssue {
+  /**
+   * **传入 `notes` 的下标**（即可弹音序列），不是原曲下标。
+   *
+   * 这是全项目最容易错的一位：`unplaced[].index` 数的是编排看到的音，
+   * 归位与适配器报的 `index` 数的是原曲的音。中间隔着一层 `filter(Boolean)`。
+   * 换算见 `notation.ts::buildAttribution`。
+   */
+  index: number;
+  /** 那个音的简谱记号，核心原样带回，供界面直接写「第 N 个音 5」。 */
+  number: number;
+  octave: number;
+  reason: ArrangeReject;
+}
+
 /** 全局指法编排结果。候选与选中项出自同一次计算，索引天然对齐。 */
 export interface JianpuArrangement {
   /** 每个音的候选减字（被选中的那一个恒排首位）。 */
   candidates_per_note: import("./generated/taiyin").JianziCandidate[][];
   /** 每个音选中的候选下标；该音无合法落点时为 null。 */
   selections: (number | null)[];
+  /**
+   * 排不出落点的音，为什么排不出。与 `selections` 里的 null 一一对应。
+   *
+   * 少了它，谱面留白就没有解释；多了它，用户会去改一个其实排得出来的音。
+   * `arrangeTranscript` 会把这条对齐关系当契约校验，不匹配就整份不显示。
+   */
+  unplaced: ArrangeIssue[];
   /** 整句总代价，越小越顺。 */
   total_cost: number;
   /** 编排结果的活动量。 */
@@ -372,6 +403,9 @@ function parseArrangement(rawText: string): JianpuArrangement {
   return {
     candidates_per_note: raw.candidates_per_note ?? [],
     selections: raw.selections ?? [],
+    // 旧 wasm 没有这个字段时补空数组：这里不猜原因，交给 arrangeTranscript
+    // 用「null 数 == unplaced 数」判定，对不上就整份不显示。
+    unplaced: (raw.unplaced ?? []) as ArrangeIssue[],
     total_cost: raw.total_cost ?? 0,
     stats: normalizeStats(raw.stats),
     greedy_stats: normalizeStats(raw.greedy_stats),

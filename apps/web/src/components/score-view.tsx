@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { NoteColumn, Duration, LianmeiKind } from "@/lib/types";
 import { getRhythmLineCount } from "@/lib/jianzi";
 import {
@@ -50,8 +50,10 @@ export function ScoreView({
   onEdit,
   onSeekLyric,
   onChangeDuration,
+  showNoteIndex = true,
   editingIndex,
   playingIndex,
+  printHeadings,
 }: {
   notes: NoteColumn[];
   beatsPerBar?: number;
@@ -62,8 +64,24 @@ export function ScoreView({
   onSeekLyric?: (index: number) => void;
   /** 左右拖动音符改时值；不传则不可拖（例如播放中）。 */
   onChangeDuration?: (index: number, value: DurationValue) => void;
+  /**
+   * 音符列肩上那个 8px 小序号。
+   *
+   * 默认显示：编辑时「第几个音」有用（改时值、定位都要能对上号）。
+   * 但样品/导出一类的**阅读态**该传 false——谱子上给每个音编号，
+   * 是编辑器的事，不是乐谱的事；它也是首屏唯一低于 10px 的可见文字。
+   */
+  showNoteIndex?: boolean;
   editingIndex?: number | null;
   playingIndex?: number | null;
+  /**
+   * 纸上要印的段头（`noteIndex → "一、入慢"`）。
+   *
+   * 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算出来
+   * （`sectionHeadingsByNote`），组件自己不产段号、也不抄一张编号表。
+   * 不给或引擎未就绪就退化为「只有段名」。
+   */
+  printHeadings?: ReadonlyMap<number, string>;
 }) {
   /*
    * 空谱：什么都不画。
@@ -98,9 +116,7 @@ export function ScoreView({
     // 组尾：下一个音不在同一组里（或已到末尾）。连音线只画到组尾为止。
     const next = notes[index + 1];
     const isLastInGroup =
-      !role ||
-      !next?.lianmei ||
-      next.lianmei.headId !== note.lianmei?.headId;
+      !role || !next?.lianmei || next.lianmei.headId !== note.lianmei?.headId;
     return (
       <NoteColumnView
         key={note.id}
@@ -113,6 +129,7 @@ export function ScoreView({
         // 播放中禁止拖动：时值一变，正在跑的音符时间表就失效了，播放器会走音
         onChangeDuration={playingIndex != null ? undefined : onChangeDuration}
         lianmei={role ? { ...role, isLast: isLastInGroup } : null}
+        showIndex={showNoteIndex}
         tieGap={gap}
         isEditing={editingIndex === index}
         isPlaying={playingIndex === index}
@@ -132,28 +149,62 @@ export function ScoreView({
     bars.forEach((bar, barIndex) => {
       // 最后一节后面不画线：谱尾多一根竖线不像谱，像表格没画完
       if (barIndex > 0) flat.push(<BarLine key={`bar-${barIndex}`} />);
-      bar.notes.forEach((note, i) =>
-        flat.push(renderColumn(note, bar.startIndex + i)),
-      );
+      bar.notes.forEach((note, i) => {
+        const index = bar.startIndex + i;
+        const label = sectionLabel(note);
+        // 段头通栏：flex-wrap 里占满一整行，下一音自然另起一行
+        if (label)
+          flat.push(
+            <SectionHeading
+              key={`sec-${index}`}
+              label={label}
+              printed={printHeadings?.get(index)}
+            />,
+          );
+        flat.push(renderColumn(note, index));
+      });
     });
     return shell(flat);
   }
 
   // ── 小节换行 / 等宽小节：小节是原子单位，整节换行 ──
   return shell(
-    bars.map((bar, barIndex) => (
-      <BarGroup
-        key={`bar-group-${barIndex}`}
-        bar={bar}
-        // 等宽档交给 grid 的列宽决定，bar 自己撑满整列——这样右边缘才齐到页边
-        fill={layout === "equal"}
-        gap={gap}
-        isLast={barIndex === bars.length - 1}
-        equal={layout === "equal"}
-      >
-        {bar.notes.map((note, i) => renderColumn(note, bar.startIndex + i))}
-      </BarGroup>
-    )),
+    bars.flatMap((bar, barIndex) => {
+      /*
+       * 段头画在「含段首那一音的小节」之前，不插到小节内部：
+       * 小节是不可拆的原子，拆开它画一条通栏线，就把一整节劈成两半。
+       * 代价是段头可能比段首那一音早半个小节出现——比起把谱拆碎，这更合细看。
+       */
+      const headAt = bar.notes.findIndex((note) => note.section);
+      const head = headAt >= 0 ? bar.notes[headAt] : null;
+      const label = head ? sectionLabel(head) : null;
+      const printed =
+        headAt >= 0 ? printHeadings?.get(bar.startIndex + headAt) : undefined;
+      const group = (
+        <BarGroup
+          key={`bar-group-${barIndex}`}
+          bar={bar}
+          // 等宽档交给 grid 的列宽决定，bar 自己撑满整列——这样右边缘才齐到页边
+          fill={layout === "equal"}
+          gap={gap}
+          isLast={barIndex === bars.length - 1}
+          equal={layout === "equal"}
+        >
+          {bar.notes.map((note, i) => renderColumn(note, bar.startIndex + i))}
+        </BarGroup>
+      );
+      if (!label) return [group];
+      return [
+        <Fragment key={`sec-${barIndex}`}>
+          <SectionHeading
+            label={label}
+            printed={printed}
+            grid={layout === "equal"}
+          />
+        </Fragment>,
+        group,
+      ];
+    }),
   );
 }
 
@@ -399,6 +450,53 @@ function ScoreShell({
   );
 }
 
+/** 段头上的文字：有段名就写段名，没写就用「段」占位。 */
+function sectionLabel(note: NoteColumn): string | null {
+  if (!note.section) return null;
+  return note.section.title?.trim() || "段";
+}
+
+/**
+ * 段头 —— 一段开始的地方。
+ *
+ * 屏幕上只写段名、不写段号「一、二、三」：编号的算法在核心
+ * （`score_text.rs::chinese_ordinal`），屏幕上再抄一份，同一张表就有两个副本。
+ *
+ * 纸上是另一回事：印出来的谱是**给别人照着弹**的，「第二段」得能一眼点到。
+ * 所以打印时把核心算好的段号印上（`printed`），屏幕文案同时隐藏。
+ * 段号仍然只有一份——它从核心来，不在这里算。
+ */
+function SectionHeading({
+  label,
+  printed,
+  grid,
+}: {
+  label: string;
+  printed?: string;
+  grid?: boolean;
+}) {
+  return (
+    <div
+      data-section-heading
+      style={
+        grid ? { gridColumn: "1 / -1" } : { flex: "0 0 100%", width: "100%" }
+      }
+      className="flex items-center gap-2 pb-0.5 pt-1"
+    >
+      <span className="h-px flex-1 bg-amber-700/20" />
+      <span className="whitespace-nowrap text-[11px] tracking-[0.18em] text-amber-800/70">
+        {printed && (
+          <span data-section-heading-print className="hidden print:inline">
+            {printed}
+          </span>
+        )}
+        <span className={printed ? "print:hidden" : undefined}>{label}</span>
+      </span>
+      <span className="h-px flex-1 bg-amber-700/20" />
+    </div>
+  );
+}
+
 /** 小节线 —— 竖直分隔符。 */
 function BarLine() {
   return (
@@ -428,6 +526,7 @@ function NoteColumnView({
   tieGap,
   isEditing,
   isPlaying,
+  showIndex = true,
 }: {
   note: NoteColumn;
   index: number;
@@ -442,6 +541,8 @@ function NoteColumnView({
   tieGap?: number;
   isEditing?: boolean;
   isPlaying?: boolean;
+  /** 是否画列首那个 8px 序号（阅读态不画，见 ScoreView 的 showNoteIndex）。 */
+  showIndex?: boolean;
 }) {
   const { jianzi } = note;
 
@@ -462,11 +563,11 @@ function NoteColumnView({
   // 播放时把当前音符列滚动进视野，长曲不跟丢（仅在浏览器支持 scrollIntoView 时）
   const columnRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (
-      isPlaying &&
-      typeof columnRef.current?.scrollIntoView === "function"
-    ) {
-      columnRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (isPlaying && typeof columnRef.current?.scrollIntoView === "function") {
+      columnRef.current.scrollIntoView({
+        block: "nearest",
+        behavior: "smooth",
+      });
     }
   }, [isPlaying]);
 
@@ -563,10 +664,12 @@ function NoteColumnView({
         </span>
       )}
 
-      {/* 序号 */}
-      <span className="text-[8px] text-stone-400/40 mb-0.5 leading-none">
-        {index + 1}
-      </span>
+      {/* 序号：屏幕上的定位刻度（「第 4 个音」），照着弹的纸上不需要它。 */}
+      {showIndex && (
+        <span className="mb-0.5 text-[8px] leading-none text-stone-400/40 print:hidden">
+          {index + 1}
+        </span>
+      )}
 
       {/*
        * 联袂连音线挂在这一块的下沿（简谱 + 减字 + 节奏），而不是整列的下沿：
@@ -594,7 +697,9 @@ function NoteColumnView({
           onMouseEnter={() => setLinkHover("jianpu")}
           onMouseLeave={() => setLinkHover(null)}
           className={`rounded transition-shadow ${
-            linkHover === "jianzi" ? "ring-1 ring-amber-400/60 bg-amber-50/40" : ""
+            linkHover === "jianzi"
+              ? "ring-1 ring-amber-400/60 bg-amber-50/40"
+              : ""
           }`}
         >
           <JianpuView note={note} />
@@ -611,7 +716,9 @@ function NoteColumnView({
            * 改成 flex 容器后宿主高就等于块高，两条渲染路径一起收紧。
            */
           className={`flex justify-center rounded transition-shadow ${
-            linkHover === "jianpu" ? "ring-1 ring-amber-400/60 bg-amber-50/40" : ""
+            linkHover === "jianpu"
+              ? "ring-1 ring-amber-400/60 bg-amber-50/40"
+              : ""
           }`}
         >
           {/*

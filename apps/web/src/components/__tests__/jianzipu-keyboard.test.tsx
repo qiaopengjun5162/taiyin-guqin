@@ -7,7 +7,15 @@
  * 单测只能靠模拟真实点击路径。这里按用户实际成谱的顺序走：
  * 选音色 → 选指法/徽位/弦序 → 确认 → 校验吐出的 NoteColumn。
  */
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  beforeAll,
+} from "vitest";
 import { render, fireEvent, screen, act } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { readFileSync } from "node:fs";
@@ -68,7 +76,9 @@ function option(
   label: string,
   name: string,
 ): HTMLElement {
-  const buttons = Array.from(section(container, label).querySelectorAll("button"));
+  const buttons = Array.from(
+    section(container, label).querySelectorAll("button"),
+  );
   const exact = buttons.find((b) => (b.textContent ?? "") === name);
   const prefixed = buttons.find((b) => (b.textContent ?? "").startsWith(name));
   const btn = exact ?? prefixed;
@@ -97,9 +107,11 @@ describe("JianzipuKeyboard", () => {
     expect(() => section(container, "徽位")).toThrow();
     expect(() => section(container, "分")).toThrow();
 
-    // 默认进入「琴艺 · 指法」页签
-    const fingerTab = screen.getByRole("button", { name: "琴艺 · 指法" });
-    expect(fingerTab.className).toContain("bg-stone-800");
+    // 部件面板默认收起：首屏只留音色 + 输入框，不把人埋进四十多个按键
+    const panel = screen
+      .getByText(/按部件点选/)
+      .closest("details") as HTMLDetailsElement;
+    expect(panel.open).toBe(false);
   });
 
   it("选齐右手与弦序后可以确认，并吐出完整 NoteColumn", () => {
@@ -182,12 +194,16 @@ describe("JianzipuKeyboard", () => {
 
     pick(container, "音色", "按");
     pick(container, "走手音", "注");
-    expect(option(container, "走手音", "注").className).toContain("bg-amber-700");
+    expect(option(container, "走手音", "注").className).toContain(
+      "bg-amber-700",
+    );
 
     pick(container, "音色", "泛");
     pick(container, "音色", "按");
     // 回到按音时不该还留着「注」
-    expect(option(container, "走手音", "注").className).not.toContain("bg-amber-700");
+    expect(option(container, "走手音", "注").className).not.toContain(
+      "bg-amber-700",
+    );
   });
 
   // 急 与绰/注 共用字体里的同一个槽位，但读法不同：界面分「走手音」「弹法」两组，
@@ -205,7 +221,9 @@ describe("JianzipuKeyboard", () => {
     pick(container, "走手音", "绰");
     pick(container, "弹法", "急");
     // 同一个槽位，互斥：绰 被顶掉
-    expect(option(container, "走手音", "绰").className).not.toContain("bg-amber-700");
+    expect(option(container, "走手音", "绰").className).not.toContain(
+      "bg-amber-700",
+    );
     expect(option(container, "弹法", "急").className).toContain("bg-amber-700");
 
     pick(container, "左手", "大");
@@ -239,9 +257,7 @@ describe("JianzipuKeyboard", () => {
     expect(section(container, "左手")).toBeTruthy();
     expect(section(container, "徽位")).toBeTruthy();
     expect(section(container, "分")).toBeTruthy();
-    expect(container.textContent).toContain(
-      "还需要：点下面的",
-    );
+    expect(container.textContent).toContain("还需要：点下面的");
   });
 
   it("从按音切回散音会清掉左手指法与徽分", () => {
@@ -293,20 +309,15 @@ describe("JianzipuKeyboard", () => {
     });
   });
 
-  it("乐理页签可以设置简谱、八度、附点与时值", () => {
+  it("乐理与指法同屏：简谱、八度、附点、时值都能设", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "乐理 · 时值" }));
-    // 指法区被替换掉
-    expect(() => section(container, "音色")).toThrow();
 
     pick(container, "简谱", "3");
     pick(container, "八度", "高");
     fireEvent.click(screen.getByRole("button", { name: "— 关闭" }));
     pick(container, "时值", "八分");
 
-    fireEvent.click(screen.getByRole("button", { name: "琴艺 · 指法" }));
     pick(container, "右手", "勹");
     pick(container, "弦序", "五");
     fireEvent.click(confirmBtn());
@@ -322,11 +333,9 @@ describe("JianzipuKeyboard", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "乐理 · 时值" }));
     pick(container, "八度", "高");
     pick(container, "八度", "高");
 
-    fireEvent.click(screen.getByRole("button", { name: "琴艺 · 指法" }));
     pick(container, "右手", "勹");
     pick(container, "弦序", "五");
     fireEvent.click(confirmBtn());
@@ -357,7 +366,9 @@ describe("JianzipuKeyboard", () => {
       <JianzipuKeyboard onAppend={onAppend} defaultNote={original} />,
     );
 
-    const update = screen.getByRole("button", { name: "更新" }) as HTMLButtonElement;
+    const update = screen.getByRole("button", {
+      name: "更新",
+    }) as HTMLButtonElement;
     expect(update.disabled).toBe(false);
 
     // 改一处再重置，应恢复原值
@@ -375,7 +386,7 @@ describe("JianzipuKeyboard", () => {
     expect(note.duration).toBe("八分");
   });
 
-  it("拼音模式预填当前减字文本", () => {
+  it("编辑模式把原字预填进输入框（改的时候看得见改的是什么）", () => {
     const original: NoteColumn = {
       id: "x",
       jianpuNumber: null,
@@ -395,53 +406,22 @@ describe("JianzipuKeyboard", () => {
     };
     const { container } = render(<JianzipuKeyboard defaultNote={original} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
+    const input = container.querySelector("input") as HTMLInputElement;
     expect(input.value).toBe("散勾五");
   });
 
-  it("拼音候选词点击后替换当前 token", () => {
-    const { container } = render(<JianzipuKeyboard />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "da" } });
-
-    // da → 大 / 丁
-    expect(screen.getByRole("button", { name: "大" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "丁" }));
-
-    expect(input.value).toBe("丁 ");
-  });
-
-  it("空格选择首个候选，方向键 + 回车选择指定候选且不提交", () => {
+  // 汉字是「这个框还认的另一种写法」，不是另一个模式：同一个框、同一个回车。
+  it("汉字写法进同一个框：不自动成字，回车才入谱", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
 
-    fireEvent.change(input, { target: { value: "da" } });
-    fireEvent.keyDown(input, { key: " " });
-    expect(input.value).toBe("大 ");
+    const input = container.querySelector("input") as HTMLInputElement;
 
-    fireEvent.change(input, { target: { value: "da" } });
-    // 初始 -1 → 下移一次到第 0 项（大）→ 再下移到第 1 项（丁）
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(input.value).toBe("丁 ");
-
-    // 候选词选择走的是替换 token，不是成谱提交
-    expect(onAppend).not.toHaveBeenCalled();
-  });
-
-  it("回车提交汉字解析结果，并清空输入", () => {
-    const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
-
+    // 手写句子里到处都是「大」这种不完整的字，不能打满即成字
     fireEvent.change(input, { target: { value: "散勾五" } });
+    expect(onAppend).not.toHaveBeenCalled();
+    expect(input.value).toBe("散勾五");
+
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onAppend).toHaveBeenCalledTimes(1);
@@ -452,59 +432,52 @@ describe("JianzipuKeyboard", () => {
     expect(input.value).toBe("");
   });
 
-  it("纯拼音解析不出减字时不追加空谱字，输入保留", () => {
-    const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
-
-    fireEvent.change(input, { target: { value: "da gou" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-
-    expect(onAppend).not.toHaveBeenCalled();
-    expect(input.value).toBe("da gou");
-  });
-
   // 打字打谱最怕「回车没反应」：读不懂要说话，别静默丢弃。
-  it("纯拼音回车给出提示，不只留在输入框里", () => {
-    const { container } = render(<JianzipuKeyboard />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
-
-    fireEvent.change(input, { target: { value: "da gou" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-
-    expect(container.textContent).toContain("先把拼音选成汉字");
-  });
-
-  it("汉字写不完整时不追加谱字，并说明缺什么", () => {
+  it("汉字写不全时不当场入谱，回车说清楚该写成什么样", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
 
-    // 缺弦序，isComplete 不成立
+    const input = container.querySelector("input") as HTMLInputElement;
+
+    // 缺弦序：parseJianziText 拿不到完整状态，不会返回半残对象
     fireEvent.change(input, { target: { value: "大九勾" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onAppend).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("没读懂这个谱字");
+    expect(container.textContent).toContain("这个谱字还没写全");
+    // 输入保留：让人在原串上补，而不是重敲一遍
+    expect(input.value).toBe("大九勾");
   });
 
-  it("拼音为空时提交按钮禁用", () => {
-    render(<JianzipuKeyboard />);
-    fireEvent.click(screen.getByRole("button", { name: "拼音" }));
+  it("缩写没打满就回车，指出下一个该打哪个槽位", () => {
+    const onAppend = vi.fn();
+    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
 
-    const submit = screen.getByRole("button", { name: "提交" }) as HTMLButtonElement;
+    pick(container, "音色", "按");
+    const input = container.querySelector("input") as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: "djg" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(onAppend).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("还差：");
+    expect(container.textContent).toContain("弦序");
+  });
+
+  it("输入为空时「入谱」禁用", () => {
+    render(<JianzipuKeyboard />);
+
+    const submit = screen.getByRole("button", {
+      name: "入谱",
+    }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
   });
 
-  // ── 连打（键盘盲打）──
+  // ── 缩写直打（它已经不是一个模式，就是这个框的默认行为）──
 
-  it("连打模式：散音打 g4 自动成「勾四」并清空输入", () => {
+  it("散音打 g4 自动成「勾四」并清空输入", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "连打" }));
 
     const input = container.querySelector("input") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "g4" } });
@@ -517,10 +490,10 @@ describe("JianzipuKeyboard", () => {
     expect(input.value).toBe("");
   });
 
-  it("连打模式：按音打 djg4 成「大九勾四」，未打满前不成字", () => {
+  it("按音打 djg4 成「大九勾四」，未打满前不成字", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "连打" }));
+
     pick(container, "音色", "按");
 
     const input = container.querySelector("input") as HTMLInputElement;
@@ -537,10 +510,9 @@ describe("JianzipuKeyboard", () => {
     expect(note.jianzi.stringNumber).toBe("四");
   });
 
-  it("连打模式：Esc 清空当前未完成的输入", () => {
+  it("Esc 清空当前未完成的输入", () => {
     const onAppend = vi.fn();
     const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-    fireEvent.click(screen.getByRole("button", { name: "连打" }));
 
     const input = container.querySelector("input") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "dj" } });
@@ -553,11 +525,11 @@ describe("JianzipuKeyboard", () => {
 });
 
 /**
- * 轻用场景闭环：最快的录字方式是连打，而连打「打满即入谱、输入框立刻清空」。
- * 若「我的减字」只挂在预览区（连打时不渲染），或者拿不到刚打完的那个字，
- * 「敲一个字 → 存成 PNG 贴笔记」这条路就是断的，对外文案也会变成虚假宣传。
+ * 轻用场景闭环：最快的录字方式是缩写直打，而它「打满即入谱、输入框立刻清空」。
+ * 若「我的减字」拿不到刚打完的那个字，「敲一个字 → 存成 PNG 贴笔记」这条路就是断的，
+ * 对外文案也会变成虚假宣传。
  */
-describe("JianzipuKeyboard · 连打存图闭环", () => {
+describe("JianzipuKeyboard · 存图闭环", () => {
   // __reset... 会通知 useSyncExternalStore 的订阅者，组件还挂载时要用 act 包住，
   // 否则 React 报「update was not wrapped in act」的噪声（不影响断言，但会污染输出）。
   beforeEach(() => {
@@ -574,34 +546,53 @@ describe("JianzipuKeyboard · 连打存图闭环", () => {
     });
   });
 
-  it("连打模式也有「我的减字」，且刚打完的字能存成图 / 矢", () => {
+  it("「我的减字」在部件面板里，刚打完的字能存成图 / 矢", () => {
     const { container } = render(<JianzipuKeyboard />);
-    fireEvent.click(screen.getByRole("button", { name: "连打" }));
 
-    // 原先这块挂在预览区里，连打模式下整块消失 → 存图入口根本看不见
+    // 它原本占着录入区一整块版面；现在跟着「正在拼的那个字」进了面板，
+    // 首屏看不见，要存时一展开就在手边。
     expect(screen.getByText(/我的减字/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "存为常用" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "存为常用" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
 
     const input = container.querySelector("input") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "g4" } });
 
-    // 打满即入谱，但字必须留在「我的减字」里，否则「存为常用」永远点不动
-    expect((screen.getByRole("button", { name: "存为常用" }) as HTMLButtonElement).disabled).toBe(false);
+    // 打满即入谱、输入框清空，但那个字必须留在「我的减字」里，
+    // 否则「存为常用」永远点不动
+    expect(
+      (screen.getByRole("button", { name: "存为常用" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "存为常用" }));
 
     expect(screen.getByRole("button", { name: /存为图片/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /存为矢量图/ })).toBeTruthy();
   });
 
-  it("连打教程给一句话 + 两个例子 + 一条消歧，不摆七行表", () => {
+  it("上手引导只有一句示例，不摆术语表", () => {
     render(<JianzipuKeyboard />);
-    fireEvent.click(screen.getByRole("button", { name: "连打" }));
 
-    expect(screen.getByText(/按书写顺序打，打满自动成字/)).toBeTruthy();
-    expect(screen.getByText(/分位要带 f/)).toBeTruthy();
-    expect(screen.getByPlaceholderText("例：g4 · sg3")).toBeTruthy();
+    /*
+     * 这条闸门守的是「空闲态只许说一句话」。2026-12-03 把这句话换掉之后，
+     * 断言跟着换，并且**加严**：旧文案里的五个术语（书写顺序 / 自动成字 /
+     * s·f·a / 分位 / 裸数字）现在必须一个都不在空闲态出现，只能在折起的速查里。
+     */
+    expect(
+      screen.getByText(/汉字或缩写都行：大九勾四，也可以打 djg4/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/按书写顺序打/)).toBeNull();
+    expect(screen.queryByText(/分位要带 f/)).toBeNull();
+    expect(screen.queryByText(/裸数字是徽位/)).toBeNull();
+    // 两个例子就在占位符里：缩写与汉字各一个，不会歧义「到底用哪个」
+    expect(
+      screen.getByPlaceholderText("例：g4 · d9g4 · 大九勾四"),
+    ).toBeTruthy();
     // 完整规则仍可查，但不挤在首屏
-    expect(screen.getByText(/连打速查表/)).toBeTruthy();
+    expect(screen.getByText(/写法速查/)).toBeTruthy();
+    expect(screen.queryByText(/连打速查表/)).toBeNull();
   });
 });
 
@@ -616,7 +607,9 @@ describe("吟猱族分组（字体挂字尾的 18 个记号）", () => {
     expect(group.querySelectorAll("button")).toHaveLength(18);
 
     pick(container, "吟猱", "细吟");
-    expect(option(container, "吟猱", "细吟").className).toContain("bg-amber-700");
+    expect(option(container, "吟猱", "细吟").className).toContain(
+      "bg-amber-700",
+    );
     pick(container, "左手", "大");
     pick(container, "徽位", "九");
     pick(container, "右手", "勹");
@@ -632,11 +625,17 @@ describe("吟猱族分组（字体挂字尾的 18 个记号）", () => {
 
     pick(container, "走手音", "绰");
     pick(container, "吟猱", "定猱");
-    expect(option(container, "走手音", "绰").className).not.toContain("bg-amber-700");
-    expect(option(container, "吟猱", "定猱").className).toContain("bg-amber-700");
+    expect(option(container, "走手音", "绰").className).not.toContain(
+      "bg-amber-700",
+    );
+    expect(option(container, "吟猱", "定猱").className).toContain(
+      "bg-amber-700",
+    );
 
     pick(container, "弹法", "急");
-    expect(option(container, "吟猱", "定猱").className).not.toContain("bg-amber-700");
+    expect(option(container, "吟猱", "定猱").className).not.toContain(
+      "bg-amber-700",
+    );
     expect(option(container, "弹法", "急").className).toContain("bg-amber-700");
   });
 });

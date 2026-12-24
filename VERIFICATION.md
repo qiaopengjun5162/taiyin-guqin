@@ -40,21 +40,25 @@
 本项目的自动化闸门（细节见 `CLAUDE.md`「可核验策略」与 `CONTRIBUTING.md`）：
 
 | 闸门 | 形式 | 拦过什么（实例） |
-|------|------|------------------|
+| ------ | ------ | ------------------ |
 | 格式门 | `cargo fmt` 检查（CI + pre-commit） | `LlmConfig` base_url 单行格式不符 rustfmt |
 | 安全门 | `cargo audit` + `.cargo/audit.toml` 豁免政策（ADR-0003） | 2026-10-28 新披露的 11 个 advisory（quinn-proto / rustls / tokio 链） |
 | 构建 / 测试门 | `cargo nextest`（`--lib` 349 条 + 集成测试）+ 前端 `vitest`（1393 条 / 92 文件） | `waitFor` 不重试、`getByText` 多命中这类交互 bug |
 | 覆盖率门 | Rust `cargo llvm-cov nextest --lib --fail-under-lines 75`；前端 `vitest --coverage` 阈值（行 94 / 语句 91 / 分支 84 / 函数 92） | 2026-10-29 之前这两个数字**只上传 artifact、全程 `continue-on-error`**，等于没设防。⚠️ Rust 这条**只能以 CI 判定**：本机（macOS aarch64）会把更多行算进分母，同代码显示 ~56% 而 CI 84%，本地跑必假红（见 CLAUDE.md「覆盖率」节与 `scripts/coverage-local.mjs`） |
 | Lint 门 | 前端 `eslint --max-warnings 0`（2026-10-30 起） | 之前 warning 不算失败，`handlePlay` 未 `useCallback` 导致空格键监听每渲染重装的告警就这么溜过去 |
+| unsafe 安全前提门 | `clippy::undocumented_unsafe_blocks`（`[workspace.lints.clippy]`，随现有 `cargo clippy --all-targets --all-features --tests --benches -- -D warnings` 生效） | 2026-12-10 吸收自 assay 的 `check-unsafe`（例外必须留理由），但改用 Rust 官方 lint 而非自写登记表——理由写在 `// SAFETY:` 旁，删代码即删理由，不会长出「陈年垃圾场」。补了 4 处缺失前提（`gen_types.rs` 1、`db.rs` 3），变异实测「去掉 SAFETY 前缀 → 当场红，还原即绿」 |
+| 真浏览器冒烟门 | Playwright `scripts/smoke-browser.mjs`（CI web job，对着静态产物跑真浏览器断言；条数由脚本自己打印，2026-12-24 实测 51 条） | 假字「散四」、右侧导航 sticky 叠压、360px 滑杆溢出、手机键盘被推到 1128px（红了一个多月没人知道）——jsdom 结构性看不到 |
 | 部署门 | 前端静态导出 → GitHub Pages 构建 | 保证线上产物可构建 |
 | 流程门 | `build` + `Deploy` 两个 workflow **都绿** | 防止「只推了就说 CI 兜底」的假确认 |
+| 闸门覆盖门 | `verify-gate-coverage.mjs`（CI + `just verify-contracts`） | 2026-12-10 吸收自 assay 的 `gate-negative --coverage`：CI 每道闸门必须登记「靠什么证明会红」，新增没登记 / 登记了已摘 / 声称自测但 CI 没跑 / 自测空跑（脚本不认参数）/ 承诺引用不存在的闸门，六项机核；自身 6 条变异自证。这是 L-035「假绿闸门」的结构性防线 |
+| 策略锚点门 | `verify-agent-docs.mjs`（CI + `just verify-contracts`） | 2026-12-10 吸收自 assay 的 `check-invariants`：把 CLAUDE.md 关键「可核验策略」绑到源码 token，声明或实现任一漂移即红。当前锚定 SVG 降级两类条件 ↔ `jianzi-block.tsx::needsSvg`（修掉了文档里「泛音/打摘丁倽降级」的旧口径）；9 条变异含 2 条策略漂移自证 |
 | 识别 eval（手动） | `tools/eval-jianzi/` 42 条字体真字基线 + 扰动实验 | 视觉模型 exact 0% 的「模板坍缩」负结果；模板匹配 100% 的正结果 |
 | 运行探针（手动） | `/health`、`/translate/select` 启发式兜底、曲谱 CRUD 冒烟 | 确认连库、持久化、端到端真通 |
 
 ### 3.1 覆盖率基线（2026-10-30 实测，可复现）
 
 | 范围 | 行 | 分支 | 函数 | 语句 | 复现命令 |
-|------|----|------|------|------|----------|
+| ------ | ---- | ------ | ------ | ------ | ---------- |
 | Rust `--lib`（CI 闸门口径） | 74.74% | – | 78.51% | – | `cargo llvm-cov nextest --lib --summary-only` |
 | Rust `--workspace`（含 tests/ 集成测试） | 78.76% | – | 84.40% | – | `cargo llvm-cov nextest --workspace --summary-only` |
 | 前端 `src/{lib,components,app}` | 94.44% | 85.29% | 90.99% | 92.05% | `pnpm --filter web exec vitest run --coverage` |
@@ -93,7 +97,7 @@
 复现：`tools/eval-jianzi/sheet_eval.py synth / eval / curve / http-check`（合成谱图来自真字体渲染，非随手画方块）。
 
 | 指标 | 数字 | 复现命令 |
-|------|------|----------|
+| ------ | ------ | ---------- |
 | 切分结构正确（间隙 ≥0.2×字高） | 36/36 页 | `sheet_eval.py eval` |
 | 逐格 exact（间隙 ≥0.1，字高 56–96px 混合） | 99.0–99.5% | 同上 |
 | 逐格 exact（单字，字高 ≥72px） | **42/42 = 100%** | `sheet_eval.py curve --pool 42` |
@@ -108,6 +112,125 @@
 - **字体固有歧义 11 处已合并为等价写法**（一徽一分≡十一徽等 3 对轮廓完全相同 + md_N≡sm_N 光板数字 7 对）：任何算法都区分不开，命中任一等价写法计对，API 返回等价 truths。
 - 切分阈值（列/行 0.10×S 间隙容忍）按 213 真字实测内部白缝分布（列向 p99=2px、行向 max 0.36×字高）标定；改动 `sheet_segment.rs` 必须同步 `sheet_eval.py`（`http-check` 会逐格抓不一致）。
 
+### 3.3 IME 核心层（L2）验证基线（2026-12-20 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心单测（含 2 条 proptest） | **63 passed**（apply 幂等 / 快照 JSON 回放） | `cargo test -p taiyin-core --lib ime::` |
+| 核心 crate 全量 | **548 passed** | `cargo test -p taiyin-core` |
+| AC-1 三路径往返 | **100.0% (111/111)**（2026-12-24 黄金集扩真实曲后复测，见 §3.5） | `node scripts/verify-ime.mjs`（严格闸门） |
+| AC-2 误输拒绝 | **100.0% (9/9)** | 同上（非法集全部命中 `expectedBlock`） |
+| HTTP 契约夹具 | **4 passed** | `cargo test -p taiyin-core --test ime_http_contract_fixture` |
+| 跨平台字形（核心计划模式） | Font 109 / Svg 2；溢宽 1（V-051「大九勾四吟」1.25em；2026-12-24 起按「字尾吟猱 ≤1.3em」豁免并逐条打印，见 §3.5） | `node scripts/verify-ime-render.mjs` |
+| WASM 导出面 | **75**（新增 6 个 `ime_*`） | `node scripts/verify-wasm-exports.mjs` |
+| WASM 体积 | **768,861 B**；旧基线 651,892 B → **+17.95%** | `node scripts/verify-wasm-budget.mjs` |
+
+**变异验证（改坏→红，均已恢复）**：
+
+| 变异 | 触发的测试 |
+| --- | --- |
+| 去掉「半扶 / 半涓」保护（回到被「半」截成 fen） | `compound_half_fu/juan_is_right_action_not_fen` 红 |
+| 右手校验不再认全字写法（只认键盘偏旁） | `valid_entries_commit_through_hanzi_input` 红 |
+| 渲染降级漏掉「木」（只留「抹」） | `truth_table_matches_two_conditions` 红 |
+| 历史深度 32 → 16 | `depth_limit_is_32` 红 |
+
+**体积超标原因（诚实记录，不掩盖）**：+17.95% 超出 NFR-1 的 5%。新增 `ime/` 10 个模块、
+6 个 JSON 出口与 serde / ts-rs 派生表是真实代码增量；复核 `wasm-opt -Oz` 只能再省约 7KB，
+确认不是漏优化。已 `--update` 新基线（`scripts/wasm-budget.json`），M4/T-M4-07 再复核是否需裁数据。
+
+### 3.4 转谱产品化与 MusicXML 适配器（2026-12-21 实测）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心全量 | **556 passed**（新增 musicxml 8 + golden 3） | `cargo test -p taiyin-core` |
+| 适配器：主路径 / 休止对齐 / 时值舍入 | 绿 | `cargo test -p taiyin-core musicxml` |
+| 拒绝清单（多声部 / 连音 / 反复 / backup / 和弦 / 装饰 / 移调 / 调号变化） | 逐类一绿 | 同上 |
+| 3 首金标准 import→place→arrange | **3 passed** | `cargo test -p taiyin-core --test musicxml_golden` |
+| 前端相关 5 个测试文件 | **38 passed**（全量 130 文件 / 1708 条） | 见 `material/2026-12-21-转谱产品化.md` |
+| WASM 端到端（3 首金标准 import→place→arrange） | **3/3 绿** | `node scripts/verify-musicxml.mjs` |
+| WASM 导出 | **76**（新增 `notation_import_musicxml`） | `node scripts/verify-wasm-exports.mjs` |
+| WASM 体积 | 2,203,290 B 合计，预算内 | `node scripts/verify-wasm-budget.mjs` |
+| 冻结基线 | pages=12 / routes=36 / navTop=3 | `node scripts/verify-frozen-features.mjs` |
+
+**变异验证（改坏→红，均已恢复）**：
+
+| 变异 | 触发的测试 |
+| --- | --- |
+| `pitchesToSource` 把休止也收进去 | `g2_rest_and_dotted_keep_alignment` 红 |
+| 连音线不再拒绝 | `rejects_backup_forward_tie_chord_grace_repeat_transpose` 红 |
+| UI 吞掉 issues | `issues-panel.test.tsx` 红 |
+
+### 3.5 真实金标准 · 三环归因 · 渲染健康闸门（2026-12-24 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心全量 | **600 passed / 0 failed**（`--lib` 564，含 musicxml 13；8 个测试二进制） | `cargo test -p taiyin-core` |
+| MusicXML 金标准 | **10 passed**（构造 g1–g3 + 6 份真实琴曲夹具：《仙翁操》C/F 双调号对照、《捣衣》2 条、《花非花》《阳关三叠》《广陵散》各 1 条） | `cargo test -p taiyin-core --test musicxml_golden` |
+| 三环归因端到端 | **6 passed**（三跳映射 / 两族留白 / 下标不同源） | `cargo test -p taiyin-core --test attribution` |
+| WASM 端到端 | **11/11 绿**（含 `g4_three_rings` 踩两环、`g5_tie_reject` 适配器拒绝） | `node scripts/verify-musicxml.mjs` |
+| 减字黄金集（派生数据） | **111 合法 / 9 非法**；来源 = 示例曲谱 27 + 真实琴曲 34 + 字典 59 + 构造 4 | `node scripts/gen-ime-golden.mjs` |
+| 黄金集对账 | 逐字节一致 → **EXIT 0**；手改一条 → 结构化 diff + EXIT 1 | `node scripts/gen-ime-golden.mjs --check` |
+| 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
+| 渲染健康自测 | **18 项全过** | `node scripts/verify-ime-render.mjs --self-test` |
+| 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
+| 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
+| 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
+| WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |
+| WASM 体积（三份同源） | raw **813,300 B** / gzip -9 309,172 B / brotli 236,854 B；三份基线相等，预算内 | `node scripts/verify-wasm-budget.mjs` |
+| 探针产物对账 | 7 个校验器全过；`precheck` PASS 9 / WARN 2 / FAIL 0 | `just rebuild-probe-wasm`（建完自动跑 `just verify-artifacts`） |
+| 闸门覆盖登记 | **PASS 6 / FAIL 0**，自测 6/6 | `just verify-gate-coverage` |
+
+**体积基线为什么现在比「三份是否同尺寸」**（2026-12-24 二次踩坑补的）：
+`just build-wasm` 只刷 `apps/web` 两份，探针那份归 `rebuild-probe-wasm` 管。
+`44bcb1c` 之后 web 是 768,861 → 813,300，探针一直躺在 665,568（blob `f700056`），
+**每个产物只和自己的旧上限比，于是全都绿**；直到今天重建探针，它才撞出自己的旧上限
+（+22.2%）被 CI 拦下。修法不是「记得跑闸门」，而是让漂移自己露头：
+`evaluate()` 多一类 `desync`，三份尺寸不齐即红，且 `rebuild-probe-wasm` 建完就地跑
+`verify-artifacts`（fresh / exports / budget / probe 四条）。变异验证：裁掉探针 1 字节
+→ 红；把 665,568 的旧 blob 放回去（**这套产物在 12-20 的 CI 上是绿的**）→ 红；
+还原 `cmp` 一致 → 绿。见台账 L-058。
+
+**渲染健康闸门的判据（改这里必须同步本表）**：四种互斥结论
+`healthy | placeholder_hit | overflow | measure_failed`，阈值
+`OVERFLOW_EM = 1.05` / `PLACEHOLDER_EM = 2.0` / `TAIL_SLIDE_MAX_EM = 1.3`。
+默认**硬判红**（退出码 1）；字体未加载或环境不可用是退出码 **2**，不是绿。
+唯一豁免：**字尾吟猱族**（非绰/注/急）1.05~1.3em 的接尾宽度 —— 实测
+48 个有效右手 × 18 个记号 = 864/864 条恒为 1.25em 且**方块高度不变**，
+与「字体无此字」（`攴` 实测 4em）和「整字断成两截」（`大九六绰抹四` 实测 2em 高，
+已由 `MoWithSlide` 走 SVG）是三种不同的病。豁免行**照样逐条打印并进 JSON**，
+`--compare` 时两端豁免状态不一致也算不一致；占位字形与量不到宽度永不豁免。
+不降级到 SVG 的原因：`svg-jianzi-block.tsx` 的让位条件
+`hasTail = isFlatAction && isTailSlide` 只对「抹」实现，全类切过去会撞上
+「弦序粘住右下角记号」那个已知缺陷。真正修复（补连字或推广尾饰让位）留给渲染专项。
+
+**变异验证（改坏→红→还原→绿，均已恢复）**：
+
+| 变异 | 触发的测试 / 闸门 |
+| --- | --- |
+| `transposition_for_key` 位移恒为 0 | `real_xianweng_c_transposes_to_the_same_degrees`、`real_daoyi_blank_count_moves_with_the_key_frame` 红 |
+| `midi_to_jianpu` 半音静默吸附 | `g3_chromatic_*`、两条 `real_daoyi_*` 红 |
+| `pitches_to_source` 退化成顺序下标 | `g2_rest_and_dotted_keep_alignment`、`real_huafeihua_keeps_rest_alignment_at_full_length` 红 |
+| arrange 输出删掉 `unplaced` 字段 | `verify-musicxml.mjs` **11 条里 10 条红**（`g5_tie_reject` 在适配器环就被拒，不走 arrange）；还原后 11/11 绿 |
+| 夹具去掉一处 `<alter>-1</alter>` | 闸门 + 2 个 `real_daoyi_*` 红 |
+| `TAIL_SLIDE_MAX_EM` 1.3 → 1.0 | 闸门「判红口径 1 条」列出 V-051；自测红 |
+| `main` 尾部恢复「默认不判红」 | 同一批数据 **EXIT=0** —— 证明这个开关本身在被测 |
+| `verdictOf` ≥2em 返回 healthy | 自测 2 条红（占位判档、豁免不放行占位） |
+| `isTailSlideMark` 恒真 | 自测红（内折记号同宽度不该豁免） |
+| 手改 `ime-golden.json` 一条 | `--check` 打印结构化 diff（按文本键定位）+ EXIT 1 |
+| 黄金集生成时剔除真实曲减字入集 | 覆盖断言红：`✗ 减字状态覆盖不全：30/156`，打印的前 10 条缺失**全是 `real#`** |
+| 需求集不过 `normalizeState` | **仍绿 —— 这是一条无效变异**：`normalizeState` 对当前输入是恒等变换，挡不住它。如实记为「未证明」，不充数 |
+| 三页签 `id: "musicxml"` 写回 `"code"` | `translate-page.test.tsx` **3 条红**（唯一样本：点 A 出现 B） |
+| `importMusicXml` 去掉数组字段守卫 | `notation-import.test.ts` 2 条红（缺 `pitchesToSource` 仍返回对象） |
+
+⚠️ 表里的 `V-NNN` 是黄金集里的**序号**，不是稳定标识：夹具扩样会让它漂移
+（本轮 V-041 → V-051，同一条「大九勾四吟」）。引用样本时**带上减字文本**，别只引编号。
+
+**违反直觉处（别照旧直觉写文案）**：① 6 首真实琴曲只有《捣衣》产生归位留白，
+`unplaced` 全为 0 —— 编排环够不着的是**音域边界**（三种定弦给出同一集合），
+所以 `target_octave_unreachable` 是主形态、`no_candidate` 在真实曲目里几乎走不到；
+② 蕤宾调紧五弦的 ♯3 落在清角，**不是**半音越界；③ 同一批音高换调号后留白条数与位置都变
+（fifths=-1 得 2 条 @ {0,4}，fifths=-3 得 1 条 @ {9}），归因表因此不能说「这份谱有问题」。
+
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 
 1. **提交前必扫 diff**：`git status` / `git diff --stat`（diff hygiene）。防 `tsconfig.json` 被 `pnpm dev` 误改这类无关改动混入提交。
@@ -116,6 +239,7 @@
 4. **红灯归因三分类**：eval / env / model（代码），再决定动哪、是否需人裁定豁免。
 5. **eval 全过即收口**：不无限小步迭代（「一直在路上」）。
 6. **新测试必须亲手看它红一次**（变异验证）：写完断言后，故意把被测逻辑改坏（`if (!res.ok)` → `if (false)`、去掉 `content.trim().is_empty()` 守卫），确认测试**确实变红**，再改回来。理由很朴素——**一条从没红过的测试，等于没测**；绿得心安理得，往往是因为断言根本没碰到代码。这步 30 秒，比事后写复盘便宜得多。
+7. **收尾清单从 CI 反查，不从记忆列**：`grep -nE "run: |node scripts/" .github/workflows/build.yml` 得到闸门全集，逐条打勾。改过 Rust 源码或 release profile 时**必跑 `just rebuild-probe-wasm`**——`build-wasm` 只管 web 两份产物，探针那一份会安静地留在旧版本（见 `error-ledger.md` L-057，2026-11-08 曾漂移四天，2026-12-24 本地全绿仍被 CI 抓一次）。同一天第二次踩坑补上后半句：**光跑命令还不够，命令得自己验收**——`rebuild-probe-wasm` 现在建完即跑 `just verify-artifacts`（fresh / exports / budget / probe），不再靠人记得回头补跑（L-058）。
 
 ## 5. 反模式（Anti-patterns）
 
@@ -125,6 +249,10 @@
 - **橡皮章豁免**：`ignore all` 让 CI 绿但掩风险（须按 ADR-0003 逐项裁定）。
 - **跳过规划 / 设计思考**：因 Agent 能写代码就不在架构与边界上认真判断。
 - **把「快速确认」当成「不确认」**：信号没看就推进。
+- **按记忆列收尾清单**：本地十几道闸门全绿、push 后 CI 红在一条没跑过的探针闸门——那张清单测的是"我以为 CI 有哪些闸门"（L-057）。
+- **只让产物和自己的旧基线比**：每份拷贝各自"预算内"，三份却根本不同尺寸。同源的东西要横向比，不是纵向比（L-058）。
+- **把 env 红当成 eval 红排查**：零行 Rust 改动，`web` job 却死在 `Build WASM`——因为 CI 的 rust `stable` 在两次运行之间自己换代了（1.100.1 → 1.101.0）。CI 红而 diff 与失败层无关时，第一步是 `grep` 两次 job 日志里的工具链版本（`rustc` / `wasm-pack` / `wasm-opt` / runner image），不是重读自己的 commit（L-060）。
+- **把「真的看不见」当成「闸门坏了」**：一条老闸门在 main 上是绿的、在你的分支上红了，那是分支写坏了，不是量尺失准——先做基线比对再怀疑工具（L-061）。反例是 L-059：那条**从未执行过**的新闸门红得没有道理，红的是锚点不唯一。
 - **无限加功能 / 小步空转**：不到达条件不停手。
 
 ## 6. 与其他文档的关系

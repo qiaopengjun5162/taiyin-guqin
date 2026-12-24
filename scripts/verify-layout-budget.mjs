@@ -213,6 +213,15 @@ async function measureWidthTiers(page) {
   const select = page.locator(selector);
   if ((await select.count()) === 0) return null;
 
+  /*
+   * 行宽已收进「排版」抽屉（2026-12-03）。<details> 收起时里面的控件是
+   * display:none，`selectOption` 要元素可见，所以先只把那个抽屉打开。
+   */
+  await page.evaluate((sel) => {
+    const d = document.querySelector(sel)?.closest("details");
+    if (d) d.open = true;
+  }, selector);
+
   const options = await select.locator("option").evaluateAll((os) =>
     os.map((o) => ({ value: o.value, label: o.textContent?.trim() ?? "" })),
   );

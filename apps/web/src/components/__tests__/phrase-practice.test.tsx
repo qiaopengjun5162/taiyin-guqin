@@ -1,11 +1,19 @@
 /**
  * @vitest-environment jsdom
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeAll } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PhrasePractice } from "../phrase-practice";
+import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import type { ScorePhrase } from "@/lib/score-phrases";
 import { TEMPO_LADDER } from "@/lib/practice-progress";
+
+/**
+ * 这里断言的是「第几句到原速」这类读出来的状态，而判定已迁进 Rust：
+ * 不装载真实产物的话 `isCleared` 一律退化 `false`，整个面板会永远显示
+ * 「还没过关」，测试看着绿、实际什么都没测。
+ */
+beforeAll(loadRealWasm);
 
 const PHRASES: ScorePhrase[] = [
   { start: 0, end: 3, noteCount: 4, beats: 4 },
@@ -157,9 +165,7 @@ describe("PhrasePractice", () => {
 
   it("点开就停（一遍都没走完）不冒成绩，只提醒再点一次", () => {
     setup({ selectedIndex: 1, progress: {} });
-    expect(
-      screen.getByText("第 2 句还没走完一遍——再点一次它"),
-    ).toBeTruthy();
+    expect(screen.getByText("第 2 句还没走完一遍——再点一次它")).toBeTruthy();
     expect(screen.queryByText("再快一档")).toBeNull();
   });
 
@@ -178,7 +184,12 @@ describe("PhrasePractice", () => {
   });
 
   it("正在练的时候不给合练按钮——手上正走着，眼前不该冒出第二个开始", () => {
-    setup({ activeIndex: 1, pass: 1, selectedIndex: 1, progress: { [KEY_1]: 1 } });
+    setup({
+      activeIndex: 1,
+      pass: 1,
+      selectedIndex: 1,
+      progress: { [KEY_1]: 1 },
+    });
     expect(screen.queryByLabelText(/^连弹第/)).toBeNull();
   });
 
@@ -193,10 +204,16 @@ describe("PhrasePractice", () => {
       progress: { [KEY_0]: 0.9 },
     });
 
-    expect(screen.getByText("第 1+2 句 · 10 个位置 · 0.8× · 第 1/2 遍")).toBeTruthy();
+    expect(
+      screen.getByText("第 1+2 句 · 10 个位置 · 0.8× · 第 1/2 遍"),
+    ).toBeTruthy();
     // 两句都在响，就都点亮：只亮头一句，用户会以为后一句没放出来
-    expect(screen.getByLabelText("停止慢练第 1 句").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByLabelText("停止慢练第 2 句").getAttribute("aria-pressed")).toBe("true");
+    expect(
+      screen.getByLabelText("停止慢练第 1 句").getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen.getByLabelText("停止慢练第 2 句").getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 
   it("末句没有下一句，往前接上一句——跨的仍是它前面那个气口", () => {

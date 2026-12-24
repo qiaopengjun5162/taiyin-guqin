@@ -15,8 +15,8 @@ import {
   type JianpuTranslatorProps,
 } from "./jianpu-translator/types";
 
-export function JianpuTranslator({ onSelect }: JianpuTranslatorProps) {
-  const [mode, setMode] = useState<InputMode>("single");
+export function JianpuTranslator({ onSelect, defaultMode }: JianpuTranslatorProps) {
+  const [mode, setMode] = useState<InputMode>(defaultMode ?? "single");
   // 默认跟随当前曲谱的定弦：在工具栏选了慢角调，这里还按正调算，
   // 算出来的三弦会差半音——谱字看着对，弹出来是另一个音。
   const [override, setOverride] = useState<Tuning | null>(null);
@@ -33,7 +33,7 @@ export function JianpuTranslator({ onSelect }: JianpuTranslatorProps) {
   const unsupportedScoreTuning = !isArrangementTuning(scoreTuning);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-testid="jianpu-panel" className="flex flex-col gap-2">
       <div className="flex items-center gap-1">
         {[
           { key: "single", label: "单音" },
@@ -63,6 +63,9 @@ export function JianpuTranslator({ onSelect }: JianpuTranslatorProps) {
           ))}
         </select>
       </div>
+      <p className="text-[10px] leading-relaxed tracking-wider text-stone-500">
+        编排只支持正调 / 蕤宾调 / 慢角调（1=F 清乐七声）；清商、太簇、凄凉只用于存谱、调音与播放。
+      </p>
       {tuningMismatch && (
         <p
           role="status"

@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
-import { formatScoreAsText, downloadTextFile } from "../score-export";
+import { formatScoreAsText, downloadTextFile, sectionHeadingsByNote } from "../score-export";
 import { createEmptyState } from "@/lib/jianzi";
 import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import type { NoteColumn, JianziState } from "../types";
@@ -53,6 +53,104 @@ describe("formatScoreAsText", () => {
     const notes = [makeNote()];
     const text = formatScoreAsText(notes, { title: "测试曲" });
     expect(text.split("\n")[1]).toBe("");
+  });
+
+  it("题跋按传统次序印在谱头谱尾：别名 → 定弦 → 解题 …… 后记", () => {
+    const notes = [makeNote(), makeNote({ id: "note-2" })];
+    const text = formatScoreAsText(notes, {
+      title: "流水",
+      alias: "七十二滚拂",
+      tuning: "正调 · 1=F",
+      annotation: "据《天闻阁琴谱》。",
+      postscript: "句读从张子谦本。",
+    });
+    const lines = text.split("\n");
+    // 谱头照明代琴谱的次序：标题 → 别名 → 所用调 → 琴操解题，其后空一行
+    expect(lines.slice(0, 5)).toEqual([
+      "# 流水",
+      "别名：七十二滚拂",
+      "定弦：正调 · 1=F",
+      "解题：据《天闻阁琴谱》。",
+      "",
+    ]);
+    // 后记在「共 N 音」之后；谱是谱，题跋是题跋
+    expect(text.endsWith("共 2 音\n\n后记：句读从张子谦本。")).toBe(true);
+  });
+
+  it("题跋只有空白时等于没给（输出与从前逐字节相同）", () => {
+    const notes = [makeNote()];
+    expect(
+      formatScoreAsText(notes, {
+        title: "测试曲",
+        alias: "  ",
+        annotation: "",
+        postscript: "\n ",
+      }),
+    ).toBe(formatScoreAsText(notes, { title: "测试曲" }));
+  });
+
+  it("分段：段头印在段首那一音之前，段号由核心顺次算出来", () => {
+    // 段号不存盘（存了就会和实际位置打架），所以这里验的是「核心排出来了」
+    const notes = [
+      makeNote({ id: "n1", jianpuNumber: "5" }),
+      makeNote({ id: "n2", jianpuNumber: "1", section: { title: "入慢" } }),
+      makeNote({ id: "n3", jianpuNumber: "2" }),
+    ];
+    const text = formatScoreAsText(notes, { title: "流水" });
+    const lines = text.split("\n");
+    const at = lines.indexOf("一、入慢");
+    expect(at).toBeGreaterThan(-1);
+    // 段头自成一整行：前面是上一段的空行，后面紧接段首那一音的行
+    expect(lines[at - 1]).toBe("");
+    expect(lines[at + 1]).toBe("1    2");
+    expect(text.endsWith("共 3 音")).toBe(true);
+  });
+
+  it("有段无题：只写段号「一」", () => {
+    // `{}` 不是「没分段」——它明确说了「这一段开始了，只是没取名字」
+    const text = formatScoreAsText([makeNote({ section: {} })], { title: "曲" });
+    expect(text.split("\n")[2]).toBe("一");
+  });
+
+  it("没有段标记时输出与从前逐字节相同", () => {
+    const notes = [
+      makeNote({ id: "n1", jianpuNumber: "5" }),
+      makeNote({ id: "n2", jianpuNumber: "6" }),
+    ];
+    const plain = formatScoreAsText(notes);
+    expect(plain).not.toContain("一、");
+    // 简谱 / 减字 / 空行 / 共 N 音 —— 没有段时多出一行就是加错
+    expect(plain.split("\n").length).toBe(4);
+  });
+
+  it("纸上的段头与文本导出用同一张编号表", () => {
+    // 屏幕只写段名，纸上要写「一、入慢」——编号回核心要，不在 TS 里另抄一份
+    const notes = [
+      makeNote({ id: "n1", section: { title: "引子" } }),
+      makeNote({ id: "n2" }),
+      makeNote({ id: "n3", section: {} }),
+    ];
+    const printed = sectionHeadingsByNote(notes);
+    expect(printed.get(0)).toBe("一、引子");
+    expect(printed.has(1)).toBe(false);
+    expect(printed.get(2)).toBe("二");
+
+    // 逐字对齐文本导出：两边一旦分家就会红
+    const text = formatScoreAsText(notes);
+    for (const heading of printed.values()) {
+      expect(text.split("\n")).toContain(heading);
+    }
+  });
+
+  it("段名两端空白不进纸：` 入慢 ` 与 `入慢` 印出来一样", () => {
+    const printed = sectionHeadingsByNote([
+      makeNote({ id: "n1", section: { title: "  入慢  " } }),
+    ]);
+    expect(printed.get(0)).toBe("一、入慢");
+  });
+
+  it("没有分段时纸上的段头表是空的（不去麻烦引擎）", () => {
+    expect(sectionHeadingsByNote([makeNote(), makeNote()]).size).toBe(0);
   });
 
   it("formats jianpu and jianzi lines", () => {

@@ -42,6 +42,21 @@ missing_debug_implementations = "warn"
 # 所以不开，改由属性测试守值域（见 crates/taiyin-core/src/props.rs）。
 float_cmp = "warn"
 map_unwrap_or = "warn"
+# unsafe 块必须写明「它在什么前提下成立」（`// SAFETY:` 注释）。
+#
+# 归属「错了会静默给错答案」这条标准，且是最极端的一种：缺了安全前提，下一个人
+# 不知道前置条件就可能在条件不成立时调用它——编译器不会报错，测试也可能照绿，
+# 代价是未定义行为。这不是风格问题，是「承诺没说清」。
+#
+# 全仓库当前只有 4 处 unsafe（3 处在 set_var，1 处在 alloc），都是 edition 2024
+# 把 `std::env::set_var` 标 unsafe 之后的被动产物；`perf_probe` 的 GlobalAlloc
+# 已自带 SAFETY 注释。此刻开是「从 4 处开始守」，成本最低。
+#
+# 用官方 lint 而不是自写登记表：模型来自 assay 的 check-unsafe（例外必须有理由），
+# 但 Rust 已把这套判定内建进 clippy，自写脚本只会多一份会漂移的副本。
+# CI 的 `cargo clippy --all-targets --all-features --tests --benches -- -D warnings`
+# 已覆盖 lib/tests/examples，故 warn 在 CI 即红，无需额外 step。
+undocumented_unsafe_blocks = "warn"
 
 [profile.release]
 lto = "thin"

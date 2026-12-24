@@ -1,4 +1,4 @@
-import type { JianziState, NoteColumn } from "./types";
+import type { JianziState, NoteColumn, ScoreMeta } from "./types";
 
 /**
  * 覆盖前的确认文案：说清「会丢什么」，而不是干巴巴一句「确定吗」。
@@ -45,6 +45,9 @@ const NOTE_FIELDS = {
   jianpuOctave: (n: NoteColumn) => n.jianpuOctave,
   jianpuDot: (n: NoteColumn) => (n.jianpuDot ? 1 : 0),
   duration: (n: NoteColumn) => n.duration,
+  // 分段：只记「此音起段 + 段名」。段号是顺序算出来的、不落盘，所以也不比。
+  // 去空白是为了不让「段名末尾多一个空格」一直挂着未保存标记。
+  section: (n: NoteColumn) => (n.section ? (n.section.title ?? "").trim() : null),
 } satisfies Record<
   Exclude<keyof NoteColumn, "id" | "jianzi" | "lyric" | "lianmei">,
   (n: NoteColumn) => unknown
@@ -54,7 +57,7 @@ const NOTE_FIELDS = {
 const NOTE_GETTERS: Array<(n: NoteColumn) => unknown> = Object.values(NOTE_FIELDS);
 const JIANZI_GETTERS: Array<(s: JianziState) => unknown> = Object.values(JIANZI_FIELDS);
 
-/** 每列进指纹的项数：音符 4 + 减字 9 + 歌词 1 + 联袂 1。 */
+/** 每列进指纹的项数：音符 5 + 减字 9 + 歌词 1 + 联袂 1。 */
 export const FINGERPRINT_COLUMNS_PER_NOTE =
   NOTE_GETTERS.length + JIANZI_GETTERS.length + 2;
 
@@ -63,11 +66,15 @@ export const FINGERPRINT_COLUMNS_PER_NOTE =
  *
  * 把每列摊平成**固定顺序**的元组再序列化，只保留真正会被保存的内容。
  * 字段清单由上面两张表定义，加字段靠类型系统强制同步，别再回来手写元组。
+ *
+ * 题跋（别名 / 解题 / 后记）也进指纹：不进去的话，用户只改了后记，
+ * 界面会认为「没有未保存修改」——既不会提醒，也不会写草稿，保存时全丢。
  */
 export function scoreFingerprint(
   title: string,
   notes: NoteColumn[],
   tuning: string,
+  meta?: ScoreMeta,
 ): string {
   // 联袂关系记「离组首多远」而不是组首的 id：id 不进指纹（见 NOTE_FIELDS 注释），
   // 分享链接换个 id 就会让刚载入的谱被判成已修改。
@@ -80,7 +87,21 @@ export function scoreFingerprint(
       ? `${n.lianmei.kind}|${i - (indexById.get(n.lianmei.headId) ?? i)}`
       : "",
   ]);
-  return JSON.stringify([title, tuning, columns]);
+  return JSON.stringify([title, tuning, columns, metaKey(meta)]);
+}
+
+/**
+ * 题跋进指纹的形态：三项去首尾空白后按固定顺序拼，全空时为空串。
+ *
+ * 去空白是为了不让「末尾多一个空格」一直挂着未保存标记；
+ * 顺序固定是因为对象键序在 JS 里不保证与书写顺序一致（数字键会提前）。
+ */
+function metaKey(meta: ScoreMeta | undefined): string {
+  if (!meta) return "";
+  const parts = [meta.alias ?? "", meta.annotation ?? "", meta.postscript ?? ""].map(
+    (s) => s.trim(),
+  );
+  return parts.some(Boolean) ? parts.join("\u0000") : "";
 }
 
 /**

@@ -995,6 +995,38 @@ pub struct PhraseSpan {
     pub stats: PathStats,
 }
 
+/// 编排环排不出落点的音，为什么排不出。
+///
+/// 有限枚举是有意的：界面上「该退给谁改」这句话必须由原因决定，
+/// 原因若是自由文本，文案就会随实现漂移，最后变成没人敢信的一栏。
+/// 新增原因必须同时补前端 `deriveAttribution` 的映射（TS 的 `Record` 穷尽会拦漏）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrangeReject {
+    /// 单音候选生成即为空：这个音高在这套定弦上没有任何落点。
+    NoCandidate,
+    /// 有候选，但目标八度一个都够不着（`octave_shift == 0` 全不成立）。
+    ///
+    /// 与 [`crate::notation::Reject::OutOfOctaves`] 不是一回事：那条是简谱记号
+    /// 写到了八度点之外，这一条是记号合法但琴上够不着。退给谁改，两个答案不同。
+    TargetOctaveUnreachable,
+}
+
+/// 一个排不出落点的音，带着它在**传入数组**里的下标。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrangeIssue {
+    /// 传入 `arrange_sequence` 的 `notes` 下标。
+    ///
+    /// ⚠️ 调用方多半已经把归位失败的音滤掉了，所以这个下标**不是**原曲下标。
+    /// 要指回原谱，得再经一次「playable → pitches → events」映射（前端负责）。
+    pub index: usize,
+    /// 简谱数字，原样带回好展示。
+    pub number: u8,
+    /// 简谱八度（0 = 不带点）。
+    pub octave: i8,
+    pub reason: ArrangeReject,
+}
+
 /// 全局编排结果。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Arrangement {
@@ -1022,6 +1054,14 @@ pub struct Arrangement {
     /// 这个字段是给界面说真话用的：短句或本来就很顺的旋律，全局最优可能就是
     /// 逐音最优，这时候不该编一句「已优化」来邀功。
     pub identical_to_greedy: bool,
+    /// 排不出落点的音，按 `index` 升序——与 [`Arrangement::selections`] 里的
+    /// `None` **一一对应**。
+    ///
+    /// 为什么单独报一份而不是让前端数 `None`：`None` 只说「这里空着」，
+    /// 不说「为什么空着」。用户看到谱面一处留白，分不清是琴上根本没有这个音、
+    /// 还是八度够不着——前者要改定弦，后者要改谱面八度，退给谁改完全不同。
+    /// 2026-12 之前编排失败就是静默留白，整条链只有归位环在报账。
+    pub unplaced: Vec<ArrangeIssue>,
 }
 
 /// 为整段简谱求出全局最连贯的一套指法。
@@ -1042,13 +1082,32 @@ pub fn arrange_sequence(notes: &[JianpuNote], tuning: Tuning) -> Arrangement {
     // 候选只按单音评分生成一次，**不**走 `translate_jianpu_sequence`：
     // 那一版会把「上一个音的贪心选择」折进每个候选的分里，再拿它当 DP 的基代价，
     // 等于把局部偏见烧进全局最优——同一个音被前后夹击算两遍，结果既不是贪心也不是最优。
+    //
+    // `unplaced` 在生成这一步登记，不在回溯那一步补：留白的**原因**由候选决定，
+    // 由 DP 决定的是「哪个候选被选中」。等回溯完再回头看 `selections` 里的 `None`，
+    // 就已经问不到「为什么没有候选」了——信息在这一行之后就不再存在。
+    let mut unplaced: Vec<ArrangeIssue> = Vec::new();
     let mut candidates_per_note: Vec<Vec<JianziCandidate>> = notes
         .iter()
-        .map(|n| {
+        .enumerate()
+        .map(|(index, n)| {
             let mut candidates = translate_jianpu(*n, tuning);
-            // 编排可以为了「手顺」换落点，不能为了「手顺」换音高：
-            // 目标八度不可达时宁可留白（下面的循环本来就会跳过空候选行）。
+            // 编排出的是「弹得出来的同一支曲子」：可以为了手顺换落点，
+            // 不能为了手顺换音高。目标八度够不着时宁可留白并如实报出原因。
+            let has_any_candidate = !candidates.is_empty();
             candidates.retain(|c| c.octave_shift == 0);
+            if candidates.is_empty() {
+                unplaced.push(ArrangeIssue {
+                    index,
+                    number: n.number,
+                    octave: n.octave,
+                    reason: if has_any_candidate {
+                        ArrangeReject::TargetOctaveUnreachable
+                    } else {
+                        ArrangeReject::NoCandidate
+                    },
+                });
+            }
             candidates
         })
         .collect();
@@ -1287,6 +1346,7 @@ pub fn arrange_sequence(notes: &[JianpuNote], tuning: Tuning) -> Arrangement {
         candidates_per_note,
         selections,
         total_cost,
+        unplaced,
     }
 }
 
@@ -1692,6 +1752,90 @@ mod tests {
             assert_eq!(arranged.selections.len(), melody.len());
             assert_eq!(arranged.candidates_per_note.len(), melody.len());
         }
+    }
+
+    /// 留白的**原因**必须逐个报出：目标八度够不着 ≠ 这个音高在琴上不存在。
+    ///
+    /// 正调一弦散音是 C2，简谱不带点的 1 落得更低，于是 `1,-1` 有候选
+    /// （差一个八度的那些）但正对目标八度的一个都没有——该报
+    /// `TargetOctaveUnreachable`，退给「把这段挪个八度」的人。
+    /// 而数字 8 根本不在七声音阶里，候选表是空的，该报 `NoCandidate`，
+    /// 退给「谱面写错了 / 该扩音集」的人。两条混成一条「这里空着」，等于没说。
+    #[test]
+    fn test_unplaced_distinguishes_unreachable_from_no_candidate() {
+        let notes = vec![
+            JianpuNote::new(1, 0),
+            JianpuNote::new(1, -1),
+            JianpuNote::new(8, 0),
+        ];
+        let arranged = arrange_sequence(&notes, Tuning::ZhengDiao);
+        assert_eq!(
+            arranged
+                .unplaced
+                .iter()
+                .map(|i| (i.index, i.number, i.octave, i.reason))
+                .collect::<Vec<_>>(),
+            vec![
+                (1, 1, -1, ArrangeReject::TargetOctaveUnreachable),
+                (2, 8, 0, ArrangeReject::NoCandidate),
+            ],
+        );
+    }
+
+    /// `unplaced` 与 `selections` 里的 `None` 必须一一对应，且按 `index` 升序。
+    ///
+    /// 这是归因表能报对条数的唯一凭据：少一条，谱面留白却没有解释；
+    /// 多一条，用户会去改一个其实排得出落点的音。三种定弦都扫一遍，
+    /// 因为「够得着够不着」本身就是定弦的性质。
+    #[test]
+    fn test_unplaced_matches_every_blank_selection() {
+        for tuning in [Tuning::ZhengDiao, Tuning::RuiBin, Tuning::ManJiao] {
+            let notes: Vec<JianpuNote> = (-2i8..=2)
+                .flat_map(|octave| (1u8..=8).map(move |number| JianpuNote::new(number, octave)))
+                .collect();
+            let arranged = arrange_sequence(&notes, tuning);
+
+            let blanks: Vec<usize> = arranged
+                .selections
+                .iter()
+                .enumerate()
+                .filter(|(_, sel)| sel.is_none())
+                .map(|(i, _)| i)
+                .collect();
+            let reported: Vec<usize> = arranged.unplaced.iter().map(|i| i.index).collect();
+            assert_eq!(reported, blanks, "{:?} 调下留白与归因没对上", tuning);
+            assert!(
+                arranged
+                    .unplaced
+                    .windows(2)
+                    .all(|w| w[0].index < w[1].index),
+                "{:?} 调下 unplaced 未按 index 升序",
+                tuning
+            );
+            // 归因里的记号必须还是那个音，不能是邻居的——前端直接拿它写「第 N 个音」。
+            for issue in &arranged.unplaced {
+                assert_eq!(issue.number, notes[issue.index].number);
+                assert_eq!(issue.octave, notes[issue.index].octave);
+            }
+        }
+    }
+
+    /// 一个音排不出落点，不能顺带把后面排得出的音也带成留白。
+    ///
+    /// 留白的音在 DP 里是被**跳过**的（不成转移、不断句），不是断链。
+    /// 早前的实现行为如此，只是没说；补归因时若把登记写进回溯，很容易改成「留白即截断」。
+    #[test]
+    fn test_unplaced_does_not_spill_to_neighbours() {
+        let notes = vec![
+            JianpuNote::new(1, -1),
+            JianpuNote::new(5, 0),
+            JianpuNote::new(6, 0),
+        ];
+        let arranged = arrange_sequence(&notes, Tuning::ZhengDiao);
+        assert_eq!(arranged.unplaced.len(), 1);
+        assert_eq!(arranged.unplaced[0].index, 0);
+        assert_eq!(arranged.selections[1], Some(0));
+        assert_eq!(arranged.selections[2], Some(0));
     }
 
     /// `selections` 必须与 `candidates_per_note` 同源：选中的那个恒排在首位。

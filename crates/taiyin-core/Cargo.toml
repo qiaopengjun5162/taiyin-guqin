@@ -10,6 +10,7 @@ rust-version = "1.88"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+quick-xml = { version = "0.43.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 从 Rust wire 类型生成前端 TS 类型，消除手工对齐、防止契约漂移。
@@ -42,3 +43,27 @@ proptest = "1"
 # 漏这一行不会有任何提示，lint 对本 crate 静默失效。
 [lints]
 workspace = true
+
+# wasm-opt 的特性开关必须写死在这里，不能指望产物自己声明用了哪些特性。
+#
+# 2026-12-24：rust stable 从 1.100.1 升到 1.101.0，CI 的 `Build WASM` 当场红——
+#   [wasm-validator error in function N] unexpected false: memory.copy operations
+#   require bulk memory operations [--enable-bulk-memory-opt]
+# 数下来是 688 条 memory.copy + 25 条 memory.fill + 21 条 "all used features
+# should be allowed"。根因是 rustc 不再写 `target_features` 自定义段：本地用
+# 1.100.1 建的产物里有这一段，1.102-nightly 建的没有；而 wasm-opt 读不到声明时
+# 按自己的默认特性集校验，那个集合不含 bulk-memory / sign-ext / nontrapping-float-to-int。
+# 用 nightly 建出的产物实跑，复现出**一模一样**的 688/25/21 计数。
+#
+# 三条候选路，为什么选这条（130 = CI 钉的那版，133 = 本机 brew 那版，喂同一个模块）：
+#   - 升 binaryen（130 → 133）：无效。`plain -O` 下 130 与 133 报**同样的 688/25/21**，
+#     版本不是变量。
+#   - `wasm-opt = false`：产物 990,051 B，比优化后大 21.8%——这份 wasm 是首屏必须下完的东西。
+#   - 显式声明特性（本条）：130 与 133 加上这三个 flag 后**都通过**（836,838 / 836,688 B）。
+#     既与 binaryen 版本解耦，也与 rustc 写不写声明解耦。
+#
+# 只给最小集：实测再加 mutable-globals / multivalue / reference-types 后产物字节
+# 完全相同（836,688B），所以多给的那几个纯属放宽校验面。将来真用到新特性，
+# 宁可这里红一次、显式加一行，也不要让优化器在没人看见时放行未声明的指令。
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory", "--enable-sign-ext", "--enable-nontrapping-float-to-int"]

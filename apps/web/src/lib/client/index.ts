@@ -153,6 +153,11 @@ export {
 // ──────────────────────────────────────────────
 export * as api from "@/lib/api";
 
+// 反馈提交要区分「没配后端（状态 0）」与「网络抖了」：前者只能复制报告，
+// 后者值得重试。UI 需要拿到错误类型本身，而不是一句字符串。
+export { ApiError } from "@/lib/api";
+export type { FeedbackPayload } from "@/lib/api";
+
 // UI 需要在「后端连不上」时自行决定降级，所以这两个从绑定层直接暴露：
 // 前者判断是否网络故障，后者是本地存储的写入口。
 export { isBackendUnreachable } from "@/lib/net-error";

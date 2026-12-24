@@ -20,12 +20,18 @@ describe("回到顶部", () => {
     const originalScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
     const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
     Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
-    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    Object.defineProperty(window, "innerHeight", {
+      value: 800,
+      configurable: true,
+    });
 
     render(<BackToTop />);
     expect(screen.queryByRole("button", { name: "回到顶部" })).not.toBeInTheDocument();
 
-    Object.defineProperty(window, "scrollY", { value: 1000, configurable: true });
+    Object.defineProperty(window, "scrollY", {
+      value: 1000,
+      configurable: true,
+    });
     fireEvent.scroll(window);
     const btn = screen.getByRole("button", { name: "回到顶部" });
     expect(btn).toBeInTheDocument();
@@ -36,5 +42,49 @@ describe("回到顶部", () => {
 
     if (originalScrollY) Object.defineProperty(window, "scrollY", originalScrollY);
     if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight);
+  });
+
+  /**
+   * 这一条测的是「看不见的偏好」：缓动对普通用户是舒服，对开了减少动效的人是眩晕源。
+   * jsdom 不实现 matchMedia，所以分支在单测里永远不会自己走到，只能造一个。
+   * 不加这条测试，哪天有人把行为改回写死的 "smooth"，没有任何闸门会拦。
+   */
+  it("「减少动态效果」下瞬间跳回，不放缓动", () => {
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+    const originalInnerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "scrollY", {
+      value: 1000,
+      configurable: true,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent: () => false,
+      }),
+    });
+
+    render(<BackToTop />);
+    fireEvent.scroll(window);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "回到顶部" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+
+    if (originalScrollY) Object.defineProperty(window, "scrollY", originalScrollY);
+    if (originalInnerHeight) Object.defineProperty(window, "innerHeight", originalInnerHeight);
+    if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
+    else Reflect.deleteProperty(window, "matchMedia");
   });
 });

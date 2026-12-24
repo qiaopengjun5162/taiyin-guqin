@@ -13,6 +13,7 @@ export default function PracticeLogPage() {
     <FeatureShell
       title="练琴日志"
       description="记下今天练了多久、练了什么；周月统计都在本机。工作台里的慢练卡点也会记在这里。"
+      status="frozen"
     >
       <PracticeLogPanel
         onPracticePhrase={(index) => {

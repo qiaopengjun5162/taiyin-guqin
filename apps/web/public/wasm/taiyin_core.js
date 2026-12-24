@@ -74,6 +74,50 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 /**
+ * 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
+ * 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
+ *   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
+ *
+ * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function parse_jianpu(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.parse_jianpu(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function get_jianpu_units(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.get_jianpu_units(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * 减字 → 实际音高与简谱唱名 —— 物理模型只在 Rust 一份。
  *
  * 输入 JSON: `{"stringNumber":4,"toneType":"按","hui":9,"fenFraction":null,
@@ -130,20 +174,28 @@ export function board_dots(input_json) {
 }
 
 /**
- * 拖动时的连续位置取音（不吸附到整徽）。
+ * 整页电子谱面识别 —— 切分 + 逐格模板匹配。
  *
- * 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
- * 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
+ * 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
+ *   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+ *
+ * 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
+ * 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
+ *
+ * `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
+ * 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
+ * 可接受——识别是用户主动点的一次性操作，不是热循环。
  * @param {string} input_json
  * @returns {string}
  */
-export function board_dot_at(input_json) {
+export function recognize_sheet(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.board_dot_at(ptr0, len0);
+        const ret = wasm.recognize_sheet(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -153,24 +205,32 @@ export function board_dot_at(input_json) {
 }
 
 /**
- * 按拍号切分小节 —— 返回**边界**，不返回音符。
+ * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
  *
- * 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
- * 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+ * 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
+ * 或 `{"match":null}`。
  *
- * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
- * 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
- * （简谱、歌词、编辑态那些与切分无关）。
+ * 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
+ * 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
+ * 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
+ *
+ * 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
+ * 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
+ * pitchOkRatio、offset、passed、summary）
+ *
+ * 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
+ * 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
  * @param {string} input_json
  * @returns {string}
  */
-export function group_into_bars(input_json) {
+export function judge_take(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.group_into_bars(ptr0, len0);
+        const ret = wasm.judge_take(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -352,22 +412,20 @@ export function explain_jianzi(input_json) {
 }
 
 /**
- * 候选音位的短标签 —— 两行小字 + 读屏全称。
+ * 拖动时的连续位置取音（不吸附到整徽）。
  *
- * 输入 JSON: `{"state":{"toneType":"散","rightAction":"勹","stringNumber":"一"}}`
- * 输出 JSON: `{"primary":"一弦 · 散","secondary":"中指勾","full":"散音，一弦，右手中指勾"}`
- *
- * 与 `explain_jianzi` 同一批指法表：短标签与完整读法不可能说法不一。
+ * 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
+ * 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
  * @param {string} input_json
  * @returns {string}
  */
-export function short_caption(input_json) {
+export function board_dot_at(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.short_caption(ptr0, len0);
+        const ret = wasm.board_dot_at(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -377,19 +435,24 @@ export function short_caption(input_json) {
 }
 
 /**
- * 徽位 + 分位的位置描述（供前端同步渲染路径复用同一套文案）。
+ * 按拍号切分小节 —— 返回**边界**，不返回音符。
  *
- * 输入：`{"hui":"七","fen":"六分"}`；输出：`"七徽六分 · 七徽与八徽之间，过七徽 6 成"`
+ * 输入 JSON: `{"units":[8,8,8,8,8,8,8,8],"beatsPerBar":4}`
+ * 输出 JSON: `{"bars":[{"startIndex":0,"count":4},{"startIndex":4,"count":4}]}`
+ *
+ * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * 传边界而不是音符，是因为核心不该知道前端的 `NoteColumn` 有哪些字段
+ * （简谱、歌词、编辑态那些与切分无关）。
  * @param {string} input_json
  * @returns {string}
  */
-export function describe_hui_position(input_json) {
+export function group_into_bars(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.describe_hui_position(ptr0, len0);
+        const ret = wasm.group_into_bars(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -533,28 +596,22 @@ export function lookup_pinyin(input_json) {
 }
 
 /**
- * 整页电子谱面识别 —— 切分 + 逐格模板匹配。
+ * 候选音位的短标签 —— 两行小字 + 读屏全称。
  *
- * 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
- * 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
- *   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+ * 输入 JSON: `{"state":{"toneType":"散","rightAction":"勹","stringNumber":"一"}}`
+ * 输出 JSON: `{"primary":"一弦 · 散","secondary":"中指勾","full":"散音，一弦，右手中指勾"}`
  *
- * 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
- * 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
- *
- * `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
- * 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
- * 可接受——识别是用户主动点的一次性操作，不是热循环。
+ * 与 `explain_jianzi` 同一批指法表：短标签与完整读法不可能说法不一。
  * @param {string} input_json
  * @returns {string}
  */
-export function recognize_sheet(input_json) {
+export function short_caption(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.recognize_sheet(ptr0, len0);
+        const ret = wasm.short_caption(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -564,32 +621,19 @@ export function recognize_sheet(input_json) {
 }
 
 /**
- * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
+ * 徽位 + 分位的位置描述（供前端同步渲染路径复用同一套文案）。
  *
- * 输入 JSON: `{"index":{...},"width":W,"height":H,"luma":[...]}`
- * 输出 JSON: `{"match":{"name":"..","text":"..","distance":..,"margin":..}}`
- * 或 `{"match":null}`。
- *
- * 与 `recognize_sheet` 共用同一套 `normalize_gray` + `match_pixels`——
- * 迁移前浏览器端的 `recognizeLuma` 是这套算法的第三份副本。
- * 跟弹评分 —— 把「谱上要求弹的」与「实际听到的」对上，判哪里准、哪里错。
- *
- * 输入 JSON: `{"expected":[...],"detected":[...],"options":{...}}`
- * 输出 JSON: `JudgeResult`（含逐音 verdict、matched/missed/extra、
- * pitchOkRatio、offset、passed、summary）
- *
- * 评分标准（50 音分容差、0.8 通过线、漏 2 个）在核心的 `JudgeOptions` 里，
- * 那些数是**产品对「弹得怎么样」的定义**，不是实现细节。
+ * 输入：`{"hui":"七","fen":"六分"}`；输出：`"七徽六分 · 七徽与八徽之间，过七徽 6 成"`
  * @param {string} input_json
  * @returns {string}
  */
-export function judge_take(input_json) {
+export function describe_hui_position(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.judge_take(ptr0, len0);
+        const ret = wasm.describe_hui_position(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -613,6 +657,277 @@ export function describe_arrangement(input_json) {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.describe_arrangement(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 校验减字状态。入参 `{"state":…}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function ime_validate(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ime_validate(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 渲染决策。入参 `{"state":…}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function ime_render_plan(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ime_render_plan(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 输入法配置（槽位链 / 允许值 / 标签）。无入参。
+ * @returns {string}
+ */
+export function ime_config() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.ime_config();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+function takeFromExternrefTable0(idx) {
+    const value = wasm.__wbindgen_export_0.get(idx);
+    wasm.__externref_table_dealloc(idx);
+    return value;
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+/**
+ * 减字谱 / 简谱 → 标准 MIDI 文件（SMF format 0）字节。
+ *
+ * 输入 JSON: `{"notes":[{"jianpuNumber":"5","duration":"四分","jianzi":{...},
+ * "lyric":null}],"options":{"title":"","bpm":60,"beatsPerBar":4,"tuning":"zhengdiao"}}`
+ * 输出：`Uint8Array`（`Vec<u8>` 由 wasm-bindgen 直接映射）。
+ *
+ * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.mid`，
+ * 用户只会看到「打不开」，看不出是时值名错了还是定弦名错了。
+ * @param {string} input_json
+ * @returns {Uint8Array}
+ */
+export function encode_midi(input_json) {
+    const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.encode_midi(ptr0, len0);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
+let cachedFloat32ArrayMemory0 = null;
+
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+/**
+ * 浮点采样 → 16-bit PCM WAV 字节。
+ *
+ * 这是本文件里唯一**不走 JSON** 的导出：WAV 的输入就是几百 KB 到几十 MB 的
+ * 采样数组，套一层 JSON 会让数字逐个变成十进制字符串，体积翻几倍、还得
+ * 在 JS 里先拼一个大字符串——把该省的都省掉了。`&[f32]` 由 wasm-bindgen
+ * 映射成 `Float32Array`，只搬一次内存。
+ *
+ * 参数：
+ * - `samples`：**声道优先**排布（第 c 声道占 `[c*frames, (c+1)*frames)`），
+ *   即 `AudioBuffer` 各声道数据首尾相接。
+ * - `channels`：声道数（≥ 1）。
+ * - `sample_rate`：采样率（Hz）。
+ *
+ * 帧数不传，由 `samples.len() / channels` 推出——少一个参数就少一种
+ * 「头里的帧数和实际数据对不上」的错法。
+ *
+ * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
+ * 用户只会看到「打不开」。
+ * @param {Float32Array} samples
+ * @param {number} channels
+ * @param {number} sample_rate
+ * @returns {Uint8Array}
+ */
+export function encode_wav(samples, channels, sample_rate) {
+    const ptr0 = passArrayF32ToWasm0(samples, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.encode_wav(ptr0, len0, channels, sample_rate);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v2;
+}
+
+/**
+ * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
+ *
+ * 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
+ * "jianpuDot":false,"lyric":null,"jianzi":{...}}],
+ * "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
+ * "annotateRhythm":true,"alias":"","annotation":"","postscript":""}}`
+ * 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
+ * 套一层引号只会让调用方多一次 parse。
+ *
+ * 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function format_score_text(input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.format_score_text(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * 印刷段头要写的字。
+ *
+ * 输入：`{"titles":[null,"入慢"]}`
+ * 输出：`{"headings":["一","二、入慢"]}`
+ *
+ * 屏幕上的段头只写段名；纸上的谱要带段号。段号由核心顺次算（同一张编号表），
+ * 前端不另抄一份「一二三」——否则纸上写「三」、导出文本写「四」时没人会发现。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function score_section_headings(input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.score_section_headings(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * 本周范围（周一起算）。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-11-30","to":"2026-12-06"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_week_range(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_week_range(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 本月范围。输入 `{"date":"2026-12-03"}`，
+ * 输出 `{"from":"2026-12-01","to":"2026-12-31"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_month_range(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_month_range(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function translate_jianpu_to_jianzi(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.translate_jianpu_to_jianzi(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -657,26 +972,6 @@ export function structure_marks() {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
- * @param {string} input_json
- * @returns {string}
- */
-export function translate_jianpu_to_jianzi(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.translate_jianpu_to_jianzi(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 
@@ -773,123 +1068,346 @@ export function parse_jianzi_text(input_json) {
     }
 }
 
-function takeFromExternrefTable0(idx) {
-    const value = wasm.__wbindgen_export_0.get(idx);
-    wasm.__externref_table_dealloc(idx);
-    return value;
-}
-
-function getArrayU8FromWasm0(ptr, len) {
-    ptr = ptr >>> 0;
-    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
-}
 /**
- * 减字谱 / 简谱 → 标准 MIDI 文件（SMF format 0）字节。
- *
- * 输入 JSON: `{"notes":[{"jianpuNumber":"5","duration":"四分","jianzi":{...},
- * "lyric":null}],"options":{"title":"","bpm":60,"beatsPerBar":4,"tuning":"zhengdiao"}}`
- * 输出：`Uint8Array`（`Vec<u8>` 由 wasm-bindgen 直接映射）。
- *
- * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.mid`，
- * 用户只会看到「打不开」，看不出是时值名错了还是定弦名错了。
- * @param {string} input_json
- * @returns {Uint8Array}
- */
-export function encode_midi(input_json) {
-    const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.encode_midi(ptr0, len0);
-    if (ret[3]) {
-        throw takeFromExternrefTable0(ret[2]);
-    }
-    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v2;
-}
-
-let cachedFloat32ArrayMemory0 = null;
-
-function getFloat32ArrayMemory0() {
-    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
-        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
-    }
-    return cachedFloat32ArrayMemory0;
-}
-
-function passArrayF32ToWasm0(arg, malloc) {
-    const ptr = malloc(arg.length * 4, 4) >>> 0;
-    getFloat32ArrayMemory0().set(arg, ptr / 4);
-    WASM_VECTOR_LEN = arg.length;
-    return ptr;
-}
-/**
- * 浮点采样 → 16-bit PCM WAV 字节。
- *
- * 这是本文件里唯一**不走 JSON** 的导出：WAV 的输入就是几百 KB 到几十 MB 的
- * 采样数组，套一层 JSON 会让数字逐个变成十进制字符串，体积翻几倍、还得
- * 在 JS 里先拼一个大字符串——把该省的都省掉了。`&[f32]` 由 wasm-bindgen
- * 映射成 `Float32Array`，只搬一次内存。
- *
- * 参数：
- * - `samples`：**声道优先**排布（第 c 声道占 `[c*frames, (c+1)*frames)`），
- *   即 `AudioBuffer` 各声道数据首尾相接。
- * - `channels`：声道数（≥ 1）。
- * - `sample_rate`：采样率（Hz）。
- *
- * 帧数不传，由 `samples.len() / channels` 推出——少一个参数就少一种
- * 「头里的帧数和实际数据对不上」的错法。
- *
- * 出错时**抛异常**而不是返回空字节：空字节也写得成 `.wav`，
- * 用户只会看到「打不开」。
- * @param {Float32Array} samples
- * @param {number} channels
- * @param {number} sample_rate
- * @returns {Uint8Array}
- */
-export function encode_wav(samples, channels, sample_rate) {
-    const ptr0 = passArrayF32ToWasm0(samples, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.encode_wav(ptr0, len0, channels, sample_rate);
-    if (ret[3]) {
-        throw takeFromExternrefTable0(ret[2]);
-    }
-    var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v2;
-}
-
-/**
- * 曲谱 → 纯文本对照谱（简谱 / 减字 / 歌词 / 减字码）。
- *
- * 输入 JSON：`{"notes":[{"jianpuNumber":"5","jianpuOctave":"","duration":"四分",
- * "jianpuDot":false,"lyric":null,"jianzi":{...}}],
- * "options":{"title":"","tuning":"","beatsPerBar":4,"codes":["st1",null],
- * "annotateRhythm":true}}`
- * 输出：**纯文本**（不是 JSON 包一层字符串）——它就是文件内容本身，
- * 套一层引号只会让调用方多一次 parse。
- *
- * 出错时抛异常：时值名不在表里时宁可报错，也不要往文件里写 `undefined`。
+ * 新建输入会话。入参 `{"toneType"?,"rhythmMode"?,"editing"?,"noteId"?}`。
  * @param {string} input_json
  * @returns {string}
  */
-export function format_score_text(input_json) {
-    let deferred3_0;
-    let deferred3_1;
+export function ime_new(input_json) {
+    let deferred2_0;
+    let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.format_score_text(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
+        const ret = wasm.ime_new(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 应用一条输入命令。入参 `{"snapshot":…,"command":…}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function ime_apply(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ime_apply(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 查询候选。入参 `{"snapshot":…,"prefix":"…"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function ime_candidates(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.ime_candidates(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+ * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_summarize(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_summarize(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_streak_days(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_streak_days(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 逐日条带（缺记录的日子也占位）。
+ * 输入 `{"entries":[…],"today":"2026-12-03","days":14}` → `{"cells":[…]}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_recent_days(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_recent_days(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_next_uncleared_index(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_next_uncleared_index(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
+ * → `{"points":[{"index":1,"best":0.6},…]}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_sticking_points(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_sticking_points(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_last_gap_days(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_last_gap_days(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
+ * @returns {string}
+ */
+export function practice_tempo_ladder() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.practice_tempo_ladder();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * 是否已到原速。输入 `{"tempo":0.99}` → `{"cleared":false}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_is_cleared(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_is_cleared(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 下一档。输入 `{"tempo":0.75}` → `{"tempo":0.8}`；顶档以上 → `{"tempo":null}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_next_tempo(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_next_tempo(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 吸附到最近档位。输入 `{"tempo":0.74}` → `{"tempo":0.7}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_nearest_tempo(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_nearest_tempo(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 一份谱的进度键。输入 `{"scoreId":null,"title":"花非花","noteCount":12}`
+ * → `{"key":"local|花非花|12"}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_score_progress_key(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_score_progress_key(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 记一条成绩（只升不降）。输入 `{"prevBest":0.8,"tempo":0.9}`
+ * → `{"changed":true,"best":0.9}`；没升档时 `changed:false` 且 `best` 是原值。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_record_tempo(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_record_tempo(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 合练档位（取更慢的那句）。输入 `{"bestA":1,"bestB":0.7,"fallback":0.6}`
+ * → `{"tempo":0.7}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_join_tempo(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_join_tempo(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 已到原速的句数。输入 `{"keys":[…],"progress":{…}}` → `{"count":2}`。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function practice_cleared_count(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.practice_cleared_count(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 
@@ -917,36 +1435,70 @@ export function translate_jianpu_sequence_to_jianzi(input_json) {
 }
 
 /**
- * 整段简谱的**全局指法编排**（Viterbi 动态规划）。
+ * 把一首「外来谱」的绝对音高搬进 1=F 简谱网格（转谱的第一段）。
  *
- * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
- * 输出 JSON:
- * `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
- *   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
- *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}]}`
+ * 输入 JSON: `{"pitches": [60, 62, 64], "fifths": 0}`
+ * 输出 JSON: `{"offset": 5, "keyOffset": 5, "octaveOffset": 0,
+ *             "notes": [{"number": 1, "octave": 0}, null],
+ *             "issues": [{"index": 1, "midi": 61, "reason": "chromatic"}]}`
  *
- * 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
- * 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
- * 换取整句少换把、少跨弦。两个字段（候选 / 选中）出自同一次计算，
- * 前端照单全收，不需要按索引去猜另一份数据。
- *
- * `stats` / `greedy_stats` 是同一段简谱两条路径的活动量（换弦、同指挪位、
- * 技法切换），界面据此把「编排到底省了什么」说成琴人能懂的话；
- * `identical_to_greedy` 让界面在没有改善时不必硬夸。
- *
- * `phrases` 是按气口切出来的乐句（前一个音留了两拍及以上即为一处气口），
- * 逐句带上 `start` / `end`（**输入数组**的下标，含两端）、音数与活动量。
- * 长曲一句一句练，界面据此标出「第几句」以及哪一句最赶。
+ * `notes` 与 `pitches` **等长**：表示不了的音是 `null`，不是被剔掉——
+ * 时值与歌词都靠下标对齐，压缩一个音会让后面全部错位一格。
  * @param {string} input_json
  * @returns {string}
  */
-export function arrange_jianpu_sequence_to_jianzi(input_json) {
+export function notation_place_pitches(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.arrange_jianpu_sequence_to_jianzi(ptr0, len0);
+        const ret = wasm.notation_place_pitches(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * 各音色的连打槽位顺序，供客户端渲染输入提示。
+ *
+ * 输出 JSON: `{"散":["rightAction","stringNumber","structureMark"],"泛":[...],"按":[...]}`
+ * @returns {string}
+ */
+export function get_rapid_slots() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.get_rapid_slots();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * 联袂成组归一化 —— 清掉删除/插入后不成立的联袂关系。
+ *
+ * 输入 JSON: `{"notes":[{"id":"a","lianmei":{"kind":"同声","headId":"a"}}]}`
+ * 输出 JSON: `{"notes":[...],"changed":false}`
+ *
+ * `changed == false` 时调用方应沿用原数组引用：渲染路径每帧都会跑它，
+ * 每次返回新数组会让 React 认为谱面一直在变。
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function normalize_lianmei(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.normalize_lianmei(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1091,21 +1643,21 @@ export function duration_to_beats(input_json) {
 }
 
 /**
- * 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
- * 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
- *   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
+ * 把 MusicXML 文本解析成绝对音高序列 + 时值 + 对齐下标 + issues。
  *
- * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * 输入 JSON: `{"source": "<score-partwise>…</score-partwise>"}`
+ * 成功：`{ok:true, fifths, timeSignature, divisions, events, pitches, pitchesToSource, warnings}`
+ * 语义拒绝：`{ok:false, fatal:{code,reason,message,location}}`
  * @param {string} input_json
  * @returns {string}
  */
-export function parse_jianpu(input_json) {
+export function notation_import_musicxml(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.parse_jianpu(ptr0, len0);
+        const ret = wasm.notation_import_musicxml(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1115,17 +1667,42 @@ export function parse_jianpu(input_json) {
 }
 
 /**
- * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
+ * 整段简谱的**全局指法编排**（Viterbi 动态规划）。
+ *
+ * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
+ * 输出 JSON:
+ * `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
+ *   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
+ *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}],
+ *   "unplaced": [{"index":2,"number":1,"octave":-1,"reason":"target_octave_unreachable"}]}`
+ *
+ * `unplaced` 是 `selections` 里每个 `None` 的解释，与它们一一对应。
+ * ⚠️ `unplaced[].index` 是**传进来的 `notes` 下标**，不是原曲下标：调用方通常
+ * 已经把归位失败的音滤掉了。要指回原谱得自己映射回去，这里不猜——
+ * 猜错一步，归因就指向另一个音，而那条归因看起来完全可信。
+ *
+ * 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
+ * 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
+ * 换取整句少换把、少跨弦。两个字段（候选 / 选中）出自同一次计算，
+ * 前端照单全收，不需要按索引去猜另一份数据。
+ *
+ * `stats` / `greedy_stats` 是同一段简谱两条路径的活动量（换弦、同指挪位、
+ * 技法切换），界面据此把「编排到底省了什么」说成琴人能懂的话；
+ * `identical_to_greedy` 让界面在没有改善时不必硬夸。
+ *
+ * `phrases` 是按气口切出来的乐句（前一个音留了两拍及以上即为一处气口），
+ * 逐句带上 `start` / `end`（**输入数组**的下标，含两端）、音数与活动量。
+ * 长曲一句一句练，界面据此标出「第几句」以及哪一句最赶。
  * @param {string} input_json
  * @returns {string}
  */
-export function get_jianpu_units(input_json) {
+export function arrange_jianpu_sequence_to_jianzi(input_json) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.get_jianpu_units(ptr0, len0);
+        const ret = wasm.arrange_jianpu_sequence_to_jianzi(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1299,51 +1876,6 @@ export function parse_rapid_input(input_json) {
         const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.parse_rapid_input(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * 各音色的连打槽位顺序，供客户端渲染输入提示。
- *
- * 输出 JSON: `{"散":["rightAction","stringNumber","structureMark"],"泛":[...],"按":[...]}`
- * @returns {string}
- */
-export function get_rapid_slots() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.get_rapid_slots();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * 联袂成组归一化 —— 清掉删除/插入后不成立的联袂关系。
- *
- * 输入 JSON: `{"notes":[{"id":"a","lianmei":{"kind":"同声","headId":"a"}}]}`
- * 输出 JSON: `{"notes":[...],"changed":false}`
- *
- * `changed == false` 时调用方应沿用原数组引用：渲染路径每帧都会跑它，
- * 每次返回新数组会让 React 认为谱面一直在变。
- * @param {string} input_json
- * @returns {string}
- */
-export function normalize_lianmei(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.normalize_lianmei(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);

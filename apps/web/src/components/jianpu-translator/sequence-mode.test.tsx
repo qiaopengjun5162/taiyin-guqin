@@ -109,6 +109,17 @@ function makeArrangement(
   return {
     candidates_per_note,
     selections,
+    // 与 selections 里的 null 一一对应；本文件的用例不验编排环归因，
+    // 缺字段会被 tsc 拦住——归因表少一条比测试多一行更贵。
+    unplaced: selections
+      .map((sel, index) => (sel === null ? index : -1))
+      .filter((index) => index >= 0)
+      .map((index) => ({
+        index,
+        number: 5,
+        octave: 0,
+        reason: "target_octave_unreachable" as const,
+      })),
     total_cost: 120,
     stats: options.stats ?? {
       string_changes: 0,

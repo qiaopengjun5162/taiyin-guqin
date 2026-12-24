@@ -181,12 +181,26 @@ jobs:
         # 放在 Build WASM 之前：这一步只看提交进 git 的文件，与 CI 重建无关。
         # 见 scripts/verify-derived-data.mjs 与 just verify-derived-data。
         run: node scripts/verify-derived-data.mjs
+      - name: Verify frozen extension features
+        # 扩展层冻结：页面数/生产路由数/首层导航入口数不得增长，冻结路径与目录不得越界。
+        # 纯静态读取，放在 Build WASM 之前即可；--self-test 先跑 7 条变异。
+        # 分行写、不合并成 `&&`，理由见下文 L-035 注释。
+        run: |
+          node scripts/verify-frozen-features.mjs --self-test
+          node scripts/verify-frozen-features.mjs
       - name: Build WASM
         # 前端直接 import('@/wasm/taiyin_core')（经 tsconfig 的 '@/wasm/*': ['./wasm/*']
         # 解析到 apps/web/wasm），而 apps/web/wasm 被本地 .gitignore(*) 忽略、不进仓库，
         # CI 必须先编译 wasm 并拷贝 pkg 到 apps/web/wasm 与 apps/web/public/wasm，
         # 否则后续 Type check / Build 会因找不到模块而失败。
-        # 步骤与一直绿的 pages.yml 保持一致。
+        # 步骤与一直绿的 pages.yml 保持一致（pages.yml 不跑体积闸门，所以它不用重建探针）。
+        #
+        # ⚠ 最后那行 build-worker 不是多余的：`verify-wasm-budget.mjs` 的 `desync`（L-058）
+        # 比的正是「三份拷贝同尺寸」，而本步只刷新 web 两份——探针那份还停在提交值，
+        # 于是这道闸门在 CI 里恒假红。`cc8abbf` 实跑兑现过：web 两份 805,590 B
+        # （CI 的 rustc 1.101 + linux 产物），探针 813,300 B（本地 1.100 + mac 产物）→ 红。
+        # 提交态的三份同源仍由 miniprogram-probe.yml 用 sha256 逐字节守（更强的断言），
+        # 本步只保证「这次 build 的三份自洽」。
         run: |
           cd crates/taiyin-core
           wasm-pack build --target web
@@ -194,11 +208,72 @@ jobs:
           rm -rf apps/web/wasm apps/web/public/wasm
           cp -r crates/taiyin-core/pkg apps/web/wasm
           cp -r crates/taiyin-core/pkg apps/web/public/wasm
+          node apps/miniprogram-wasm-probe/scripts/build-worker.mjs
       - name: Verify WASM contract
         # 真实 WASM 产物契约验证（非 mock）：断言翻译返回、枚举序列化与前端映射兼容、
         # tuning 参数确实改变候选。前置条件由上一 Build WASM 步骤满足（apps/web/wasm 已生成）。
         # 见 scripts/verify-wasm.mjs 与 just verify-wasm。
         run: node scripts/verify-wasm.mjs
+      - name: Verify WASM export surface
+        # 上面那条验的是**行为**，这条验的是**面**：导出函数名单必须与
+        # crates/taiyin-core/wasm-exports.json 一致（--self-test 先用 5 条变异
+        # 证明闸门自己不会假绿）。
+        #
+        # 2026-12-03：此前新增/删除导出只改 wasm 哈希，review 里看不出 ABI 变了；
+        # 而 Web 应用与小程序探针两个运行时消费者共用这份 ABI
+        # （后端集成测试直接调 Rust core，不走 ABI——别把三个消费者写成三个）。
+        # 见 scripts/verify-wasm-exports.mjs 与 just verify-wasm-exports。
+        #
+        # ⚠ 两行分开写：`bash -e` 对 `A && B` 里的 A 失败不生效。
+        run: |
+          node scripts/verify-wasm-exports.mjs --self-test
+          node scripts/verify-wasm-exports.mjs
+      - name: Verify WASM size budget
+        # 此前所有闸门都是「通过/失败」，**没有一条管性能**：把 wasm 从 637KB 拖到
+        # 3MB，CI 会一路绿灯。而这份 wasm 是首屏唯一必须等它下完的东西
+        # （raw 813,300B ≈ gzip 302KB / brotli 231KB，2026-12-24 复测）。
+        # 量的是磁盘字节而非压缩后字节——不引入 gzip 版本差异，结果可重现。
+        # 体积确实该涨就 `node scripts/verify-wasm-budget.mjs --update`，让新基线进 diff。
+        # 它还比「三份拷贝是否同尺寸」：`verify-wasm-fresh` 只管 apps/web 两份，探针那份
+        # 没人对账——自 44bcb1c 起连着错过两轮重建（web 651,892→768,861→813,300，
+        # 探针停在 665,568 / blob f700056）。今天实跑红的是「超自己的旧上限」；
+        # 同尺寸这条是补上的——它在漂移发生当次就报，而不是等追平时才炸。
+        run: |
+          node scripts/verify-wasm-budget.mjs --self-test
+          node scripts/verify-wasm-budget.mjs
+      - name: Verify IME golden set stays generated
+        # 黄金集是派生数据：源 = example-scores.ts + MusicXML 夹具经真实 WASM 转谱 + 内置字典 + 特征轴构造。
+        # --check 逐字节比对，不一致即红——否则「夹具覆盖真实曲」这句话只在生成那天成立。
+        run: node scripts/gen-ime-golden.mjs --check
+      - name: Verify core jianzi input (three paths + false input)
+        # 核心输入法黄金集闸门：读真实 WASM，对合法样本跑点选/汉字/缩写三路径，
+        # 比对 JianziState 与渲染串；非法样本须被拒且带 issue.id/messageKey。
+        # 默认即严格闸门（一致率不足 100% 直接红），M0 的「基线报告」模式已退役。
+        # --self-test 跑 7 条变异证明闸门自己不会假绿。分行写、不合并 `&&`（L-035）。
+        run: |
+          node scripts/verify-ime.mjs --self-test
+          node scripts/verify-ime.mjs
+      - name: Verify input action cost budget
+        # 操作成本计费：点击=1、一次串输入=1、一次回车=1；记录按音/散音/缩写/汉字场景。
+        # M0 记录基线（点选按音 6+1），M2 改完交互后预算不达标即红。
+        run: |
+          node scripts/verify-ime-cost.mjs --self-test
+          node scripts/verify-ime-cost.mjs
+      - name: Verify MusicXML import (11 fixtures)
+        # 转谱线端到端：真实 WASM 跑 11 份夹具 import→place→arrange
+        # （3 构造 + 6 真实琴曲 + 双调号对照 + 三环同框 + 适配器拒绝）。
+        # Rust 测试锁纯函数行为；这里锁「导出到 wasm 后前端真正拿到什么」。
+        # fail-closed：任何一份缺失、issues/unplaced 漂移、arrange 空都直接红。
+        run: node scripts/verify-musicxml.mjs
+      - name: Verify text identity
+        # 减字字典的 id 由字形文本派生，全表搜索与编码串都拿它当等值判据。
+        # 康熙部首（U+2F4A）与普通汉字（U+6728）肉眼完全一致、码点不同，
+        # 一旦混进来就是「同一个字查不到、编不出码」——静默，且 diff 里看不出来。
+        # （此处不写那个部首字面量：写了它，把 .yml 加进扫描范围时这条注释自己就红了。）
+        # 豁免只给全角→半角折叠表那一行，空豁免本身判红。
+        run: |
+          node scripts/verify-text-identity.mjs --self-test
+          node scripts/verify-text-identity.mjs
       - name: Verify pending article copy
         # 待群发物料口径闸门：docs/articles/drafts/*.md 全扫 + fail-closed
         # （草稿不写进台账就判红，防止「改了仓库口径、忘了改待发稿」）。
@@ -244,6 +319,17 @@ jobs:
         run: |
           node scripts/verify-agent-docs.mjs --self-test
           node scripts/verify-agent-docs.mjs
+      - name: Verify gate coverage ledger
+        # 闸门覆盖登记：CI 里每道闸门都必须登记「靠什么证明它会红」，账实双向对账。
+        # 吸收自数验 assay 的 gate-negative --coverage：新增闸门不登记、登记了已摘的闸门、
+        # 声称自测但 CI 没跑、自测空跑（脚本不认参数）——四种退化全部机核。
+        # 这正是 L-035「假绿闸门」的结构性防线：不靠人记性，靠账实相符。
+        # 本脚本 6 条变异自证不假绿；verify-publish 的 32 条自检也在这里补跑（此前漏跑）。
+        # 一行一个脚本，不合并成 `&&`，理由同上（L-035）。
+        run: |
+          node scripts/verify-gate-coverage.mjs --self-test
+          node scripts/verify-gate-coverage.mjs
+          node scripts/verify-publish.mjs --self-test
       - name: Verify public numbers match the implementation
         # 对外引用的「可实测数字」必须与实现一致。
         #
@@ -285,6 +371,16 @@ jobs:
         # 报「Executable doesn't exist」——不是页面不合格，是环境没装浏览器。
         # 装浏览器不属于「跑测试」，`pnpm install` 不会代劳，必须显式写。
         run: pnpm exec playwright install --with-deps chromium
+      - name: Verify cross-platform glyph rendering (IME golden set)
+        # 跨平台字形度量：真浏览器 + 真字体渲染黄金集每个合法谱字，量块宽（em）并逐行
+        # 判一个互斥状态（healthy / placeholder_hit / overflow / measure_failed）。
+        # 默认即硬判红：字体没加载、度量失败、溢宽（字尾吟猱 ≤1.3em 的实测接尾除外，
+        # 但照样逐条打印）、≥2em 的替身字形，任一即退出码 1；环境不可用才是退出码 2。
+        # 双端各跑一次 `--json`，再用 `--compare` 比对 surface / verdict / 豁免状态。
+        # --self-test 跑 18 条变异自证不假绿。
+        run: |
+          node scripts/verify-ime-render.mjs --self-test
+          node scripts/verify-ime-render.mjs
       - name: Verify layout budget
         # 版面密度闸门：首屏可交互元素 / 文字块 / 页面高度 / 手机导航高度。
         #
@@ -349,3 +445,27 @@ jobs:
             sleep 1
           done
           node scripts/audit-readability.mjs --base http://localhost:4174/taiyin-guqin
+      - name: Smoke browser (real interaction)
+        # 真浏览器冒烟：实际渲染 + 实际视口 + 实际交互（断言条数由脚本自己打印，
+        # 2026-12-24 实测 51 条——注释里写死的「43 条」随页签那段断言落地就漂了，没人回头改）。
+        # 覆盖 jsdom 结构性看不到的东西——假字、sticky 叠压、栅格溢出、
+        # 触控目标过小、手机键盘被推到 1.6 屏外这类「单测全绿但用户说不能用」的坑。
+        #
+        # 2026-12-04 接进来。此前它是**唯一一道全靠人记性的闸门**，台账里那条
+        # 「手机端键盘在 1128px，红了一个多月没人知道」就是它——
+        # 本地可选执行的检查不是门禁。
+        #
+        # 进门之前先验证它能对**静态产物**跑通（43 条全过、rc=0），并实测了
+        # 一个假红陷阱：同一份产物若改用 `python3 -m http.server` 起，6 条子页面
+        # 断言会全红，因为它不会把 `/jianzipu` 映射到 `jianzipu.html`，而是列出
+        # `dist/jianzipu/` 里那堆 RSC 载荷。所以这里必须与上面两道视觉闸门同用 `serve`。
+        run: |
+          rm -rf /tmp/serve-smoke
+          mkdir -p /tmp/serve-smoke
+          ln -s "$PWD/apps/web/dist" /tmp/serve-smoke/taiyin-guqin
+          (cd /tmp/serve-smoke && npx --yes serve . -l 4175 > /tmp/serve-smoke.log 2>&1 &)
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:4175/taiyin-guqin/ > /dev/null && break
+            sleep 1
+          done
+          SMOKE_URL=http://localhost:4175/taiyin-guqin node scripts/smoke-browser.mjs

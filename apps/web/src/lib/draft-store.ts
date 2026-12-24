@@ -11,15 +11,38 @@
  * - 保存成功 / 明确载入别的谱后即清空，避免「都存好了还提示有草稿」。
  */
 
-import type { NoteColumn } from "./types";
+import type { NoteColumn, ScoreMeta } from "./types";
 import { DEFAULT_TUNING, isTuningId, type TuningId } from "./tuning";
 
 const STORAGE_KEY = "taiyin.draft.v1";
+
+/** 题跋只认这三个键（与 `ScoreMeta` 一致）。 */
+const META_KEYS: readonly string[] = ["alias", "annotation", "postscript"];
+
+/**
+ * 草稿里的题跋是不是「形状对」的对象：只含三个已知键，且值都是字符串。
+ *
+ * 形状不对就当作没写：恢复一份会让编辑器抛 TypeError 的草稿，
+ * 比放弃那一段题跋更糟——用户会以为整个谱都没了。
+ */
+function isPlainMeta(value: unknown): value is ScoreMeta {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value as Record<string, unknown>).every(
+    ([key, v]) => META_KEYS.includes(key) && typeof v === "string",
+  );
+}
 
 export interface ScoreDraft {
   title: string;
   notes: NoteColumn[];
   tuning: TuningId;
+  /**
+   * 谱面题跋（别名 / 解题 / 后记）。
+   *
+   * 必须进草稿：用户最可能「刚写完一段解题、还没保存」就被回收标签页，
+   * 那时正是题跋最长、最难重写的一段。缺省（老草稿）= 没写。
+   */
+  meta?: ScoreMeta;
   /**
    * 这份草稿是从哪首已保存的谱改来的（null = 新谱）。
    *
@@ -63,6 +86,8 @@ export function readDraft(): ScoreDraft | null {
       title: d.title,
       notes: d.notes,
       tuning: isTuningId(d.tuning) ? d.tuning : DEFAULT_TUNING,
+      // 老草稿没有 meta；类型不对也当没有——题跋是文字，坏形状不能带着往下走
+      ...(isPlainMeta(d.meta) ? { meta: d.meta } : {}),
       scoreId: typeof d.scoreId === "string" ? d.scoreId : null,
       updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : 0,
     };

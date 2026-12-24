@@ -26,7 +26,7 @@
  * 截图会漂——哪天渲染改了，图上还是旧的，而且没人看得出来。
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { JianziBlock } from "./jianzi-block";
 import type { JianziState } from "@/lib/types";
 
@@ -81,17 +81,21 @@ const PARTS: Part[] = [
 ];
 
 /**
- * 部件在样本上的位置。
+ * 角标在方框**外面**，四角各一枚，靠一圈留白当引线（2026-12-03）。
  *
- * 数字角标必须**压在方块的四角上**（而不是飘在框外）：
- * 它指认的是「这一维写在这个角」，位置一偏就指错了。
- * 用内缩 6% 而不是 8%，让角标半压在字上——视觉上更像标注而不是装饰。
+ * 原先角标内缩 3%、半压在字上，理由是「半压着才像标注」。实测反了：
+ * 168px 的框里放 20px 近黑圆点，正好盖掉「夬」右上那一撇和「罒」的下沿——
+ * 标本上最重要的是笔画，最先被挡住的却是笔画。
+ *
+ * 现在方框留 16px 边距（`p-4`），角标正好填满那个方格：它贴着对应的角，
+ * 但一个字都不挡。位置信息一点没丢，读起来也更像正经的技术插图，
+ * 而不是把徽章贴在画上。
  */
 const SLOT_POS: Record<Part["slot"], string> = {
-  "top-left": "left-[3%] top-[3%]",
-  "top-right": "right-[3%] top-[3%]",
-  "bottom-left": "left-[3%] bottom-[3%]",
-  "bottom-right": "right-[3%] bottom-[3%]",
+  "top-left": "left-0 top-0",
+  "top-right": "right-0 top-0",
+  "bottom-left": "left-0 bottom-0",
+  "bottom-right": "right-0 bottom-0",
 };
 
 /**
@@ -112,19 +116,107 @@ const SLOT_GLOW: Record<Part["slot"], string> = {
  *
  * 桌面是「左字右表」，手机是上下堆叠——拆字本身要能在大字旁边
  * 指清楚位置，挤成两列就没法看了。
+ *
+ * # 「像小人一样」（2026-12-03）
+ *
+ * 这个方块是产品唯一不可替代的产物。静态摆着，用户只会觉得「字体挺好看」；
+ * 让他看见它**在动**，才会意识到这不是一个汉字，是一个活的机构。
+ *
+ * 动法四条，全都小到不破坏字形识别：
+ *
+ * 1. 入场：一条扫描线从上到下过一遍（像在「读」这个字），
+ *    四个角标接着 1→4 依次盖章落下。
+ * 2. 待机：标本框的辉光呼吸（6.5s）——不是闪烁，是呼吸，让人知道它是「开着」的。
+ * 3. 指针在字上移动：整个字跟着指针往那个方向抬 3px、转 1.2度，
+ *    同时两个 HUD 角往外张开一点。这是「小人」的那点活气。
+ * 4. 指针进到右边某一行：字的对应象限亮起来，角标记变实心。
+ *
+ * 所有位移都写在 CSS 里并且能被 prefers-reduced-motion 一次性关掉；
+ * 第 3 条用 ref 直写 style，不经过 React state——指针每动 1px 就重渲染
+ * 一次整个组件，会让这个本来就在首屏的东西变得比动画本身还卡。
  */
 export function JianziAnatomy() {
   /** 当前指到第几维（null = 没有指任何一维）。 */
   const [active, setActive] = useState<number | null>(null);
 
+  const frameRef = useRef<HTMLDivElement>(null);
+  const glyphRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * 指针跟动。
+   *
+   * 归一化到 -1~1 再乘最大位移，而不是直接用像素偏移：
+   * 用像素的话在手机（168px）上一个小手势就把字甩出去 20px，字形当场认不出。
+   */
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    // 触屏的 pointermove 是滑动手势，不是「指到哪」——跟动会让字在滑动时乱扭。
+    if (e.pointerType === "touch") return;
+    const frame = frameRef.current;
+    const glyph = glyphRef.current;
+    if (!frame || !glyph) return;
+
+    const rect = frame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+    const ny = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+
+    frame.setAttribute("data-live", "");
+    glyph.style.transform = `translate3d(${(nx * 3).toFixed(2)}px, ${(
+      ny * 3
+    ).toFixed(2)}px, 0) rotate(${(nx * 1.2).toFixed(2)}deg)`;
+  }
+
+  function handlePointerLeave() {
+    frameRef.current?.removeAttribute("data-live");
+    // 置空而不是写 translate3d(0,0,0)：置空后交还给 CSS 的 transition，
+    // 从当前角度「弹」回原位，而不是瞬移。
+    if (glyphRef.current) glyphRef.current.style.transform = "";
+  }
+
   return (
-    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-7">
+    /*
+     * 手机上也是「字在左、四行在右」，不是上下。
+     *
+     * 2026-12-03 量：390px 下上下排时这块 347px 高，把减字键盘顶到 1128px（屏幕高 664）。
+     * 竖着排不用改内容，只是方向换一下：字 94px 配右侧 284px 宽，每行刚好一行字，
+     * 整块降到 180px 左右——首屏先看得到要做什么，再轮到这里讲解。
+     */
+    <div className="flex items-center gap-3 sm:gap-7">
       {/* 左：一个大减字，四角标 + 象限高亮 */}
-      <div className="relative shrink-0">
+      <div className="relative shrink-0 p-4">
         <div
-          className="relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
-          style={{ width: "clamp(120px, 15vw, 168px)", height: "clamp(120px, 15vw, 168px)" }}
+          ref={frameRef}
+          className="ty-anatomy-frame relative flex items-center justify-center overflow-hidden rounded-lg border border-stone-300/80"
+          style={{
+            width: "clamp(84px, 24vw, 168px)",
+            height: "clamp(84px, 24vw, 168px)",
+          }}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
         >
+          {/*
+           * 扫描线：入场时从上到下过一次，1.4s 结束，不循环。
+           * 循环的扫描线是监控大屏的语汇，不是书法的。
+           */}
+          <span aria-hidden className="ty-anatomy-scan" />
+
+          {/*
+           * 巡游：四个象限在入场末段依次亮一下（1 → 2 → 3 → 4）。
+           * 两个意义：一是把角标与象限连起来（光就落在被编号的那一角），
+           * 二是演示「一个方块 = 四个角」——这比扫描线更在讲内容。
+           * 延迟接在角标盖章之后（后者 420ms 起、隔 140ms），
+           * 所以读到的顺序是：读字 → 编号 → 逐角指认。
+           */}
+          <div aria-hidden className="ty-anatomy-tour">
+            {PARTS.map((p, i) => (
+              <span
+                key={p.slot}
+                className={SLOT_GLOW[p.slot]}
+                style={{ animationDelay: `${980 + i * 220}ms` }}
+              />
+            ))}
+          </div>
+
           {/* 高亮层垫在字下面，不遮笔画 */}
           {active !== null && (
             <span
@@ -132,15 +224,20 @@ export function JianziAnatomy() {
               className={`pointer-events-none absolute bg-amber-500/12 ${SLOT_GLOW[PARTS[active].slot]}`}
             />
           )}
-          <JianziBlock state={DEMO} fontSize="clamp(72px, 9vw, 104px)" />
+          <div ref={glyphRef} className="ty-anatomy-glyph">
+            <JianziBlock state={DEMO} fontSize="clamp(52px, 15vw, 104px)" />
+          </div>
         </div>
         {PARTS.map((p, i) => (
           <span
             key={p.slot}
             aria-hidden
-            className={`absolute ${SLOT_POS[p.slot]} flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium transition-colors ${
-              active === i ? "bg-amber-700 text-[var(--paper)]" : "bg-stone-800/85 text-[var(--paper)]"
+            className={`ty-anatomy-badge absolute ${SLOT_POS[p.slot]} flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold transition-colors ${
+              active === i
+                ? "bg-amber-700 text-[var(--paper)]"
+                : "bg-stone-800/85 text-[var(--paper)]"
             }`}
+            style={{ animationDelay: `${420 + i * 140}ms` }}
           >
             {i + 1}
           </span>
@@ -153,7 +250,10 @@ export function JianziAnatomy() {
        * 光列个表、旁边摆个字，用户还是不知道「左手指法」到底写在哪个角。
        * 这一步把「知道」变成「看见」——没有它，四角角标只是装饰性编号。
        */}
-      <ol className="min-w-0 flex-1 space-y-1" onMouseLeave={() => setActive(null)}>
+      <ol
+        className="min-w-0 flex-1 space-y-0.5 sm:space-y-1"
+        onMouseLeave={() => setActive(null)}
+      >
         {PARTS.map((p, i) => (
           <li
             key={p.slot}
@@ -161,7 +261,7 @@ export function JianziAnatomy() {
             onFocus={() => setActive(i)}
             onBlur={() => setActive(null)}
             tabIndex={0}
-            className={`flex cursor-default items-baseline gap-2.5 rounded-md px-2 py-1.5 outline-none transition-colors ${
+            className={`flex cursor-default items-baseline gap-2.5 rounded-md px-2 py-1 outline-none transition-colors sm:py-1.5 ${
               active === i ? "bg-amber-700/10" : ""
             }`}
           >

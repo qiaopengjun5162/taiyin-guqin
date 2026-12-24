@@ -30,6 +30,7 @@ export default function RecognizePage() {
     <FeatureShell
       title="减字图片识别"
       description="上传一个字看看它怎么拆；整页识别目前只对常见单字可靠，认不全整首谱，结果需要逐字校对。校对完可以带回工作台。"
+      status="frozen"
     >
       <div className="mb-4 flex items-center gap-2" role="tablist" aria-label="识别方式">
         <button

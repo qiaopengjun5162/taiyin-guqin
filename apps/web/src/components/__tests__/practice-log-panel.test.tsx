@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PracticeLogPanel } from "@/components/practice-log-panel";
 import {
@@ -7,6 +7,15 @@ import {
   listEntries,
   localDateKey,
 } from "@/lib/practice-log";
+
+import { loadRealWasm } from "@/lib/__tests__/load-wasm";
+
+/*
+ * 面板上的汇总、连续天数、逐日条带、“上次练是几天前”全部由 Rust 算（
+ * `practice_log.rs`），薄壳在引擎未就绪时返回空结果。不装真实产物，
+ * 「14 个格子都在」会变成 0 格、“本月 → 10 分钟”会变成“0 秒”。
+ */
+beforeAll(loadRealWasm);
 
 beforeEach(() => {
   __resetPracticeStoreForTests();
@@ -25,9 +34,15 @@ async function renderPanel(scoreTitle = "") {
 }
 
 function fillManualForm(title: string, minutes: string, note = "") {
-  fireEvent.change(screen.getByLabelText("练习曲目"), { target: { value: title } });
-  fireEvent.change(screen.getByLabelText("练习时长（分钟）"), { target: { value: minutes } });
-  fireEvent.change(screen.getByLabelText("练习笔记"), { target: { value: note } });
+  fireEvent.change(screen.getByLabelText("练习曲目"), {
+    target: { value: title },
+  });
+  fireEvent.change(screen.getByLabelText("练习时长（分钟）"), {
+    target: { value: minutes },
+  });
+  fireEvent.change(screen.getByLabelText("练习笔记"), {
+    target: { value: note },
+  });
   // jsdom 点提交按钮不会触发 submit 事件（未实现表单提交），直接提交表单
   fireEvent.submit(screen.getByText("记一笔").closest("form")!);
 }
@@ -42,10 +57,14 @@ describe("PracticeLogPanel", () => {
 
   it("记一笔后：汇总、曲目分布、明细同时更新", async () => {
     await renderPanel("良宵引");
-    fireEvent.change(screen.getByLabelText("练习时长（分钟）"), { target: { value: "45" } });
-    fireEvent.change(screen.getByLabelText("练习笔记"), { target: { value: "第七段还是抢" } });
+    fireEvent.change(screen.getByLabelText("练习时长（分钟）"), {
+      target: { value: "45" },
+    });
+    fireEvent.change(screen.getByLabelText("练习笔记"), {
+      target: { value: "第七段还是抢" },
+    });
     // jsdom 点提交按钮不会触发 submit 事件（未实现表单提交），直接提交表单
-  fireEvent.submit(screen.getByText("记一笔").closest("form")!);
+    fireEvent.submit(screen.getByText("记一笔").closest("form")!);
 
     // 汇总值、曲目分布、明细三处都会出现 45 分钟
     await waitFor(() => expect(screen.getAllByText("45 分钟").length).toBeGreaterThanOrEqual(2));
@@ -54,7 +73,11 @@ describe("PracticeLogPanel", () => {
 
     const entries = await listEntries();
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ scoreTitle: "良宵引", seconds: 2700, source: "manual" });
+    expect(entries[0]).toMatchObject({
+      scoreTitle: "良宵引",
+      seconds: 2700,
+      source: "manual",
+    });
   });
 
   it("时长填 0 或非数字时给出提示，且不写记录", async () => {
@@ -78,7 +101,11 @@ describe("PracticeLogPanel", () => {
     const today = new Date();
     const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 15);
     // 造一条上个月的记录：直接进存储，绕开「只能记今天」的表单
-    await addEntry({ scoreTitle: "旧曲", seconds: 600, date: localDateKey(lastMonth) });
+    await addEntry({
+      scoreTitle: "旧曲",
+      seconds: 600,
+      date: localDateKey(lastMonth),
+    });
 
     await renderPanel();
     await waitFor(() => expect(screen.getByText("旧曲")).toBeTruthy());
@@ -141,7 +168,9 @@ describe("PracticeLogPanel", () => {
     });
     expect((screen.getByLabelText("练习曲目") as HTMLInputElement).value).toBe("流水");
 
-    fireEvent.change(screen.getByLabelText("练习曲目"), { target: { value: "潇湘水云" } });
+    fireEvent.change(screen.getByLabelText("练习曲目"), {
+      target: { value: "潇湘水云" },
+    });
     await act(async () => {
       view.rerender(<PracticeLogPanel scoreTitle="梅花三弄" />);
     });
@@ -188,9 +217,7 @@ describe("卡点句", () => {
   it("有卡点句时列出句号与档位，「练这句」回调对应句", async () => {
     const onPracticePhrase = vi.fn();
     await act(async () => {
-      render(
-        <PracticeLogPanel sticking={sticking} onPracticePhrase={onPracticePhrase} />,
-      );
+      render(<PracticeLogPanel sticking={sticking} onPracticePhrase={onPracticePhrase} />);
     });
     expect(screen.getByText(/卡着的句子/)).toBeTruthy();
     expect(screen.getByText("第 3 句")).toBeTruthy();

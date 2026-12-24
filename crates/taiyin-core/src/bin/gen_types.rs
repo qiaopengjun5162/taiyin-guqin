@@ -19,8 +19,9 @@ fn main() {
     let out_dir =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/src/lib/generated");
 
-    // `set_var` 是 unsafe（可能与其他线程的读取产生数据竞争），
-    // 这里发生在 main 最开头、单线程设置环境变量，是安全的用法。
+    // SAFETY: `set_var` 是 unsafe（可能与其他线程的读取产生数据竞争），
+    // 这里发生在 main 最开头、尚未创建任何线程，不存在并发读环境变量的线程，
+    // 因此不满足数据竞争的前提。
     unsafe {
         std::env::set_var("TS_RS_EXPORT_DIR", &out_dir);
     }
@@ -33,6 +34,16 @@ fn main() {
     // 后者的 notes 已从 Vec<GuqinNote> 升为 Vec<Puzi>，不导出来前端就看不到这次契约变化。
     taiyin_core::Puzi::export_all().expect("failed to export Puzi TS types");
     taiyin_core::GuqinScore::export_all().expect("failed to export GuqinScore TS types");
+
+    // L2 输入法核心层：会话快照、命令、更新、候选、校验问题、渲染计划、配置。
+    // export_all 会递归带上 JianziState / SlotKey / 历史栈等依赖类型。
+    taiyin_core::ime::ImeSessionSnapshot::export_all()
+        .expect("failed to export ImeSessionSnapshot TS types");
+    taiyin_core::ime::ImeCommand::export_all().expect("failed to export ImeCommand TS types");
+    taiyin_core::ime::ImeUpdate::export_all().expect("failed to export ImeUpdate TS types");
+    taiyin_core::ime::Candidate::export_all().expect("failed to export Candidate TS types");
+    taiyin_core::ime::ImeConfig::export_all().expect("failed to export ImeConfig TS types");
+    taiyin_core::ime::RenderPlan::export_all().expect("failed to export RenderPlan TS types");
 
     // ts-rs 生成结果带行尾空白（如 `export type X = { `），会触发 pre-commit 的空白检查。
     // 生成后统一去除行尾空白，保证提交钩子与 check-types-fresh 稳定通过。

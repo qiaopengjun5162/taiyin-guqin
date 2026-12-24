@@ -1,0 +1,69 @@
+{
+  "_comment": "扩展层冻结清单与基线（spec §2.3 / design §3.4）。基线数字由 scripts/verify-frozen-features.mjs 实测固化；只允许降、不允许升。解冻需另立规格并更新本文件。",
+  "baseline": {
+    "pages": 12,
+    "routes": 36,
+    "siteNavTopEntries": 3
+  },
+  "features": [
+    {
+      "name": "电子谱面识别（单字 + 整页）",
+      "level": "F2",
+      "status": "frozen",
+      "paths": [
+        "apps/web/src/app/recognize/page.tsx",
+        "apps/web/src/components/jianzi-recognizer.tsx",
+        "apps/web/src/components/jianzi-sheet-recognizer.tsx"
+      ]
+    },
+    {
+      "name": "练习 / 慢练 / 跟弹",
+      "level": "F2",
+      "status": "frozen",
+      "paths": [
+        "apps/web/src/app/practice-audio/page.tsx",
+        "apps/web/src/app/practice-log/page.tsx",
+        "apps/web/src/components/phrase-practice.tsx",
+        "apps/web/src/components/follow-play-panel.tsx",
+        "apps/web/src/components/practice-log-panel.tsx",
+        "apps/web/src/components/practice-player.tsx"
+      ]
+    },
+    {
+      "name": "调音器 / 录音 / 音位 / 律论",
+      "level": "F2",
+      "status": "frozen",
+      "paths": [
+        "apps/web/src/app/tuner/page.tsx",
+        "apps/web/src/app/recorder/page.tsx",
+        "apps/web/src/app/qin-board/page.tsx",
+        "apps/web/src/app/yuelun/page.tsx"
+      ]
+    },
+    {
+      "name": "字典",
+      "level": "F2",
+      "status": "frozen",
+      "paths": ["apps/web/src/app/zidian/page.tsx"]
+    },
+    {
+      "name": "社区 / 账号 / 收藏 / 举报",
+      "level": "F1",
+      "status": "maintenance",
+      "paths": [
+        "apps/web/src/components/load-dialog.tsx",
+        "apps/web/src/components/account-panel.tsx",
+        "apps/web/src/components/feedback-dialog.tsx",
+        "apps/web/src/components/feedback-launcher.tsx",
+        "crates/taiyin-server/src/routes.rs"
+      ]
+    },
+    {
+      "name": "五线谱展示与交换、评论 / 解谱交流",
+      "level": "unstarted",
+      "status": "not-scheduled",
+      "paths": []
+    }
+  ],
+  "frozenDirs": []
+}

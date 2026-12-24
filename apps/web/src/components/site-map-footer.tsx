@@ -35,7 +35,15 @@ export function SiteMapFooter() {
         <Link
           key={l.href}
           href={l.href}
-          className="text-[13px] tracking-wider text-stone-500 underline underline-offset-2 hover:text-amber-100"
+          /*
+           * 常驻下划线去掉（2026-12-03）。
+           *
+           * 十二个 13px 链接全部带下划线排成两三行，看起来不是「页脚」，
+           * 是一份搜索结果的链接清单——满屏横线，没有重心，
+           * 而且与正文里的「真链接」（如简谱转减字）长成一样。
+           * 下划线留给 hover：页脚本来就不需要每一行都在喊「点我」。
+           */
+          className="text-[13px] tracking-wider text-stone-500 underline-offset-2 transition-colors hover:text-amber-100 hover:underline"
         >
           {l.label}
         </Link>

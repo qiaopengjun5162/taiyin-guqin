@@ -647,7 +647,7 @@ mod tests {
     #[test]
     fn normalize_strips_and_folds() {
         assert_eq!(normalize_rapid_input(" D J, G 4 "), "djg4");
-        assert_eq!(normalize_rapid_input("ｄｊｇ４"), "djg4");
+        assert_eq!(normalize_rapid_input("ｄｊｇ４"), "djg4"); // text-identity-allow
     }
 
     #[test]
