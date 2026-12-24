@@ -19,7 +19,7 @@ import {
   type ParsedJianpuItem,
 } from "@/lib/jianpu-parser";
 import type { JianziCandidate } from "@/lib/generated/taiyin";
-import { buildJianziState, candidateToNoteColumn } from "./candidate";
+import { buildJianziState, candidateToNoteColumn, jianpuOctaveMark } from "./candidate";
 import { CandidateChip } from "./candidate-chip";
 import { TUNING_TO_ID, type Tuning } from "./types";
 
@@ -32,7 +32,8 @@ export function SequenceMode({
   onSelect: (columns: NoteColumn[]) => void;
   disabled?: boolean;
 }) {
-  const [input, setInput] = useState("");
+  // 演示态默认值：打开就是一段可翻译的简谱，避免「空框不知道输入什么」。
+  const [input, setInput] = useState("6 1 2 3 5 6 5 3 2 1");
   const [notes, setNotes] = useState<ParsedJianpuItem[]>([]);
   const [candidatesPerNote, setCandidatesPerNote] = useState<JianziCandidate[][]>(
     [],
@@ -136,16 +137,7 @@ export function SequenceMode({
         columns.push({
           id: crypto.randomUUID(),
           jianpuNumber: String(item.number) as JianpuNumber,
-          jianpuOctave:
-            item.octave === 2
-              ? "··"
-              : item.octave === 1
-                ? "·"
-                : item.octave === -1
-                  ? ","
-                  : item.octave === -2
-                    ? ",,"
-                    : "",
+          jianpuOctave: jianpuOctaveMark(item.octave),
           jianpuDot: item.dotted,
           duration: item.duration,
           jianzi: createEmptyState(),

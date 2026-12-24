@@ -38,6 +38,7 @@ pub mod jianzi_stats;
 pub mod jianzi_text;
 pub mod lianmei;
 pub mod midi;
+pub mod musicxml;
 pub mod notation;
 pub mod pinyin;
 pub mod pitch;

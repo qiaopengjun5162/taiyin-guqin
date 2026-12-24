@@ -148,8 +148,9 @@ verify-ime-cost:
     node scripts/verify-ime-cost.mjs --self-test
     node scripts/verify-ime-cost.mjs
 
-# 跨平台字形度量（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
-# 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对判定一致率。
+# 跨平台字形度量闸门（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
+# 默认硬判红：字体没加载 / 度量失败 / 溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
+# 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对 surface/verdict/豁免。
 verify-ime-render:
     node scripts/verify-ime-render.mjs --self-test
     node scripts/verify-ime-render.mjs
@@ -158,6 +159,10 @@ verify-ime-render:
 verify-frozen:
     node scripts/verify-frozen-features.mjs --self-test
     node scripts/verify-frozen-features.mjs
+
+# MusicXML 端到端闸门：真实 WASM 跑 3 首金标准 import→place→arrange（fail-closed）。
+verify-musicxml:
+    node scripts/verify-musicxml.mjs
 
 # 文本同一性：同形异码（康熙部首 / 兼容汉字 / 全角字母数字 / 零宽）不得进仓库。
 # 减字字典的 id 是由字形文本派生的，一串看着一样的字查不到就是静默失效。

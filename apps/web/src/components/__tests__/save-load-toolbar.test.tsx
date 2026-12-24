@@ -56,10 +56,13 @@ describe("SaveLoadToolbar", () => {
         storageMode="browser"
       />,
     );
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
+    const input = container.querySelector(
+      "input[type='text']",
+    ) as HTMLInputElement;
     expect(input.value).toBe("测试曲谱");
     // 撤销/重做已改成「有历史才渲染」，这里得给 canUndo 才会出现。
-    expect(container.textContent).toContain("撤销");    expect(container.textContent).toContain("重做");
+    expect(container.textContent).toContain("撤销");
+    expect(container.textContent).toContain("重做");
     expect(container.textContent).toContain("保存");
     expect(container.textContent).toContain("加载");
     expect(container.textContent).toContain("存本机");
@@ -165,7 +168,9 @@ describe("SaveLoadToolbar", () => {
         saveStatus="idle"
       />,
     );
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
+    const input = container.querySelector(
+      "input[type='text']",
+    ) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "新标题" } });
     expect(onTitleChange).toHaveBeenCalledWith("新标题");
   });
@@ -183,7 +188,9 @@ describe("SaveLoadToolbar", () => {
         saveStatus="idle"
       />,
     );
-    const input = container.querySelector("input[type='text']") as HTMLInputElement;
+    const input = container.querySelector(
+      "input[type='text']",
+    ) as HTMLInputElement;
     fireEvent.blur(input);
     expect(onTitleBlur).toHaveBeenCalledTimes(1);
   });
@@ -494,7 +501,9 @@ describe("SaveLoadToolbar 引擎未就绪", () => {
       hasNotes: true,
       saveStatus: "idle" as const,
     };
-    const { getByLabelText, rerender } = render(<SaveLoadToolbar {...base} enginePending />);
+    const { getByLabelText, rerender } = render(
+      <SaveLoadToolbar {...base} enginePending />,
+    );
 
     const blocked = getByLabelText("导出 MIDI");
     expect(blocked).toBeDisabled();

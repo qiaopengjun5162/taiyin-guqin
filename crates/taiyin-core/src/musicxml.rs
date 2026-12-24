@@ -1,0 +1,753 @@
+//! MusicXML 适配器（输入层「外来谱」入口之一）。
+//!
+//! ## 为什么只产绝对音高
+//!
+//! 减字谱记的是**动作**（哪根弦、第几徽、哪个手指、怎么弹），五线谱记的是**音高**。
+//! 把五线谱转成减字谱分三段：
+//!
+//! 1. **适配器**（本模块）：MusicXML → 绝对音高序列 + 时值 + 对齐下标 + `issues`；
+//! 2. **归位**（`notation.rs`）：绝对音高 → 1=F 简谱网格，表示不了的音进 `issues`；
+//! 3. **编排**（`jianpu.rs`）：简谱 → 候选减字与整句指法路径。
+//!
+//! 本模块只做第 1 段，**不做移调、不做落地、不做 IO/DOM/网络**。
+//!
+//! ## 两类失败必须分开
+//!
+//! - **结构性不支持**（多声部 / 连音 / 反复 / `<backup>` / 和弦 / 装饰音 / 移调乐器）：
+//!   整份拒绝，返回 `fatal`，**不产半截谱**——半截谱比没有更危险。
+//! - **单个音表示不了**（半音 / 超八度）：由归位段逐条进 `issues`，不阻塞其余音。
+//!
+//! 首期只接受单 `<part>`、单 voice / staff 的最小子集；遇到不支持结构一律显式拒绝。
+
+use std::collections::BTreeSet;
+
+use quick_xml::Reader;
+use quick_xml::events::Event;
+use serde::{Deserialize, Serialize};
+
+/// 解析失败（XML 结构本身读不了）。
+pub const E_MUSICXML_PARSE: &str = "E_MUSICXML_PARSE";
+/// 语义不支持（结构读得了，但这份谱超出首期能力）。
+pub const E_MUSICXML_UNSUPPORTED: &str = "E_MUSICXML_UNSUPPORTED";
+
+/// 事件类型：音符或休止。休止也占一个位置，用来守住与原谱的下标对齐。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImportEventKind {
+    Note,
+    Rest,
+}
+
+/// 一个按原谱顺序排列的事件。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportEvent {
+    pub kind: ImportEventKind,
+    /// MIDI 音高；休止为 `None`。
+    pub midi: Option<i32>,
+    /// 时值，单位 1/8 拍。
+    pub duration_units: u32,
+    /// 在 `events` 里的下标。
+    pub source_index: usize,
+    /// 第几小节（从 1 起）。
+    pub measure: usize,
+    /// 小节内第几个音（从 0 起）。
+    pub measure_index: usize,
+    /// 原谱升降号，原样保留给 UI 展示。
+    pub alter: i8,
+}
+
+/// 语义拒绝：整份不产谱。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReject {
+    pub code: String,
+    pub reason: String,
+    pub message: String,
+    pub location: Option<String>,
+}
+
+/// 非致命提示（如三连音舍入）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportWarning {
+    pub source_index: usize,
+    pub original: String,
+    pub rounded: String,
+    pub kind: String,
+}
+
+/// 适配器输出（成功时）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub fifths: i8,
+    pub time_signature: Option<String>,
+    pub divisions: u32,
+    pub events: Vec<ImportEvent>,
+    pub fatal: Option<ImportReject>,
+    pub warnings: Vec<ImportWarning>,
+}
+
+/// 解析成功后的完整结果（含给归位段的 pitches）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedMusicXml {
+    pub result: ImportResult,
+    pub pitches: Vec<i32>,
+    pub pitches_to_source: Vec<usize>,
+}
+
+#[derive(Debug, Default, Clone)]
+struct NoteBuf {
+    is_rest: bool,
+    step: Option<char>,
+    alter: i8,
+    octave: Option<i32>,
+    duration: Option<u32>,
+    voice: Option<String>,
+    staff: Option<String>,
+    chord: bool,
+    grace: bool,
+    tie: bool,
+}
+
+#[derive(Default)]
+struct Ctx {
+    fifths: i8,
+    key_seen: Option<i8>,
+    beats: Option<String>,
+    beat_type: Option<String>,
+    time_signature: Option<String>,
+    divisions: u32,
+    events: Vec<ImportEvent>,
+    warnings: Vec<ImportWarning>,
+    fatal: Option<ImportReject>,
+    part_count: usize,
+    measure: usize,
+    measure_index: usize,
+    stack: Vec<String>,
+    text: String,
+    note: NoteBuf,
+    in_note: bool,
+    in_pitch: bool,
+    voices: BTreeSet<String>,
+    staves: BTreeSet<String>,
+    started: bool,
+}
+
+fn local_name(name: &str) -> String {
+    name.rsplit(':').next().unwrap_or("").to_string()
+}
+
+fn semitone(step: char) -> Option<i32> {
+    match step {
+        'C' => Some(0),
+        'D' => Some(2),
+        'E' => Some(4),
+        'F' => Some(5),
+        'G' => Some(7),
+        'A' => Some(9),
+        'B' => Some(11),
+        _ => None,
+    }
+}
+
+impl Ctx {
+    fn reject(&mut self, reason: &str, message: impl Into<String>) {
+        if self.fatal.is_none() {
+            let location = if self.measure > 0 {
+                Some(format!("measure {}", self.measure))
+            } else {
+                None
+            };
+            self.fatal = Some(ImportReject {
+                code: E_MUSICXML_UNSUPPORTED.to_string(),
+                reason: reason.to_string(),
+                message: message.into(),
+                location,
+            });
+        }
+    }
+
+    fn start(&mut self, name: &str) {
+        self.text.clear();
+        match name {
+            "score-partwise" => {
+                self.started = true;
+            }
+            "part" => {
+                self.part_count += 1;
+                if self.part_count > 1 {
+                    self.reject("multiple_parts", "首期只支持单声部（一个 <part>）的谱");
+                }
+            }
+            "measure" => {
+                self.measure += 1;
+                self.measure_index = 0;
+            }
+            "note" => {
+                self.in_note = true;
+                self.note = NoteBuf::default();
+            }
+            "pitch" => self.in_pitch = true,
+            "rest" => self.note.is_rest = true,
+            "chord" => self.note.chord = true,
+            "grace" => self.note.grace = true,
+            "tie" | "tied" => self.note.tie = true,
+            "backup" | "forward" => self.reject(
+                "backup_forward",
+                "<backup>/<forward> 表示多声部时间轴，首期不支持",
+            ),
+            "repeat" => self.reject("repeat_or_jump", "反复记号（<repeat>）首期不支持"),
+            "transpose" => self.reject(
+                "transposing_instrument",
+                "移调乐器（<transpose>）首期不支持",
+            ),
+            _ => {}
+        }
+        self.stack.push(name.to_string());
+    }
+
+    fn sound_is_navigation(attrs: &[(String, String)]) -> bool {
+        attrs.iter().any(|(k, v)| {
+            matches!(
+                k.as_str(),
+                "dacapo" | "dalsegno" | "forward-repeat" | "tocoda"
+            ) && v != "no"
+        })
+    }
+
+    fn end(&mut self, name: &str) {
+        let text = self.text.trim().to_string();
+        match name {
+            "divisions" => {
+                if let Ok(value) = text.parse::<u32>() {
+                    self.divisions = value;
+                }
+            }
+            "fifths" => {
+                if let Ok(value) = text.parse::<i8>() {
+                    if let Some(prev) = self.key_seen {
+                        if prev != value {
+                            self.reject("key_change", "调号中途变化首期不支持");
+                        }
+                    } else {
+                        self.key_seen = Some(value);
+                        self.fifths = value;
+                    }
+                }
+            }
+            "beats" => self.beats = Some(text),
+            "beat-type" => self.beat_type = Some(text),
+            "time" => {
+                if let (Some(beats), Some(beat_type)) = (&self.beats, &self.beat_type) {
+                    self.time_signature = Some(format!("{beats}/{beat_type}"));
+                }
+            }
+            "step" => self.note.step = text.chars().next(),
+            "alter" => self.note.alter = text.parse::<i8>().unwrap_or(0),
+            "octave" => self.note.octave = text.parse::<i32>().ok(),
+            "duration" => self.note.duration = text.parse::<u32>().ok(),
+            "voice" => {
+                if !text.is_empty() {
+                    self.voices.insert(text.clone());
+                    self.note.voice = Some(text.clone());
+                }
+            }
+            "staff" => {
+                if !text.is_empty() {
+                    self.staves.insert(text.clone());
+                    self.note.staff = Some(text.clone());
+                }
+            }
+            "note" => self.finish_note(),
+            _ => {}
+        }
+        self.stack.pop();
+        self.text.clear();
+    }
+
+    fn duration_units(&mut self, duration: u32, source_index: usize) -> u32 {
+        let divisions = self.divisions.max(1);
+        let raw = duration as f64 * 8.0 / divisions as f64;
+        let rounded = raw.round().max(0.0) as u32;
+        if (raw - rounded as f64).abs() > 1e-9 {
+            self.warnings.push(ImportWarning {
+                source_index,
+                original: format!("{duration}/{divisions}"),
+                rounded: rounded.to_string(),
+                kind: "RoundingWarning".to_string(),
+            });
+        }
+        rounded
+    }
+
+    fn finish_note(&mut self) {
+        if !self.in_note {
+            return;
+        }
+        let note = std::mem::take(&mut self.note);
+        self.in_note = false;
+        self.in_pitch = false;
+        if note.chord {
+            self.reject("chord", "和弦（<chord>）首期不支持");
+        }
+        if note.grace {
+            self.reject("grace_note", "装饰音（<grace>）首期不支持");
+        }
+        if note.tie {
+            self.reject("tie", "连音线（<tie>/<tied>）首期整份拒绝，不合并时值");
+        }
+        let midi = if note.is_rest {
+            None
+        } else {
+            match (note.step.and_then(semitone), note.octave) {
+                (Some(step), Some(octave)) => Some((octave + 1) * 12 + step + note.alter as i32),
+                _ => {
+                    self.reject("missing_pitch", "音符缺少 step/octave，无法确定音高");
+                    None
+                }
+            }
+        };
+        let source_index = self.events.len();
+        let duration_units = self.duration_units(note.duration.unwrap_or(0), source_index);
+        self.events.push(ImportEvent {
+            kind: if note.is_rest {
+                ImportEventKind::Rest
+            } else {
+                ImportEventKind::Note
+            },
+            midi,
+            duration_units,
+            source_index,
+            measure: self.measure.max(1),
+            measure_index: self.measure_index,
+            alter: note.alter,
+        });
+        self.measure_index += 1;
+    }
+
+    fn finish(mut self) -> Result<ParsedMusicXml, ImportReject> {
+        if self.part_count == 0 {
+            self.reject("missing_part", "没有找到 <part>");
+        }
+        if self.voices.len() > 1 {
+            self.reject("multiple_voices", "同一 part 有多个 <voice>，首期不支持");
+        }
+        if self.staves.len() > 1 {
+            self.reject("multiple_staves", "同一 part 有多个 <staff>，首期不支持");
+        }
+        if let Some(fatal) = self.fatal {
+            return Err(fatal);
+        }
+        let pitches: Vec<i32> = self.events.iter().filter_map(|event| event.midi).collect();
+        let pitches_to_source: Vec<usize> = self
+            .events
+            .iter()
+            .filter(|event| event.kind == ImportEventKind::Note)
+            .map(|event| event.source_index)
+            .collect();
+        Ok(ParsedMusicXml {
+            result: ImportResult {
+                fifths: self.fifths,
+                time_signature: self.time_signature,
+                divisions: self.divisions,
+                events: self.events,
+                fatal: None,
+                warnings: self.warnings,
+            },
+            pitches,
+            pitches_to_source,
+        })
+    }
+}
+
+fn attr_pairs(e: &quick_xml::events::BytesStart<'_>) -> Vec<(String, String)> {
+    e.attributes()
+        .flatten()
+        .map(|attr| {
+            (
+                attr.key.as_ref().to_string(),
+                attr.value.as_ref().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct ImportRequest {
+    source: String,
+}
+
+/// WASM/HTTP 统一入口：`{"source":"<MusicXML 文本>"}`。
+pub fn import_request_json(input_json: &str) -> String {
+    match serde_json::from_str::<ImportRequest>(input_json) {
+        Ok(request) => import_json(&request.source),
+        Err(error) => {
+            let payload = serde_json::json!({
+                "ok": false,
+                "error": {
+                    "code": E_MUSICXML_PARSE,
+                    "message": format!("请求体解析失败：{error}")
+                }
+            });
+            serde_json::to_string(&payload).unwrap_or_else(|_| "{\"ok\":false}".to_string())
+        }
+    }
+}
+
+/// 解析 MusicXML 文本。错误一律转成结构化 JSON，不 panic。
+pub fn import_json(source: &str) -> String {
+    let mut reader = Reader::from_str(source);
+    reader.config_mut().trim_text(true);
+    let mut ctx = Ctx::default();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let name = local_name(e.name().as_ref());
+                ctx.start(&name);
+            }
+            Ok(Event::Empty(e)) => {
+                let name = local_name(e.name().as_ref());
+                match name.as_str() {
+                    "sound" => {
+                        if Ctx::sound_is_navigation(&attr_pairs(&e)) {
+                            ctx.reject("repeat_or_jump", "D.C./D.S. 等导航记号首期不支持");
+                        }
+                    }
+                    _ => {
+                        ctx.text.clear();
+                        ctx.start(&name);
+                        // Empty 没有 End，这里立刻收尾：只处理自身语义，不建栈。
+                        ctx.stack.pop();
+                        if name == "note" {
+                            ctx.finish_note();
+                        }
+                    }
+                }
+            }
+            Ok(Event::Text(e)) => ctx.text.push_str(e.as_ref()),
+            Ok(Event::CData(e)) => ctx.text.push_str(e.as_ref()),
+            Ok(Event::End(e)) => {
+                let name = local_name(e.name().as_ref());
+                ctx.end(&name);
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(error) => {
+                let payload = serde_json::json!({
+                    "ok": false,
+                    "error": {
+                        "code": E_MUSICXML_PARSE,
+                        "message": format!("MusicXML 解析失败：{error}")
+                    }
+                });
+                return serde_json::to_string(&payload)
+                    .unwrap_or_else(|_| "{\"ok\":false}".to_string());
+            }
+        }
+    }
+    if !ctx.stack.is_empty() {
+        let payload = serde_json::json!({
+            "ok": false,
+            "error": { "code": E_MUSICXML_PARSE, "message": "XML 提前结束：仍有未闭合元素" }
+        });
+        return serde_json::to_string(&payload).unwrap_or_else(|_| "{\"ok\":false}".to_string());
+    }
+    if !ctx.started {
+        let payload = serde_json::json!({
+            "ok": false,
+            "error": { "code": E_MUSICXML_PARSE, "message": "根元素不是 <score-partwise>" }
+        });
+        return serde_json::to_string(&payload).unwrap_or_else(|_| "{\"ok\":false}".to_string());
+    }
+    match ctx.finish() {
+        Ok(parsed) => {
+            let payload = serde_json::json!({
+                "ok": true,
+                "fifths": parsed.result.fifths,
+                "timeSignature": parsed.result.time_signature,
+                "divisions": parsed.result.divisions,
+                "events": parsed.result.events,
+                "pitches": parsed.pitches,
+                "pitchesToSource": parsed.pitches_to_source,
+                "fatal": null,
+                "warnings": parsed.result.warnings,
+            });
+            serde_json::to_string(&payload).unwrap_or_else(|_| "{\"ok\":false}".to_string())
+        }
+        Err(fatal) => {
+            let payload = serde_json::json!({
+                "ok": false,
+                "fatal": {
+                    "code": fatal.code,
+                    "reason": fatal.reason,
+                    "message": fatal.message,
+                    "location": fatal.location,
+                }
+            });
+            serde_json::to_string(&payload).unwrap_or_else(|_| "{\"ok\":false}".to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn score(body: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">{body}</part>
+</score-partwise>"#
+        )
+    }
+
+    fn measure(body: &str) -> String {
+        format!(r#"<measure number="1">{body}</measure>"#)
+    }
+
+    fn note(step: &str, octave: i32, duration: u32, extra: &str) -> String {
+        format!(
+            concat!(
+                r#"<note><pitch><step>{step}</step>{extra}"#,
+                r#"<octave>{octave}</octave></pitch>"#,
+                r#"<duration>{duration}</duration><type>quarter</type></note>"#
+            ),
+            step = step,
+            extra = extra,
+            octave = octave,
+            duration = duration
+        )
+    }
+
+    fn parse(body: &str) -> serde_json::Value {
+        serde_json::from_str(&import_json(&score(body))).expect("输出应为 JSON")
+    }
+
+    fn reason_of(body: &str) -> String {
+        let value = parse(body);
+        assert_eq!(value["ok"], false, "应整份拒绝：{}", value);
+        value["fatal"]["reason"].as_str().unwrap_or("").to_string()
+    }
+
+    #[test]
+    fn parses_notes_rests_and_pitches_to_source() {
+        let body = measure(&format!(
+            concat!(
+                "<attributes><divisions>8</divisions><key><fifths>-1</fifths></key>",
+                "<time><beats>4</beats><beat-type>4</beat-type></time></attributes>",
+                "{}{}{}"
+            ),
+            note("C", 4, 8, ""),
+            "<note><rest/><duration>4</duration></note>",
+            note("D", 4, 2, "<alter>1</alter>"),
+        ));
+        let value = parse(&body);
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["fifths"], -1);
+        assert_eq!(value["timeSignature"], "4/4");
+        assert_eq!(value["divisions"], 8);
+        assert_eq!(value["events"].as_array().unwrap().len(), 3);
+        assert_eq!(value["events"][0]["midi"], 60);
+        assert_eq!(value["events"][0]["durationUnits"], 8);
+        assert_eq!(value["events"][1]["kind"], "Rest");
+        assert_eq!(value["events"][1]["midi"], serde_json::Value::Null);
+        assert_eq!(value["events"][2]["midi"], 63);
+        assert_eq!(value["pitches"], serde_json::json!([60, 63]));
+        assert_eq!(value["pitchesToSource"], serde_json::json!([0, 2]));
+        assert_eq!(value["warnings"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn rounds_non_integer_durations_with_warning() {
+        let body = measure(&format!(
+            "<attributes><divisions>3</divisions></attributes>{}",
+            note("C", 4, 1, "")
+        ));
+        let value = parse(&body);
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["events"][0]["durationUnits"], 3);
+        let warnings = value["warnings"].as_array().unwrap();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0]["kind"], "RoundingWarning");
+        assert_eq!(warnings[0]["sourceIndex"], 0);
+    }
+
+    #[test]
+    fn rejects_multiple_parts() {
+        let xml = concat!(
+            r#"<score-partwise>"#,
+            r#"<part id="P1"><measure number="1"></measure></part>"#,
+            r#"<part id="P2"><measure number="1"></measure></part>"#,
+            r#"</score-partwise>"#
+        );
+        let value: serde_json::Value = serde_json::from_str(&import_json(xml)).unwrap();
+        assert_eq!(value["fatal"]["reason"], "multiple_parts");
+    }
+
+    #[test]
+    fn rejects_multiple_voices_and_staves() {
+        let voices = measure(&format!(
+            "{}{}",
+            note("C", 4, 8, "").replace("</note>", "<voice>1</voice></note>"),
+            note("D", 4, 8, "").replace("</note>", "<voice>2</voice></note>"),
+        ));
+        assert_eq!(reason_of(&voices), "multiple_voices");
+        let staves = measure(&format!(
+            "{}{}",
+            note("C", 4, 8, "").replace("</note>", "<staff>1</staff></note>"),
+            note("D", 4, 8, "").replace("</note>", "<staff>2</staff></note>"),
+        ));
+        assert_eq!(reason_of(&staves), "multiple_staves");
+    }
+
+    #[test]
+    fn rejects_backup_forward_tie_chord_grace_repeat_transpose() {
+        assert_eq!(
+            reason_of(&measure("<backup><duration>8</duration></backup>")),
+            "backup_forward"
+        );
+        assert_eq!(
+            reason_of(&measure("<forward><duration>8</duration></forward>")),
+            "backup_forward"
+        );
+        assert_eq!(
+            reason_of(&measure(concat!(
+                "<note><pitch><step>C</step><octave>4</octave>",
+                "<tie type=\"start\"/></pitch><duration>8</duration></note>"
+            ))),
+            "tie"
+        );
+        assert_eq!(
+            reason_of(&measure(
+                &note("C", 4, 8, "").replace("<pitch>", "<chord/><pitch>")
+            )),
+            "chord"
+        );
+        assert_eq!(
+            reason_of(&measure(
+                &note("C", 4, 8, "").replace("<pitch>", "<grace/><pitch>")
+            )),
+            "grace_note"
+        );
+        assert_eq!(
+            reason_of(&measure(
+                "<barline><repeat direction=\"forward\"/></barline>"
+            )),
+            "repeat_or_jump"
+        );
+        assert_eq!(
+            reason_of(&measure(
+                "<attributes><transpose><chromatic>2</chromatic></transpose></attributes>"
+            )),
+            "transposing_instrument"
+        );
+    }
+
+    #[test]
+    fn rejects_key_change() {
+        let body = measure(&format!(
+            concat!(
+                "<attributes><key><fifths>-1</fifths></key></attributes>{}",
+                "<attributes><key><fifths>0</fifths></key></attributes>{}"
+            ),
+            note("C", 4, 8, ""),
+            note("D", 4, 8, ""),
+        ));
+        assert_eq!(reason_of(&body), "key_change");
+    }
+
+    #[test]
+    fn request_wrapper_reads_source_and_rejects_bad_json() {
+        let body = measure(&note("C", 4, 8, ""));
+        let request = serde_json::json!({ "source": score(&body) }).to_string();
+        let value: serde_json::Value =
+            serde_json::from_str(&import_request_json(&request)).unwrap();
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["pitches"], serde_json::json!([60]));
+
+        let bad: serde_json::Value =
+            serde_json::from_str(&import_request_json("not json")).unwrap();
+        assert_eq!(bad["error"]["code"], E_MUSICXML_PARSE);
+    }
+
+    #[test]
+    fn malformed_xml_is_parse_error_not_panic() {
+        let value: serde_json::Value =
+            serde_json::from_str(&import_json("<score-partwise><part>")).unwrap();
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["error"]["code"], E_MUSICXML_PARSE);
+    }
+
+    /// 音名字 → 半音这张表，此前只在「夹具恰好用了哪几个字母」的范围内被测过。
+    /// 某一个字母偏移写错时，其余六个照样全绿——所以七个字母一起钉。
+    #[test]
+    fn every_step_letter_maps_to_its_semitone() {
+        let body: String = ["C", "D", "E", "F", "G", "A", "B"]
+            .iter()
+            .map(|s| note(s, 4, 8, ""))
+            .collect();
+        let value = parse(&measure(&body));
+        assert_eq!(value["ok"], true, "七个音名应读进来：{}", value);
+        assert_eq!(
+            value["pitches"],
+            serde_json::json!([60, 62, 64, 65, 67, 69, 71])
+        );
+    }
+
+    #[test]
+    fn missing_or_unknown_pitch_is_rejected_not_guessed() {
+        assert_eq!(
+            reason_of(&measure("<note><duration>8</duration></note>")),
+            "missing_pitch"
+        );
+        assert_eq!(reason_of(&measure(&note("H", 4, 8, ""))), "missing_pitch");
+    }
+
+    /// 反复除了 `<barline><repeat>` 还有 `<sound>` 这一族写法，此前只测了前者。
+    #[test]
+    fn sound_navigation_is_rejected_like_a_repeat_barline() {
+        assert_eq!(
+            reason_of(&measure("<sound dacapo=\"yes\"/>")),
+            "repeat_or_jump"
+        );
+        assert_eq!(
+            reason_of(&measure("<sound dalsegno=\"yes\"/>")),
+            "repeat_or_jump"
+        );
+        let value = parse(&measure(&format!(
+            "<sound dacapo=\"no\"/>{}",
+            note("C", 4, 8, "")
+        )));
+        assert_eq!(
+            value["ok"], true,
+            "dacapo=\"no\" 只是声明不反复，不该当跳转拒掉：{}",
+            value
+        );
+    }
+
+    #[test]
+    fn foreign_root_is_parse_error() {
+        let value: serde_json::Value = serde_json::from_str(&import_json(
+            "<part-list><score-part id=\"P1\"/></part-list>",
+        ))
+        .unwrap();
+        assert_eq!(value["ok"], false, "根元素不是 score-partwise：{}", value);
+        assert_eq!(value["error"]["code"], E_MUSICXML_PARSE);
+    }
+
+    #[test]
+    fn score_without_part_is_rejected_without_fabricated_location() {
+        // 注意不能用 `score()` 助手——它总带一个 `<part>`，那样测的是「空 part」。
+        let value: serde_json::Value = serde_json::from_str(&import_json(
+            "<score-partwise><part-list><score-part id=\"P1\"/></part-list></score-partwise>",
+        ))
+        .unwrap();
+        assert_eq!(value["ok"], false, "没有 <part> 该拒绝：{}", value);
+        assert_eq!(value["fatal"]["reason"], "missing_part");
+        // 一个小节都没有时，「第几小节」不存在——给 null，不编一个 measure 1。
+        assert_eq!(value["fatal"]["location"], serde_json::Value::Null);
+    }
+}

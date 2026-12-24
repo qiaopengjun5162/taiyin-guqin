@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  三环归因构造样本（1=F）：一条谱里同时踩到「归位写不出」和「编排落不下」。
+
+  - F♯4（midi 66）不在 1=F 的七声里 → 归位环 Chromatic，必须留白，不许吸附成 F 或 G。
+  - F1（midi 29）是宫音阶内音、写在谱面上是 1,，但正调最低只到 C2 → 编排环
+    TargetOctaveUnreachable。这一条要的是「记谱合法而琴上够不着」，与上面那条不同因。
+  - 休止占一个事件位但不进 pitches：用它钉死 sourceIndex(音) 与 eventIndex(谱面) 不等。
+  来源：构造，非曲集。断言的是三环各自的归因口径，不是任何曲子的演奏版本。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><rest/><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>F</step><octave>1</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>

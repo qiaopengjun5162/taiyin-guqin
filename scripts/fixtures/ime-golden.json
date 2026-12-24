@@ -1,5 +1,5 @@
 {
-  "_comment": "由 scripts/gen-ime-golden.mjs 生成；不要手改。合法集来自 example-scores.ts、内置字典与特征轴补充，非法集按 spec FR-2 约束表构造。",
+  "_comment": "由 scripts/gen-ime-golden.mjs 生成；不要手改。合法集来自 example-scores.ts、MusicXML 夹具经真实 WASM 转谱、内置字典与特征轴补充，非法集按 spec FR-2 约束表构造。",
   "version": 1,
   "valid": [
     {
@@ -98,6 +98,60 @@
         "toneType": "按",
         "rhythmMode": null,
         "leftFinger": "亻",
+        "hui": "七",
+        "fen": "三分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "食七三挑五",
+      "sources": [
+        "real#g1_f_major#3"
+      ]
+    },
+    {
+      "id": "V-007",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "七",
+        "fen": "八分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "食七八挑五",
+      "sources": [
+        "real#g1_f_major#4"
+      ]
+    },
+    {
+      "id": "V-008",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "食七挑六",
+      "sources": [
+        "real#real_yangguan#9"
+      ]
+    },
+    {
+      "id": "V-009",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
         "hui": "九",
         "fen": null,
         "slide": null,
@@ -111,7 +165,7 @@
       ]
     },
     {
-      "id": "V-007",
+      "id": "V-010",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -129,7 +183,7 @@
       ]
     },
     {
-      "id": "V-008",
+      "id": "V-011",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -147,7 +201,7 @@
       ]
     },
     {
-      "id": "V-009",
+      "id": "V-012",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -165,7 +219,7 @@
       ]
     },
     {
-      "id": "V-010",
+      "id": "V-013",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -183,7 +237,7 @@
       ]
     },
     {
-      "id": "V-011",
+      "id": "V-014",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -201,7 +255,7 @@
       ]
     },
     {
-      "id": "V-012",
+      "id": "V-015",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -219,7 +273,7 @@
       ]
     },
     {
-      "id": "V-013",
+      "id": "V-016",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -237,7 +291,7 @@
       ]
     },
     {
-      "id": "V-014",
+      "id": "V-017",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -255,7 +309,7 @@
       ]
     },
     {
-      "id": "V-015",
+      "id": "V-018",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -273,7 +327,7 @@
       ]
     },
     {
-      "id": "V-016",
+      "id": "V-019",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -291,7 +345,7 @@
       ]
     },
     {
-      "id": "V-017",
+      "id": "V-020",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -309,7 +363,7 @@
       ]
     },
     {
-      "id": "V-018",
+      "id": "V-021",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -327,7 +381,43 @@
       ]
     },
     {
-      "id": "V-019",
+      "id": "V-022",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "五",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "食五挑四",
+      "sources": [
+        "real#real_huafeihua#6"
+      ]
+    },
+    {
+      "id": "V-023",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "亻",
+        "hui": "六",
+        "fen": "三分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "食六三挑六",
+      "sources": [
+        "real#real_yangguan#8"
+      ]
+    },
+    {
+      "id": "V-024",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -345,7 +435,7 @@
       ]
     },
     {
-      "id": "V-020",
+      "id": "V-025",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -363,7 +453,7 @@
       ]
     },
     {
-      "id": "V-021",
+      "id": "V-026",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -381,7 +471,25 @@
       ]
     },
     {
-      "id": "V-022",
+      "id": "V-027",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "九",
+        "fen": "六分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "名九六挑六",
+      "sources": [
+        "real#g3_chromatic#1"
+      ]
+    },
+    {
+      "id": "V-028",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -399,7 +507,7 @@
       ]
     },
     {
-      "id": "V-023",
+      "id": "V-029",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -417,7 +525,7 @@
       ]
     },
     {
-      "id": "V-024",
+      "id": "V-030",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -435,7 +543,7 @@
       ]
     },
     {
-      "id": "V-025",
+      "id": "V-031",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -453,7 +561,7 @@
       ]
     },
     {
-      "id": "V-026",
+      "id": "V-032",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -471,7 +579,62 @@
       ]
     },
     {
-      "id": "V-027",
+      "id": "V-033",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "八",
+        "fen": "三分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "名八三挑五",
+      "sources": [
+        "real#g1_f_major#5"
+      ]
+    },
+    {
+      "id": "V-034",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "八",
+        "fen": "三分",
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "名八三挑六",
+      "sources": [
+        "real#g1_f_major#7",
+        "real#g3_chromatic#0"
+      ]
+    },
+    {
+      "id": "V-035",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "八",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "名八挑六",
+      "sources": [
+        "real#g1_f_major#6"
+      ]
+    },
+    {
+      "id": "V-036",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -489,7 +652,25 @@
       ]
     },
     {
-      "id": "V-028",
+      "id": "V-037",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "夕",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "名十挑六",
+      "sources": [
+        "real#g3_chromatic#3"
+      ]
+    },
+    {
+      "id": "V-038",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -507,7 +688,7 @@
       ]
     },
     {
-      "id": "V-029",
+      "id": "V-039",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -525,7 +706,7 @@
       ]
     },
     {
-      "id": "V-030",
+      "id": "V-040",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -543,7 +724,7 @@
       ]
     },
     {
-      "id": "V-031",
+      "id": "V-041",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -563,7 +744,7 @@
       ]
     },
     {
-      "id": "V-032",
+      "id": "V-042",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -582,7 +763,7 @@
       ]
     },
     {
-      "id": "V-033",
+      "id": "V-043",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -602,7 +783,7 @@
       ]
     },
     {
-      "id": "V-034",
+      "id": "V-044",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -623,7 +804,7 @@
       ]
     },
     {
-      "id": "V-035",
+      "id": "V-045",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -641,7 +822,7 @@
       ]
     },
     {
-      "id": "V-036",
+      "id": "V-046",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -664,7 +845,7 @@
       ]
     },
     {
-      "id": "V-037",
+      "id": "V-047",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -683,7 +864,7 @@
       ]
     },
     {
-      "id": "V-038",
+      "id": "V-048",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -702,7 +883,7 @@
       ]
     },
     {
-      "id": "V-039",
+      "id": "V-049",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -720,7 +901,7 @@
       ]
     },
     {
-      "id": "V-040",
+      "id": "V-050",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -738,7 +919,7 @@
       ]
     },
     {
-      "id": "V-041",
+      "id": "V-051",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -756,7 +937,7 @@
       ]
     },
     {
-      "id": "V-042",
+      "id": "V-052",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -774,7 +955,7 @@
       ]
     },
     {
-      "id": "V-043",
+      "id": "V-053",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -792,7 +973,7 @@
       ]
     },
     {
-      "id": "V-044",
+      "id": "V-054",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -810,7 +991,7 @@
       ]
     },
     {
-      "id": "V-045",
+      "id": "V-055",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -828,7 +1009,7 @@
       ]
     },
     {
-      "id": "V-046",
+      "id": "V-056",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -846,7 +1027,7 @@
       ]
     },
     {
-      "id": "V-047",
+      "id": "V-057",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -864,7 +1045,62 @@
       ]
     },
     {
-      "id": "V-048",
+      "id": "V-058",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "二",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "七"
+      },
+      "text": "大二挑七",
+      "sources": [
+        "real#real_yangguan#2"
+      ]
+    },
+    {
+      "id": "V-059",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "二",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "大二挑五",
+      "sources": [
+        "real#real_daoyi#10"
+      ]
+    },
+    {
+      "id": "V-060",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "二",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "大二挑四",
+      "sources": [
+        "real#real_daoyi#2",
+        "real#real_daoyi#11"
+      ]
+    },
+    {
+      "id": "V-061",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -885,7 +1121,7 @@
       ]
     },
     {
-      "id": "V-049",
+      "id": "V-062",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -903,7 +1139,7 @@
       ]
     },
     {
-      "id": "V-050",
+      "id": "V-063",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -921,7 +1157,7 @@
       ]
     },
     {
-      "id": "V-051",
+      "id": "V-064",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -939,7 +1175,7 @@
       ]
     },
     {
-      "id": "V-052",
+      "id": "V-065",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -957,7 +1193,79 @@
       ]
     },
     {
-      "id": "V-053",
+      "id": "V-066",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "四",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "七"
+      },
+      "text": "大四挑七",
+      "sources": [
+        "real#real_yangguan#3"
+      ]
+    },
+    {
+      "id": "V-067",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "四",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "大四挑三",
+      "sources": [
+        "real#real_yangguan#4"
+      ]
+    },
+    {
+      "id": "V-068",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "四",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "六"
+      },
+      "text": "大四挑六",
+      "sources": [
+        "real#real_yangguan#7"
+      ]
+    },
+    {
+      "id": "V-069",
+      "state": {
+        "toneType": "按",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "四",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "大四挑四",
+      "sources": [
+        "real#real_huafeihua#5"
+      ]
+    },
+    {
+      "id": "V-070",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -975,7 +1283,7 @@
       ]
     },
     {
-      "id": "V-054",
+      "id": "V-071",
       "state": {
         "toneType": "按",
         "rhythmMode": null,
@@ -993,7 +1301,7 @@
       ]
     },
     {
-      "id": "V-055",
+      "id": "V-072",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1011,7 +1319,7 @@
       ]
     },
     {
-      "id": "V-056",
+      "id": "V-073",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1029,7 +1337,7 @@
       ]
     },
     {
-      "id": "V-057",
+      "id": "V-074",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1047,7 +1355,27 @@
       ]
     },
     {
-      "id": "V-058",
+      "id": "V-075",
+      "state": {
+        "toneType": "散",
+        "rhythmMode": null,
+        "leftFinger": null,
+        "hui": null,
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "一"
+      },
+      "text": "散挑一",
+      "sources": [
+        "real#real_guangling#0",
+        "real#real_guangling#1",
+        "real#real_guangling#7"
+      ]
+    },
+    {
+      "id": "V-076",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1063,11 +1391,17 @@
       "sources": [
         "canghaixiaoxiao#0",
         "huafeihua#1",
-        "huafeihua#10"
+        "huafeihua#10",
+        "real#real_daoyi#1",
+        "real#real_daoyi#6",
+        "real#real_huafeihua#1",
+        "real#real_huafeihua#10",
+        "real#real_yangguan#1",
+        "real#real_yangguan#6"
       ]
     },
     {
-      "id": "V-059",
+      "id": "V-077",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1083,11 +1417,17 @@
       "sources": [
         "canghaixiaoxiao#6",
         "xianwencao#2",
+        "real#real_daoyi#7",
+        "real#real_guangling#2",
+        "real#real_guangling#6",
+        "real#real_huafeihua#9",
+        "real#real_xianweng_c#2",
+        "real#real_xianweng_f#2",
         "dictionary#散挑三"
       ]
     },
     {
-      "id": "V-060",
+      "id": "V-078",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1105,7 +1445,7 @@
       ]
     },
     {
-      "id": "V-061",
+      "id": "V-079",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1124,11 +1464,21 @@
         "xianwencao#1",
         "xianwencao#4",
         "huafeihua#3",
-        "huafeihua#8"
+        "huafeihua#8",
+        "real#real_daoyi#9",
+        "real#real_guangling#4",
+        "real#real_huafeihua#3",
+        "real#real_huafeihua#8",
+        "real#real_huafeihua#13",
+        "real#real_huafeihua#20",
+        "real#real_xianweng_c#1",
+        "real#real_xianweng_c#4",
+        "real#real_xianweng_f#1",
+        "real#real_xianweng_f#4"
       ]
     },
     {
-      "id": "V-062",
+      "id": "V-080",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1150,11 +1500,28 @@
         "huafeihua#19",
         "huafeihua#20",
         "huafeihua#21",
-        "huafeihua#32"
+        "huafeihua#32",
+        "real#real_daoyi#5",
+        "real#real_guangling#5",
+        "real#real_huafeihua#0",
+        "real#real_huafeihua#2",
+        "real#real_huafeihua#11",
+        "real#real_huafeihua#12",
+        "real#real_huafeihua#19",
+        "real#real_xianweng_c#0",
+        "real#real_xianweng_c#5",
+        "real#real_xianweng_c#6",
+        "real#real_xianweng_c#7",
+        "real#real_xianweng_f#0",
+        "real#real_xianweng_f#5",
+        "real#real_xianweng_f#6",
+        "real#real_xianweng_f#7",
+        "real#real_yangguan#0",
+        "real#real_yangguan#5"
       ]
     },
     {
-      "id": "V-063",
+      "id": "V-081",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1169,11 +1536,20 @@
       "text": "散挑四",
       "sources": [
         "canghaixiaoxiao#5",
-        "xianwencao#3"
+        "xianwencao#3",
+        "real#real_daoyi#3",
+        "real#real_daoyi#8",
+        "real#real_daoyi#12",
+        "real#real_guangling#3",
+        "real#real_huafeihua#4",
+        "real#real_huafeihua#7",
+        "real#real_huafeihua#21",
+        "real#real_xianweng_c#3",
+        "real#real_xianweng_f#3"
       ]
     },
     {
-      "id": "V-064",
+      "id": "V-082",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1191,7 +1567,7 @@
       ]
     },
     {
-      "id": "V-065",
+      "id": "V-083",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1209,7 +1585,7 @@
       ]
     },
     {
-      "id": "V-066",
+      "id": "V-084",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1228,7 +1604,7 @@
       ]
     },
     {
-      "id": "V-067",
+      "id": "V-085",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1247,7 +1623,7 @@
       ]
     },
     {
-      "id": "V-068",
+      "id": "V-086",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1265,7 +1641,7 @@
       ]
     },
     {
-      "id": "V-069",
+      "id": "V-087",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1288,7 +1664,7 @@
       ]
     },
     {
-      "id": "V-070",
+      "id": "V-088",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1308,7 +1684,7 @@
       ]
     },
     {
-      "id": "V-071",
+      "id": "V-089",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1326,7 +1702,7 @@
       ]
     },
     {
-      "id": "V-072",
+      "id": "V-090",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1345,7 +1721,7 @@
       ]
     },
     {
-      "id": "V-073",
+      "id": "V-091",
       "state": {
         "toneType": "散",
         "rhythmMode": null,
@@ -1363,7 +1739,7 @@
       ]
     },
     {
-      "id": "V-074",
+      "id": "V-092",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1381,7 +1757,7 @@
       ]
     },
     {
-      "id": "V-075",
+      "id": "V-093",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1399,7 +1775,7 @@
       ]
     },
     {
-      "id": "V-076",
+      "id": "V-094",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1417,7 +1793,7 @@
       ]
     },
     {
-      "id": "V-077",
+      "id": "V-095",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1435,7 +1811,25 @@
       ]
     },
     {
-      "id": "V-078",
+      "id": "V-096",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "七",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "七"
+      },
+      "text": "泛 大七挑七",
+      "sources": [
+        "real#real_huafeihua#18"
+      ]
+    },
+    {
+      "id": "V-097",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1449,11 +1843,14 @@
       },
       "text": "泛 大七挑三",
       "sources": [
-        "fanyinlianxi#2"
+        "fanyinlianxi#2",
+        "real#g1_f_major#0",
+        "real#real_huafeihua#14",
+        "real#real_huafeihua#17"
       ]
     },
     {
-      "id": "V-079",
+      "id": "V-098",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1467,11 +1864,12 @@
       },
       "text": "泛 大七挑五",
       "sources": [
-        "fanyinlianxi#4"
+        "fanyinlianxi#4",
+        "real#g1_f_major#2"
       ]
     },
     {
-      "id": "V-080",
+      "id": "V-099",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1487,11 +1885,12 @@
       "sources": [
         "fanyinlianxi#0",
         "fanyinlianxi#1",
-        "fanyinlianxi#5"
+        "fanyinlianxi#5",
+        "real#real_huafeihua#15"
       ]
     },
     {
-      "id": "V-081",
+      "id": "V-100",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1505,11 +1904,13 @@
       },
       "text": "泛 大七挑四",
       "sources": [
-        "fanyinlianxi#3"
+        "fanyinlianxi#3",
+        "real#g1_f_major#1",
+        "real#real_huafeihua#16"
       ]
     },
     {
-      "id": "V-082",
+      "id": "V-101",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1527,7 +1928,7 @@
       ]
     },
     {
-      "id": "V-083",
+      "id": "V-102",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1545,7 +1946,7 @@
       ]
     },
     {
-      "id": "V-084",
+      "id": "V-103",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1563,7 +1964,7 @@
       ]
     },
     {
-      "id": "V-085",
+      "id": "V-104",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1581,7 +1982,98 @@
       ]
     },
     {
-      "id": "V-086",
+      "id": "V-105",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "一"
+      },
+      "text": "泛 大十挑一",
+      "sources": [
+        "real#g4_three_rings#0"
+      ]
+    },
+    {
+      "id": "V-106",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "泛 大十挑三",
+      "sources": [
+        "real#g2_rest_dotted#0",
+        "real#g4_three_rings#3"
+      ]
+    },
+    {
+      "id": "V-107",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "二"
+      },
+      "text": "泛 大十挑二",
+      "sources": [
+        "real#g4_three_rings#2"
+      ]
+    },
+    {
+      "id": "V-108",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "五"
+      },
+      "text": "泛 大十挑五",
+      "sources": [
+        "real#g2_rest_dotted#2"
+      ]
+    },
+    {
+      "id": "V-109",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "四"
+      },
+      "text": "泛 大十挑四",
+      "sources": [
+        "real#g2_rest_dotted#1"
+      ]
+    },
+    {
+      "id": "V-110",
       "state": {
         "toneType": "泛",
         "rhythmMode": null,
@@ -1596,6 +2088,24 @@
       "text": "泛 大十勾七",
       "sources": [
         "dictionary#泛 大十勾七"
+      ]
+    },
+    {
+      "id": "V-111",
+      "state": {
+        "toneType": "泛",
+        "rhythmMode": null,
+        "leftFinger": "大",
+        "hui": "十二",
+        "fen": null,
+        "slide": null,
+        "structureMark": null,
+        "rightAction": "乚",
+        "stringNumber": "三"
+      },
+      "text": "泛 大十二挑三",
+      "sources": [
+        "real#g4_three_rings#4"
       ]
     }
   ],

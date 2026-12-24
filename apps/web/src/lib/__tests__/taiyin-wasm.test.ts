@@ -563,6 +563,7 @@ describe("taiyin-wasm · 文案在未就绪时闭嘴", () => {
   const emptyArrangement = {
     candidates_per_note: [],
     selections: [],
+    unplaced: [],
     total_cost: 0,
     stats: {
       string_changes: 0,

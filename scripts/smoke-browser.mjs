@@ -794,6 +794,85 @@ async function subPages(browser) {
 }
 
 /*
+ * /translate 的三个录入页签必须两两互斥，且 MusicXML 入口真的进得去。
+ *
+ * 为什么放在浏览器而不是单测：2026-12-24 那版把「五线谱（MusicXML）」按钮的
+ * `onClick` / `aria-selected` 复制粘贴成了 `"code"`，于是点它切到文本码面板——
+ * 高亮跟着 `code` 走，页面看起来自洽，谁都不会怀疑。功能上线即隐形。
+ * 另外键盘 Enter 触发 `click` 是浏览器的激活行为，jsdom 不合成它，
+ * 所以「Tab 聚焦 + Enter 切页签」这一条只有在这里测才算数。
+ */
+async function translateTabs(browser) {
+  console.log("\n=== 录入页签 · 三选互斥 ===");
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${BASE}/translate`, {
+    waitUntil: "networkidle",
+    timeout: 60000,
+  });
+  await page.waitForTimeout(1200);
+
+  /* 三个面板各自的唯一锚点：简谱=序列输入框，MusicXML=导入面板，文本码=解析按钮。 */
+  const visible = () =>
+    page.evaluate(() => ({
+      selected: Array.from(
+        document.querySelectorAll('[role="tab"][aria-selected="true"]'),
+      ).map((b) => (b.textContent ?? "").trim()),
+      jianpu: document.querySelectorAll("textarea").length,
+      musicxml: document.querySelectorAll('[data-testid="musicxml-panel"]').length,
+      code: Array.from(document.querySelectorAll("button")).filter(
+        (b) => (b.textContent ?? "").trim() === "解析并加入曲谱",
+      ).length,
+    }));
+
+  const names = ["简谱数字", "五线谱（MusicXML）", "减字文本码"];
+  const wantKey = { "简谱数字": "jianpu", "五线谱（MusicXML）": "musicxml", "减字文本码": "code" };
+
+  for (const name of names) {
+    const tab = page.getByRole("tab", { name, exact: true }).first();
+    let got;
+    try {
+      await tab.click({ timeout: 8000 });
+      await page.waitForTimeout(500);
+      got = await visible();
+    } catch (e) {
+      check(`页签「${name}」可点击`, false, String(e).split("\n")[0]);
+      continue;
+    }
+    const key = wantKey[name];
+    const others = Object.values(wantKey).filter((k) => k !== key);
+    check(
+      `点「${name}」→ 仅该页签选中`,
+      got.selected.length === 1 && got.selected[0] === name,
+      `选中：${JSON.stringify(got.selected)}`,
+    );
+    check(
+      `点「${name}」→ 对应面板可见、另两个面板不在页面上`,
+      got[key] > 0 && others.every((k) => got[k] === 0),
+      `jianpu=${got.jianpu} musicxml=${got.musicxml} code=${got.code}`,
+    );
+  }
+
+  // 键盘：聚焦到 MusicXML 页签后按 Enter，应当真的切过去（jsdom 测不到这件事）
+  await page
+    .getByRole("tab", { name: "五线谱（MusicXML）", exact: true })
+    .first()
+    .focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(500);
+  const afterKey = await visible();
+  check(
+    "聚焦页签按 Enter 能切到 MusicXML 面板（键盘激活行为）",
+    afterKey.musicxml > 0 && afterKey.jianpu === 0 && afterKey.code === 0,
+    `jianpu=${afterKey.jianpu} musicxml=${afterKey.musicxml} code=${afterKey.code}`,
+  );
+
+  check("页签切换全程无 JS 运行时错误", errors.length === 0, errors.join("; "));
+  await page.close();
+}
+
+/*
  * 本机代理：线上的 GitHub Pages 直连会直接拿不到响应（本项目实测 curl 恒 000），
  * 所以对着线上跑要带 SMOKE_PROXY=http://127.0.0.1:7890。
  * 同时 bypass 掉 localhost——本机冒烟不该被代理绕一圈。
@@ -805,6 +884,7 @@ const browser = await chromium.launch(
 try {
   await desktop(browser);
   await seqArrange(browser);
+  await translateTabs(browser);
   await editingControls(browser);
   await subPages(browser);
   await mobile(browser);

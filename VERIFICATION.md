@@ -118,10 +118,10 @@
 | --- | --- | --- |
 | 核心单测（含 2 条 proptest） | **63 passed**（apply 幂等 / 快照 JSON 回放） | `cargo test -p taiyin-core --lib ime::` |
 | 核心 crate 全量 | **548 passed** | `cargo test -p taiyin-core` |
-| AC-1 三路径往返 | **100.0% (86/86)** | `node scripts/verify-ime.mjs`（严格闸门） |
+| AC-1 三路径往返 | **100.0% (111/111)**（2026-12-24 黄金集扩真实曲后复测，见 §3.5） | `node scripts/verify-ime.mjs`（严格闸门） |
 | AC-2 误输拒绝 | **100.0% (9/9)** | 同上（非法集全部命中 `expectedBlock`） |
 | HTTP 契约夹具 | **4 passed** | `cargo test -p taiyin-core --test ime_http_contract_fixture` |
-| 跨平台字形（核心计划模式） | Font 84 / Svg 2；溢宽 1（V-041 1.25em，待 M3） | `node scripts/verify-ime-render.mjs` |
+| 跨平台字形（核心计划模式） | Font 109 / Svg 2；溢宽 1（V-051「大九勾四吟」1.25em；2026-12-24 起按「字尾吟猱 ≤1.3em」豁免并逐条打印，见 §3.5） | `node scripts/verify-ime-render.mjs` |
 | WASM 导出面 | **75**（新增 6 个 `ime_*`） | `node scripts/verify-wasm-exports.mjs` |
 | WASM 体积 | **768,861 B**；旧基线 651,892 B → **+17.95%** | `node scripts/verify-wasm-budget.mjs` |
 
@@ -137,6 +137,87 @@
 **体积超标原因（诚实记录，不掩盖）**：+17.95% 超出 NFR-1 的 5%。新增 `ime/` 10 个模块、
 6 个 JSON 出口与 serde / ts-rs 派生表是真实代码增量；复核 `wasm-opt -Oz` 只能再省约 7KB，
 确认不是漏优化。已 `--update` 新基线（`scripts/wasm-budget.json`），M4/T-M4-07 再复核是否需裁数据。
+
+### 3.4 转谱产品化与 MusicXML 适配器（2026-12-21 实测）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心全量 | **556 passed**（新增 musicxml 8 + golden 3） | `cargo test -p taiyin-core` |
+| 适配器：主路径 / 休止对齐 / 时值舍入 | 绿 | `cargo test -p taiyin-core musicxml` |
+| 拒绝清单（多声部 / 连音 / 反复 / backup / 和弦 / 装饰 / 移调 / 调号变化） | 逐类一绿 | 同上 |
+| 3 首金标准 import→place→arrange | **3 passed** | `cargo test -p taiyin-core --test musicxml_golden` |
+| 前端相关 5 个测试文件 | **38 passed**（全量 130 文件 / 1708 条） | 见 `material/2026-12-21-转谱产品化.md` |
+| WASM 端到端（3 首金标准 import→place→arrange） | **3/3 绿** | `node scripts/verify-musicxml.mjs` |
+| WASM 导出 | **76**（新增 `notation_import_musicxml`） | `node scripts/verify-wasm-exports.mjs` |
+| WASM 体积 | 2,203,290 B 合计，预算内 | `node scripts/verify-wasm-budget.mjs` |
+| 冻结基线 | pages=12 / routes=36 / navTop=3 | `node scripts/verify-frozen-features.mjs` |
+
+**变异验证（改坏→红，均已恢复）**：
+
+| 变异 | 触发的测试 |
+| --- | --- |
+| `pitchesToSource` 把休止也收进去 | `g2_rest_and_dotted_keep_alignment` 红 |
+| 连音线不再拒绝 | `rejects_backup_forward_tie_chord_grace_repeat_transpose` 红 |
+| UI 吞掉 issues | `issues-panel.test.tsx` 红 |
+
+### 3.5 真实金标准 · 三环归因 · 渲染健康闸门（2026-12-24 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心全量 | **600 passed / 0 failed**（`--lib` 564，含 musicxml 13；8 个测试二进制） | `cargo test -p taiyin-core` |
+| MusicXML 金标准 | **10 passed**（构造 g1–g3 + 6 份真实琴曲夹具：《仙翁操》C/F 双调号对照、《捣衣》2 条、《花非花》《阳关三叠》《广陵散》各 1 条） | `cargo test -p taiyin-core --test musicxml_golden` |
+| 三环归因端到端 | **6 passed**（三跳映射 / 两族留白 / 下标不同源） | `cargo test -p taiyin-core --test attribution` |
+| WASM 端到端 | **11/11 绿**（含 `g4_three_rings` 踩两环、`g5_tie_reject` 适配器拒绝） | `node scripts/verify-musicxml.mjs` |
+| 减字黄金集（派生数据） | **111 合法 / 9 非法**；来源 = 示例曲谱 27 + 真实琴曲 34 + 字典 59 + 构造 4 | `node scripts/gen-ime-golden.mjs` |
+| 黄金集对账 | 逐字节一致 → **EXIT 0**；手改一条 → 结构化 diff + EXIT 1 | `node scripts/gen-ime-golden.mjs --check` |
+| 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
+| 渲染健康自测 | **18 项全过** | `node scripts/verify-ime-render.mjs --self-test` |
+| 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
+| 前端全量 | **1751 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
+| 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
+| WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |
+| 闸门覆盖登记 | **PASS 6 / FAIL 0**，自测 6/6 | `just verify-gate-coverage` |
+
+**渲染健康闸门的判据（改这里必须同步本表）**：四种互斥结论
+`healthy | placeholder_hit | overflow | measure_failed`，阈值
+`OVERFLOW_EM = 1.05` / `PLACEHOLDER_EM = 2.0` / `TAIL_SLIDE_MAX_EM = 1.3`。
+默认**硬判红**（退出码 1）；字体未加载或环境不可用是退出码 **2**，不是绿。
+唯一豁免：**字尾吟猱族**（非绰/注/急）1.05~1.3em 的接尾宽度 —— 实测
+48 个有效右手 × 18 个记号 = 864/864 条恒为 1.25em 且**方块高度不变**，
+与「字体无此字」（`攴` 实测 4em）和「整字断成两截」（`大九六绰抹四` 实测 2em 高，
+已由 `MoWithSlide` 走 SVG）是三种不同的病。豁免行**照样逐条打印并进 JSON**，
+`--compare` 时两端豁免状态不一致也算不一致；占位字形与量不到宽度永不豁免。
+不降级到 SVG 的原因：`svg-jianzi-block.tsx` 的让位条件
+`hasTail = isFlatAction && isTailSlide` 只对「抹」实现，全类切过去会撞上
+「弦序粘住右下角记号」那个已知缺陷。真正修复（补连字或推广尾饰让位）留给渲染专项。
+
+**变异验证（改坏→红→还原→绿，均已恢复）**：
+
+| 变异 | 触发的测试 / 闸门 |
+| --- | --- |
+| `transposition_for_key` 位移恒为 0 | `real_xianweng_c_transposes_to_the_same_degrees`、`real_daoyi_blank_count_moves_with_the_key_frame` 红 |
+| `midi_to_jianpu` 半音静默吸附 | `g3_chromatic_*`、两条 `real_daoyi_*` 红 |
+| `pitches_to_source` 退化成顺序下标 | `g2_rest_and_dotted_keep_alignment`、`real_huafeihua_keeps_rest_alignment_at_full_length` 红 |
+| arrange 输出删掉 `unplaced` 字段 | `verify-musicxml.mjs` **11 条里 10 条红**（`g5_tie_reject` 在适配器环就被拒，不走 arrange）；还原后 11/11 绿 |
+| 夹具去掉一处 `<alter>-1</alter>` | 闸门 + 2 个 `real_daoyi_*` 红 |
+| `TAIL_SLIDE_MAX_EM` 1.3 → 1.0 | 闸门「判红口径 1 条」列出 V-051；自测红 |
+| `main` 尾部恢复「默认不判红」 | 同一批数据 **EXIT=0** —— 证明这个开关本身在被测 |
+| `verdictOf` ≥2em 返回 healthy | 自测 2 条红（占位判档、豁免不放行占位） |
+| `isTailSlideMark` 恒真 | 自测红（内折记号同宽度不该豁免） |
+| 手改 `ime-golden.json` 一条 | `--check` 打印结构化 diff（按文本键定位）+ EXIT 1 |
+| 黄金集生成时剔除真实曲减字入集 | 覆盖断言红：`✗ 减字状态覆盖不全：30/156`，打印的前 10 条缺失**全是 `real#`** |
+| 需求集不过 `normalizeState` | **仍绿 —— 这是一条无效变异**：`normalizeState` 对当前输入是恒等变换，挡不住它。如实记为「未证明」，不充数 |
+| 三页签 `id: "musicxml"` 写回 `"code"` | `translate-page.test.tsx` **3 条红**（唯一样本：点 A 出现 B） |
+| `importMusicXml` 去掉数组字段守卫 | `notation-import.test.ts` 2 条红（缺 `pitchesToSource` 仍返回对象） |
+
+⚠️ 表里的 `V-NNN` 是黄金集里的**序号**，不是稳定标识：夹具扩样会让它漂移
+（本轮 V-041 → V-051，同一条「大九勾四吟」）。引用样本时**带上减字文本**，别只引编号。
+
+**违反直觉处（别照旧直觉写文案）**：① 6 首真实琴曲只有《捣衣》产生归位留白，
+`unplaced` 全为 0 —— 编排环够不着的是**音域边界**（三种定弦给出同一集合），
+所以 `target_octave_unreachable` 是主形态、`no_candidate` 在真实曲目里几乎走不到；
+② 蕤宾调紧五弦的 ♯3 落在清角，**不是**半音越界；③ 同一批音高换调号后留白条数与位置都变
+（fifths=-1 得 2 条 @ {0,4}，fifths=-3 得 1 条 @ {9}），归因表因此不能说「这份谱有问题」。
 
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 

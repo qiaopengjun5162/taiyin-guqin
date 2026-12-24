@@ -229,10 +229,14 @@ jobs:
         run: |
           node scripts/verify-wasm-budget.mjs --self-test
           node scripts/verify-wasm-budget.mjs
+      - name: Verify IME golden set stays generated
+        # 黄金集是派生数据：源 = example-scores.ts + MusicXML 夹具经真实 WASM 转谱 + 内置字典 + 特征轴构造。
+        # --check 逐字节比对，不一致即红——否则「夹具覆盖真实曲」这句话只在生成那天成立。
+        run: node scripts/gen-ime-golden.mjs --check
       - name: Verify core jianzi input (three paths + false input)
         # 核心输入法黄金集闸门：读真实 WASM，对合法样本跑点选/汉字/缩写三路径，
         # 比对 JianziState 与渲染串；非法样本须被拒且带 issue.id/messageKey。
-        # M0 先以「基线报告」模式记录一致率（不判红），M1 导出 ime_* 后自动切严格闸门。
+        # 默认即严格闸门（一致率不足 100% 直接红），M0 的「基线报告」模式已退役。
         # --self-test 跑 7 条变异证明闸门自己不会假绿。分行写、不合并 `&&`（L-035）。
         run: |
           node scripts/verify-ime.mjs --self-test
@@ -243,6 +247,12 @@ jobs:
         run: |
           node scripts/verify-ime-cost.mjs --self-test
           node scripts/verify-ime-cost.mjs
+      - name: Verify MusicXML import (11 fixtures)
+        # 转谱线端到端：真实 WASM 跑 11 份夹具 import→place→arrange
+        # （3 构造 + 6 真实琴曲 + 双调号对照 + 三环同框 + 适配器拒绝）。
+        # Rust 测试锁纯函数行为；这里锁「导出到 wasm 后前端真正拿到什么」。
+        # fail-closed：任何一份缺失、issues/unplaced 漂移、arrange 空都直接红。
+        run: node scripts/verify-musicxml.mjs
       - name: Verify text identity
         # 减字字典的 id 由字形文本派生，全表搜索与编码串都拿它当等值判据。
         # 康熙部首（U+2F4A）与普通汉字（U+6728）肉眼完全一致、码点不同，
@@ -350,9 +360,12 @@ jobs:
         # 装浏览器不属于「跑测试」，`pnpm install` 不会代劳，必须显式写。
         run: pnpm exec playwright install --with-deps chromium
       - name: Verify cross-platform glyph rendering (IME golden set)
-        # 跨平台字形度量：真浏览器 + 真字体渲染黄金集每个合法谱字，量块宽（em）与
-        # 判定（字体/SVG），统计溢出条数。M0 基线报告不判红；双端可用 `--json` 输出
-        # 再 `--compare` 比对判定一致率。--self-test 跑 7 条变异自证不假绿。
+        # 跨平台字形度量：真浏览器 + 真字体渲染黄金集每个合法谱字，量块宽（em）并逐行
+        # 判一个互斥状态（healthy / placeholder_hit / overflow / measure_failed）。
+        # 默认即硬判红：字体没加载、度量失败、溢宽（字尾吟猱 ≤1.3em 的实测接尾除外，
+        # 但照样逐条打印）、≥2em 的替身字形，任一即退出码 1；环境不可用才是退出码 2。
+        # 双端各跑一次 `--json`，再用 `--compare` 比对 surface / verdict / 豁免状态。
+        # --self-test 跑 18 条变异自证不假绿。
         run: |
           node scripts/verify-ime-render.mjs --self-test
           node scripts/verify-ime-render.mjs

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：连音线（<tie>）首期整份拒绝。
+
+  锁的是「拒绝的形状」：ok=false、reason 是给机器对齐环节的码、message 是给人读的一句话、
+  location 指到小节，且**不产出任何音高**。若哪天改成「跳过这一音继续读」，
+  这条会红——那不是错，但界面文案（「整份没有产出」）必须同步改，别只改一半。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="start"/></note>
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type><tie type="stop"/></note>
+    </measure>
+  </part>
+</score-partwise>

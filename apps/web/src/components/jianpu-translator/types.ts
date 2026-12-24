@@ -3,6 +3,8 @@ import type { TuningId } from "@/lib/tuning";
 
 export interface JianpuTranslatorProps {
   onSelect: (columns: NoteColumn[]) => void;
+  /** 首屏模式；转谱页用 sequence 直接展示演示态，测试不传时保持单音。 */
+  defaultMode?: InputMode;
 }
 
 export type InputMode = "single" | "sequence";

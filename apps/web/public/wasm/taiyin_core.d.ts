@@ -1,6 +1,14 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
+ * 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
+ * 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
+ *   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
+ *
+ * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ */
+export function parse_jianpu(input_json: string): string;
+/**
  * 只要时值单位（切句 / 编排用）：`{"input":"5 - 0_"}` → `{"units":[16,4]}`
  */
 export function get_jianpu_units(input_json: string): string;
@@ -29,12 +37,20 @@ export function jianzi_pitch(input_json: string): string;
  */
 export function board_dots(input_json: string): string;
 /**
- * 拖动时的连续位置取音（不吸附到整徽）。
+ * 整页电子谱面识别 —— 切分 + 逐格模板匹配。
  *
- * 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
- * 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
+ * 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
+ * 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
+ *   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+ *
+ * 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
+ * 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
+ *
+ * `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
+ * 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
+ * 可接受——识别是用户主动点的一次性操作，不是热循环。
  */
-export function board_dot_at(input_json: string): string;
+export function recognize_sheet(input_json: string): string;
 /**
  * 单字识别 —— 一整张图（已转灰度）→ 最近邻模板。
  *
@@ -113,14 +129,12 @@ export function segment_sheet(input_json: string): string;
  */
 export function explain_jianzi(input_json: string): string;
 /**
- * 候选音位的短标签 —— 两行小字 + 读屏全称。
+ * 拖动时的连续位置取音（不吸附到整徽）。
  *
- * 输入 JSON: `{"state":{"toneType":"散","rightAction":"勹","stringNumber":"一"}}`
- * 输出 JSON: `{"primary":"一弦 · 散","secondary":"中指勾","full":"散音，一弦，右手中指勾"}`
- *
- * 与 `explain_jianzi` 同一批指法表：短标签与完整读法不可能说法不一。
+ * 输入 JSON: `{"stringIndex":3,"ratio":0.42,"kind":"按","tuning":"zhengdiao"}`
+ * 输出 JSON: `{"dot":{...}}`；算不出时 `{"dot":null}`。
  */
-export function short_caption(input_json: string): string;
+export function board_dot_at(input_json: string): string;
 /**
  * 按拍号切分小节 —— 返回**边界**，不返回音符。
  *
@@ -179,20 +193,14 @@ export function find_concordance(input_json: string): string;
  */
 export function lookup_pinyin(input_json: string): string;
 /**
- * 整页电子谱面识别 —— 切分 + 逐格模板匹配。
+ * 候选音位的短标签 —— 两行小字 + 读屏全称。
  *
- * 输入 JSON: `{"index":{...template_index.json...},"width":W,"height":H,"luma":[...]}`
- * 输出 JSON: `{"cells":[{"row":0,"col":0,"rect":{"y0":..,"y1":..,"x0":..,"x1":..},
- *   "m":{"name":"hui_7","text":"七","distance":12.3,"margin":5.1}}]}`
+ * 输入 JSON: `{"state":{"toneType":"散","rightAction":"勹","stringNumber":"一"}}`
+ * 输出 JSON: `{"primary":"一弦 · 散","secondary":"中指勾","full":"散音，一弦，右手中指勾"}`
  *
- * 索引从外面传而不是编进 WASM：模板索引 1.4MB，塞进 WASM 会让首屏包
- * 从 450K 涨到 1.9MB。算法只有一份（本模块），索引各取所需。
- *
- * `luma` 是明文数组而不是 base64：调用方本来就有一份 `Uint8Array`，
- * 再编码一次只是多一次拷贝。大图（1000×800）走 JSON 约 800KB 文本，
- * 可接受——识别是用户主动点的一次性操作，不是热循环。
+ * 与 `explain_jianzi` 同一批指法表：短标签与完整读法不可能说法不一。
  */
-export function recognize_sheet(input_json: string): string;
+export function short_caption(input_json: string): string;
 /**
  * 徽位 + 分位的位置描述（供前端同步渲染路径复用同一套文案）。
  *
@@ -207,11 +215,9 @@ export function describe_hui_position(input_json: string): string;
  */
 export function describe_arrangement(input_json: string): string;
 /**
- * 分句的一句话文案；只有一句时返回空串（短曲不硬标「第 1 句」）。
- *
- * 输入：`{"phrases":[…]}`；输出：裸文本或空串。
+ * 校验减字状态。入参 `{"state":…}`。
  */
-export function describe_phrases(input_json: string): string;
+export function ime_validate(input_json: string): string;
 /**
  * 渲染决策。入参 `{"state":…}`。
  */
@@ -286,14 +292,15 @@ export function practice_week_range(input_json: string): string;
  */
 export function practice_month_range(input_json: string): string;
 /**
- * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
- * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
- */
-export function practice_summarize(input_json: string): string;
-/**
  * 输出 JSON: `{"candidates": [{"score": 150, "note": {...}}]}`
  */
 export function translate_jianpu_to_jianzi(input_json: string): string;
+/**
+ * 分句的一句话文案；只有一句时返回空串（短曲不硬标「第 1 句」）。
+ *
+ * 输入：`{"phrases":[…]}`；输出：裸文本或空串。
+ */
+export function describe_phrases(input_json: string): string;
 /**
  * 5 个谱面结构记号及其释义。
  */
@@ -340,9 +347,10 @@ export function ime_apply(input_json: string): string;
  */
 export function ime_candidates(input_json: string): string;
 /**
- * 校验减字状态。入参 `{"state":…}`。
+ * 区间汇总：总时长、练习天数、条目数、按曲目聚合（降序）。
+ * 输入 `{"entries":[…],"from":"2026-11-30","to":"2026-12-06"}`。
  */
-export function ime_validate(input_json: string): string;
+export function practice_summarize(input_json: string): string;
 /**
  * 连续练习天数。输入 `{"entries":[…],"today":"2026-12-03"}` → `{"days":3}`。
  */
@@ -353,14 +361,18 @@ export function practice_streak_days(input_json: string): string;
  */
 export function practice_recent_days(input_json: string): string;
 /**
- * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+ * 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
  */
-export function practice_last_gap_days(input_json: string): string;
+export function practice_next_uncleared_index(input_json: string): string;
 /**
  * 卡点句（练过、未到原速，最慢的在前）。输入 `{"keys":[…],"progress":{…},"limit":3}`
  * → `{"points":[{"index":1,"best":0.6},…]}`。
  */
 export function practice_sticking_points(input_json: string): string;
+/**
+ * 上次练习距今天数：`{"days":0}` = 今天练过，`{"days":null}` = 还没练过。
+ */
+export function practice_last_gap_days(input_json: string): string;
 /**
  * 档梯 `{"ladder":[0.5,0.6,0.7,0.8,0.9,1.0]}`。前端的按钮表与它对照，不另抄一份。
  */
@@ -397,10 +409,6 @@ export function practice_join_tempo(input_json: string): string;
  */
 export function practice_cleared_count(input_json: string): string;
 /**
- * 下一句还没到原速的谱面下标。输入同上 → `{"index":1}` / `{"index":null}`。
- */
-export function practice_next_uncleared_index(input_json: string): string;
-/**
  * 将一串简谱音符批量翻译为候选减字。
  *
  * 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
@@ -419,6 +427,12 @@ export function translate_jianpu_sequence_to_jianzi(input_json: string): string;
  * 时值与歌词都靠下标对齐，压缩一个音会让后面全部错位一格。
  */
 export function notation_place_pitches(input_json: string): string;
+/**
+ * 各音色的连打槽位顺序，供客户端渲染输入提示。
+ *
+ * 输出 JSON: `{"散":["rightAction","stringNumber","structureMark"],"泛":[...],"按":[...]}`
+ */
+export function get_rapid_slots(): string;
 /**
  * 联袂成组归一化 —— 清掉删除/插入后不成立的联袂关系。
  *
@@ -472,13 +486,13 @@ export function clear_lianmei(input_json: string): string;
  */
 export function duration_to_beats(input_json: string): string;
 /**
- * 输入 JSON: `{"input":"5 6 1 2 | 3 5 6 -"}`
- * 输出 JSON: `{"items":[{"kind":"note","number":5,"octave":0,"units":8,
- *   "duration":"四分","dotted":false,"raw":"5"},...],"units":[8,8,8,8]}`
+ * 把 MusicXML 文本解析成绝对音高序列 + 时值 + 对齐下标 + issues。
  *
- * `units` 是「1/8 拍」为单位的时值（四分 = 8），与指法编排、切句同一口径。
+ * 输入 JSON: `{"source": "<score-partwise>…</score-partwise>"}`
+ * 成功：`{ok:true, fifths, timeSignature, divisions, events, pitches, pitchesToSource, warnings}`
+ * 语义拒绝：`{ok:false, fatal:{code,reason,message,location}}`
  */
-export function parse_jianpu(input_json: string): string;
+export function notation_import_musicxml(input_json: string): string;
 /**
  * 整段简谱的**全局指法编排**（Viterbi 动态规划）。
  *
@@ -486,7 +500,13 @@ export function parse_jianpu(input_json: string): string;
  * 输出 JSON:
  * `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
  *   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
- *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}]}`
+ *   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}],
+ *   "unplaced": [{"index":2,"number":1,"octave":-1,"reason":"target_octave_unreachable"}]}`
+ *
+ * `unplaced` 是 `selections` 里每个 `None` 的解释，与它们一一对应。
+ * ⚠️ `unplaced[].index` 是**传进来的 `notes` 下标**，不是原曲下标：调用方通常
+ * 已经把归位失败的音滤掉了。要指回原谱得自己映射回去，这里不猜——
+ * 猜错一步，归因就指向另一个音，而那条归因看起来完全可信。
  *
  * 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
  * 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
@@ -566,12 +586,6 @@ export function decode_jianzi_batch(input_json: string): string;
  * 网页、小程序、App 都调同一个函数：码表与回溯逻辑不再各写一份。
  */
 export function parse_rapid_input(input_json: string): string;
-/**
- * 各音色的连打槽位顺序，供客户端渲染输入提示。
- *
- * 输出 JSON: `{"散":["rightAction","stringNumber","structureMark"],"泛":[...],"按":[...]}`
- */
-export function get_rapid_slots(): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -619,6 +633,7 @@ export interface InitOutput {
   readonly link_lianmei: (a: number, b: number) => [number, number];
   readonly lookup_pinyin: (a: number, b: number) => [number, number];
   readonly normalize_lianmei: (a: number, b: number) => [number, number];
+  readonly notation_import_musicxml: (a: number, b: number) => [number, number];
   readonly notation_place_pitches: (a: number, b: number) => [number, number];
   readonly parse_jianpu: (a: number, b: number) => [number, number];
   readonly parse_jianzi_text: (a: number, b: number) => [number, number];

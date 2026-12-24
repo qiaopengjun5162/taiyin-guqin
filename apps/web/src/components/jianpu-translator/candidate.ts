@@ -1,4 +1,4 @@
-import type { JianpuNumber, NoteColumn } from "@/lib/types";
+import type { JianpuNumber, JianpuOctave, NoteColumn } from "@/lib/types";
 import { createEmptyState } from "@/lib/jianzi";
 import type { ParsedJianpuNote } from "@/lib/jianpu-parser";
 import { parseToneType, toChineseNumber } from "./types";
@@ -48,6 +48,25 @@ export function buildJianziState(candidate: JianziCandidate) {
   return jianzi;
 }
 
+/**
+ * 八度 → 简谱点号。0 = 本八度不带点，正数往上加 `·`，负数往下加 `,`，超出 ±2 不画。
+ *
+ * 「拿到指法的音」与「只剩音高的音」（编排留白）写的是同一个音高，点号必须出自
+ * 同一套算法：各写一遍 ternary，就会出现同一个音在两种类下渲染不同 ——
+ * 那已经不是转译错误，而是排版在骗人。
+ */
+export function jianpuOctaveMark(octave: number): JianpuOctave {
+  return octave === 2
+    ? "··"
+    : octave === 1
+      ? "·"
+      : octave === -1
+        ? ","
+        : octave === -2
+          ? ",,"
+          : "";
+}
+
 export function candidateToNoteColumn(
   candidate: JianziCandidate,
   parsedNote: ParsedJianpuNote,
@@ -56,16 +75,7 @@ export function candidateToNoteColumn(
   return {
     id: crypto.randomUUID(),
     jianpuNumber: String(parsedNote.number) as JianpuNumber,
-    jianpuOctave:
-      parsedNote.octave === 2
-        ? "··"
-        : parsedNote.octave === 1
-          ? "·"
-          : parsedNote.octave === -1
-            ? ","
-            : parsedNote.octave === -2
-              ? ",,"
-              : "",
+    jianpuOctave: jianpuOctaveMark(parsedNote.octave),
     jianpuDot: parsedNote.dotted,
     duration: parsedNote.duration,
     jianzi,

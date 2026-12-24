@@ -31,6 +31,8 @@ describe("taiyin-wasm · describeArrangement 说人话", () => {
   const base: JianpuArrangement = {
     candidates_per_note: [],
     selections: [],
+    // 夹具是「0 个音 0 处留白」；缺这个字段时 tsc 红，比界面上少一条归因好查。
+    unplaced: [],
     total_cost: 0,
     stats: {
       string_changes: 0,
@@ -253,6 +255,7 @@ describe("taiyin-wasm · describePhrases 逐句报账", () => {
     const text = describeArrangement({
       candidates_per_note: [],
       selections: [],
+      unplaced: [],
       total_cost: 0,
       stats: stats(),
       greedy_stats: stats({ string_changes: 2 }),

@@ -72,13 +72,29 @@ pub fn notation_place_pitches(input_json: &str) -> String {
     }
 }
 
+/// 把 MusicXML 文本解析成绝对音高序列 + 时值 + 对齐下标 + issues。
+///
+/// 输入 JSON: `{"source": "<score-partwise>…</score-partwise>"}`
+/// 成功：`{ok:true, fifths, timeSignature, divisions, events, pitches, pitchesToSource, warnings}`
+/// 语义拒绝：`{ok:false, fatal:{code,reason,message,location}}`
+#[wasm_bindgen]
+pub fn notation_import_musicxml(input_json: &str) -> String {
+    crate::musicxml::import_request_json(input_json)
+}
+
 /// 整段简谱的**全局指法编排**（Viterbi 动态规划）。
 ///
 /// 输入 JSON: `{"notes": [{"number": 5, "octave": 0}], "tuning": "ruibin"?}`
 /// 输出 JSON:
 /// `{"candidates_per_note": [[...]], "selections": [0, 0, null], "total_cost": 1234,
 ///   "stats": {...}, "greedy_stats": {...}, "identical_to_greedy": false,
-///   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}]}`
+///   "phrases": [{"index":0,"start":0,"end":11,"note_count":12,"stats":{...}}],
+///   "unplaced": [{"index":2,"number":1,"octave":-1,"reason":"target_octave_unreachable"}]}`
+///
+/// `unplaced` 是 `selections` 里每个 `None` 的解释，与它们一一对应。
+/// ⚠️ `unplaced[].index` 是**传进来的 `notes` 下标**，不是原曲下标：调用方通常
+/// 已经把归位失败的音滤掉了。要指回原谱得自己映射回去，这里不猜——
+/// 猜错一步，归因就指向另一个音，而那条归因看起来完全可信。
 ///
 /// 与 `translate_jianpu_sequence_to_jianzi` 的区别：那一版逐音贪心，只跟前一个音
 /// 比远近；这一版把整句当一条路径求全局最优，牺牲个别音的单音舒适度，
@@ -108,6 +124,7 @@ pub fn arrange_jianpu_sequence_to_jianzi(input_json: &str) -> String {
         "greedy_stats": arrangement.greedy_stats,
         "identical_to_greedy": arrangement.identical_to_greedy,
         "phrases": arrangement.phrases,
+        "unplaced": arrangement.unplaced,
     })
     .to_string()
 }

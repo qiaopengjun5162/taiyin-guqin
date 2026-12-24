@@ -59,7 +59,7 @@ const GATE_COVERAGE = {
   "verify-ime-cost.mjs": { mode: "selftest", note: "9 条变异（点击/串输入/回车口径、混合相加、基线 6+1、预算内/超预算/无预算、未知动作）" },
   "verify-ime-render.mjs": {
     mode: "selftest",
-    note: "7 条变异（规则真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移）",
+    note: "18 条变异（规则真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移、占位字形判档与不放行、measure_failed 留行、健康判据三态、verdict/豁免状态双端漂移、字尾吟猱豁免边界与不吞占位）；默认即硬判红",
   },
   "verify-agent-docs.mjs": { mode: "selftest", note: "9 条变异：删链接/灌内容/抄标题/死链/清空真相 + 2 条策略漂移（文档改回旧口径 / needsSvg 源码分支被改）" },
   "verify-domain-contracts.mjs": { mode: "selftest", note: "20 条变异逐项对账" },
@@ -73,13 +73,15 @@ const GATE_COVERAGE = {
   "verify-wasm-budget.mjs": { mode: "selftest", note: "超 1 字节/wasm/css 超限各判红" },
   "verify-wasm-exports.mjs": { mode: "selftest", note: "5 条变异（ABI 导出面漂移）" },
   "verify-publish.mjs": { mode: "selftest", note: "32 条自检（含 22 条变异），离线可跑；CI 另跑 --copy-only 物料口径" },
-  // —— fail-closed：无自测开关，靠产物/断言本身拒绝（5）——
+  // —— fail-closed：无自测开关，靠产物/断言本身拒绝（7）——
   "audit-readability.mjs": { mode: "failclosed", note: "最小样本量检查 + 真实浏览器对比度断言，空页判红" },
   "smoke-browser.mjs": { mode: "failclosed", note: "43 条真浏览器交互断言，缺一条即红" },
+  "gen-ime-golden.mjs": { mode: "failclosed", note: "--check 逐字节比对黄金集与其源（示例曲/真实曲夹具/字典/构造），手改或漏重生成即红；覆盖断言要求「示例曲 ∪ 真实曲」每个减字状态 ∈ golden.valid" },
   "verify-audit-exemptions.mjs": { mode: "failclosed", note: "toml↔yml 豁免集合必须完全相等" },
   "verify-derived-data.mjs": { mode: "failclosed", note: "派生数据与源逐字节对账，漂移即红" },
   "verify-wasm-fresh.mjs": { mode: "failclosed", note: "源码指纹与 wasm-manifest.json 比对，过期即红" },
   "verify-wasm.mjs": { mode: "failclosed", note: "真实 WASM 导出/行为断言" },
+  "verify-musicxml.mjs": { mode: "failclosed", note: "11 份夹具（3 构造 + 6 真实琴曲 + 双调号对照 + 三环归因）经真实 WASM import→place→arrange，缺一/issue 或 unplaced 漂移/arrange 空即红" },
   // —— 自身：本闸门也要登记，且它自己就是 selftest ——
   "verify-gate-coverage.mjs": { mode: "selftest", note: "6 条变异（账实/自测/承诺四类退化）" },
 };
