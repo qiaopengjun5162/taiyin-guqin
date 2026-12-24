@@ -119,6 +119,22 @@
   `NoCandidate` 经 `place()` 走不到，类型里留着是为了契约完整，文案不吹它。
 - 图片（OMR）与 MIDI 未做：见上表，OMR 是感知问题，必须落人工逐格校正。
 
+## 结构化中间层出口（2026-12-25 落地）
+
+- 核心：`structured_export.rs::format_json / parse_json`，WASM 导出 `format_score_structured`、
+  `parse_structured_json`（导出面 76 → 78）；前端薄壳 `score-export.ts::formatScoreAsStructured`，
+  工具栏「导出」下拉新增「结构化 JSON」（文件后缀 `.score.json`，MIME `application/json`）。
+- 每音同时带 `pitch{number, octave, duration, dotted}`、`fingering`（9 字段 JianziState）、
+  `section`、`lyric`；顶层有 `schemaVersion`、`meta`、`sections`、`bars`、`lossy`。
+- 小节 / 分段口径与文本导出（`score_text.rs`）逐条对齐：段首重置小节号为 1，段内按拍数累加。
+- 有损项显式（对齐 L-034，不是无声丢失）：`id`（读回按下标重建为 `structured-N`）、
+  `lianmei`（编辑期联袂关系，不进中间层）。`lossy` 数组逐项带理由；读回不允许未声明字段漂移。
+- 往返闸门 `scripts/verify-roundtrip.mjs`：真实 WASM 导出→读回，校验音数 / 指法 / 音高节奏 /
+  歌词 / meta / 分段 / 小节；自测 18 项（干净夹具 + 17 条变异，逐条核对失败原因片段）。
+- 边界：可导出时值沿用文本导出口径（全 / 二分 / 四分 / 八分 / 十六分，其余报错并指明第几音）；
+  既有 PNG / SVG / PDF / MIDI / 文本码 / 简谱出口一个字节未动（并行出口）；不承诺完整 MEI
+  （任务 10.1 仅登记）。
+
 ## 下一步
 
 1. ~~MusicXML 适配器~~：`musicxml.rs` 已导出 `notation_import_musicxml`，13 条单测 + 11 份夹具守着；

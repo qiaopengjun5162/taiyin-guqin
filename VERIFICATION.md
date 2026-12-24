@@ -246,6 +246,25 @@
 ② 蕤宾调紧五弦的 ♯3 落在清角，**不是**半音越界；③ 同一批音高换调号后留白条数与位置都变
 （fifths=-1 得 2 条 @ {0,4}，fifths=-3 得 1 条 @ {9}），归因表因此不能说「这份谱有问题」。
 
+### 3.6 结构化中间层导出与往返闸门（2026-12-25 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 核心全量 | **609 passed / 0 skipped**（新增 `structured_export` 9 条单测） | `cargo nextest run -p taiyin-core` |
+| 往返闸门 | 夹具 5 音 / 2 段 / 4 小节 / 2 项有损声明，**EXIT 0**；自测 **18/18**（干净夹具 + 17 条变异，逐条核对失败原因片段） | `node scripts/verify-roundtrip.mjs --self-test && node scripts/verify-roundtrip.mjs` |
+| 前端全量 | **1762 passed / 133 文件**（新增结构化导出 7 条：薄壳、引擎未就绪、hook 下载与失败、工具栏入口） | `pnpm --filter web test` |
+| WASM 导出面 | **78**（新增 `format_score_structured`、`parse_structured_json`） | `node scripts/verify-wasm-exports.mjs` |
+| WASM 体积（三份同源） | raw **852,009 B**（813,300 → +4.76%，上限 894,630 内，**未改基线**）；三份 sha256 一致；自测 12/12 | `node scripts/verify-wasm-budget.mjs` |
+| 旧出口未动 | PNG / SVG / PDF / MIDI / 文本码 / 简谱出口代码与金标准全绿 | `just precommit` |
+| 闸门覆盖登记 | **PASS 6 / FAIL 0**（新闸门已登记为 selftest，CI 两行已接） | `just verify-gate-coverage` |
+
+**结构化往返闸门守什么**：`format_score_structured` → `parse_structured_json` 后，音数、指法（9 字段）、
+音高节奏（数字/八度/时值/附点）、歌词、题跋 meta、分段（段号/标题/段头/音范围）、小节（段内从 1
+重计、连续覆盖）必须与源一致；有损项 `id` / `lianmei` 必须在 `lossy` 里逐项带非空理由，且读回
+确实丢失（id 重建为 `structured-N`、lianmei 不出现），未声明字段不允许漂移。变异验证：删除 lossy
+理由检查 → 自测红「lossy 理由为空白」；删除 lianmei 实际丢失检查 → 自测红（原因为被超集键检查
+顺带拦住，已把自测改为逐条核对失败原因片段，防止「被别的断言拦住也算过」的假绿）；还原 → 18/18 全过、实跑 EXIT 0。
+
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 
 1. **提交前必扫 diff**：`git status` / `git diff --stat`（diff hygiene）。防 `tsconfig.json` 被 `pnpm dev` 误改这类无关改动混入提交。
@@ -267,6 +286,7 @@
 - **按记忆列收尾清单**：本地十几道闸门全绿、push 后 CI 红在一条没跑过的探针闸门——那张清单测的是"我以为 CI 有哪些闸门"（L-057）。
 - **只让产物和自己的旧基线比**：每份拷贝各自"预算内"，三份却根本不同尺寸。同源的东西要横向比，不是纵向比（L-058）。
 - **把 env 红当成 eval 红排查**：零行 Rust 改动，`web` job 却死在 `Build WASM`——因为 CI 的 rust `stable` 在两次运行之间自己换代了（1.100.1 → 1.101.0）。CI 红而 diff 与失败层无关时，第一步是 `grep` 两次 job 日志里的工具链版本（`rustc` / `wasm-pack` / `wasm-opt` / runner image），不是重读自己的 commit（L-060）。
+- **变异自测只断言「有报错」**：一条变异同时踩中两条断言时，删掉要测的那条依然绿——自测拿「被别的检查顺带拦住」当通过。`verify-roundtrip.mjs` 初版就如此：去掉 lianmei 实际丢失检查，读回多出的 `lianmei` 被「未声明字段」检查接住，18/18 照绿。修法：每条变异声明**必须出现的失败原因片段**，对不上就判红（2026-12-25 实测）。
 - **把「真的看不见」当成「闸门坏了」**：一条老闸门在 main 上是绿的、在你的分支上红了，那是分支写坏了，不是量尺失准——先做基线比对再怀疑工具（L-061）。反例是 L-059：那条**从未执行过**的新闸门红得没有道理，红的是锚点不唯一。
 - **无限加功能 / 小步空转**：不到达条件不停手。
 
