@@ -173,6 +173,7 @@
 | 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
 | 渲染健康自测 | **18 项全过** | `node scripts/verify-ime-render.mjs --self-test` |
 | 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
+| SVG 路径结构（源数据） | 两份共 **106 条**（svg-paths 77 / qiji 29）· **466 子路径**全闭合（286+180）· 最短边 4.00 · 最小面积 2.00 · bbox 最大差 1.71（mod_ji，容差 2）；12 项判据全过，自测 **10/10** | `node scripts/verify-svg-structure.mjs --self-test && node scripts/verify-svg-structure.mjs` |
 | 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
 | 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
 | WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |

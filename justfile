@@ -158,6 +158,11 @@ verify-ime-cost:
     node scripts/verify-ime-cost.mjs --self-test
     node scripts/verify-ime-cost.mjs
 
+# SVG 降级路径结构自检（碎屑 / 断笔 / 空笔画 / bbox 对账 / 量纲；纯 Node、不碰浏览器）。
+verify-svg-structure:
+    node scripts/verify-svg-structure.mjs --self-test
+    node scripts/verify-svg-structure.mjs
+
 # 跨平台字形度量闸门（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
 # 默认硬判红：字体没加载 / 度量失败 / 溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
 # 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对 surface/verdict/豁免。

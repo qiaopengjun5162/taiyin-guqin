@@ -274,6 +274,15 @@ jobs:
         run: |
           node scripts/verify-text-identity.mjs --self-test
           node scripts/verify-text-identity.mjs
+      - name: Verify SVG path structure
+        # 减字降级路径的结构自检（借自 Astigmo 的「确定性罚项」，见
+        # docs/architecture/borrowings.md 四之六）：渲染健康闸门量 em 宽高，
+        # 量不出「高度对、里面是碎的」——碎屑 / 断笔 / 空笔画。
+        # 查两份生成数据（svg-paths.ts 与上游 svg-paths.qiji.ts）：可解析 / 词法 /
+        # 闭合 / 碎屑 / bbox 对账 / 量纲共 12 项判据；--self-test 先 10 条变异自证。
+        run: |
+          node scripts/verify-svg-structure.mjs --self-test
+          node scripts/verify-svg-structure.mjs
       - name: Verify pending article copy
         # 待群发物料口径闸门：docs/articles/drafts/*.md 全扫 + fail-closed
         # （草稿不写进台账就判红，防止「改了仓库口径、忘了改待发稿」）。
