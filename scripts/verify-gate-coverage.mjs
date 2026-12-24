@@ -57,6 +57,7 @@ const GATE_COVERAGE = {
   "verify-frozen-features.mjs": { mode: "selftest", note: "7 条变异（新增页面/生产路由/顶栏入口/冻结路径缺失/冻结目录越界/扩展层非法依赖）" },
   "verify-ime.mjs": { mode: "selftest", note: "7 条变异（三路径一致/状态不一致/渲染串不一致/运行异常/漏拒/缺 messageKey/软约束误升级）" },
   "verify-ime-cost.mjs": { mode: "selftest", note: "9 条变异（点击/串输入/回车口径、混合相加、基线 6+1、预算内/超预算/无预算、未知动作）" },
+  "verify-svg-structure.mjs": { mode: "selftest", note: "10 条变异（断笔/bbox 偏差/NaN/零长度子路径/零面积子路径/bbox 置 null/键重复/UPEM 量纲/坐标越界/格式漂移漏解析）；基线 12 项判据" },
   "verify-ime-render.mjs": {
     mode: "selftest",
     note: "18 条变异（规则真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移、占位字形判档与不放行、measure_failed 留行、健康判据三态、verdict/豁免状态双端漂移、字尾吟猱豁免边界与不吞占位）；默认即硬判红",
