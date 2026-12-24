@@ -171,7 +171,7 @@
 | 减字黄金集（派生数据） | **111 合法 / 9 非法**；来源 = 示例曲谱 27 + 真实琴曲 34 + 字典 59 + 构造 4 | `node scripts/gen-ime-golden.mjs` |
 | 黄金集对账 | 逐字节一致 → **EXIT 0**；手改一条 → 结构化 diff + EXIT 1 | `node scripts/gen-ime-golden.mjs --check` |
 | 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
-| 渲染健康自测 | **18 项全过** | `node scripts/verify-ime-render.mjs --self-test` |
+| 渲染健康自测 | **21 项全过**（含 Svg 降级问责：与 `RenderReason.ts` 同源、未登记 reason 拒收、why/liftWhen 非空） | `node scripts/verify-ime-render.mjs --self-test` |
 | 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
 | SVG 路径结构（源数据） | 两份共 **106 条**（svg-paths 77 / qiji 29）· **466 子路径**全闭合（286+180）· 最短边 4.00 · 最小面积 2.00 · bbox 最大差 1.71（mod_ji，容差 2）；12 项判据全过，自测 **10/10** | `node scripts/verify-svg-structure.mjs --self-test && node scripts/verify-svg-structure.mjs` |
 | 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
@@ -204,6 +204,11 @@
 `hasTail = isFlatAction && isTailSlide` 只对「抹」实现，全类切过去会撞上
 「弦序粘住右下角记号」那个已知缺陷。真正修复（补连字或推广尾饰让位）留给渲染专项。
 
+**Svg 降级问责台账**：两条降级（`Hui13WithFen` V-064 实测 2em；`MoWithSlide` V-050 实测
+1.5em 宽、2em 高断成两截）各自在 `SVG_ACCOUNT` 里记了 `why` 与撤除条件，报告**绿也逐条打印**；
+`renderHealthPass` 拒收未登记的 Svg reason，自测与 ts-rs 生成的 `RenderReason.ts` 对账
+（新增变体没写账即红）。台账正文见 `docs/error-ledger.md` L-055 下方。
+
 **变异验证（改坏→红→还原→绿，均已恢复）**：
 
 | 变异 | 触发的测试 / 闸门 |
@@ -217,6 +222,8 @@
 | `main` 尾部恢复「默认不判红」 | 同一批数据 **EXIT=0** —— 证明这个开关本身在被测 |
 | `verdictOf` ≥2em 返回 healthy | 自测 2 条红（占位判档、豁免不放行占位） |
 | `isTailSlideMark` 恒真 | 自测红（内折记号同宽度不该豁免） |
+| `RenderReason.ts` 加未登记变体 `NewSvgReason` | 自测「Svg 降级台账与 RenderReason.ts 同源」红 |
+| 删掉 `SVG_ACCOUNT.MoWithSlide` 一条台账 | 自测 2 条红 + 实跑「Svg 降级问责缺口 1 条」列 V-050，EXIT 1 |
 | 手改 `ime-golden.json` 一条 | `--check` 打印结构化 diff（按文本键定位）+ EXIT 1 |
 | 黄金集生成时剔除真实曲减字入集 | 覆盖断言红：`✗ 减字状态覆盖不全：30/156`，打印的前 10 条缺失**全是 `real#`** |
 | 需求集不过 `normalizeState` | **仍绿 —— 这是一条无效变异**：`normalizeState` 对当前输入是恒等变换，挡不住它。如实记为「未证明」，不充数 |

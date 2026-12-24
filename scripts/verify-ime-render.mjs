@@ -16,7 +16,8 @@
  *   - 逐行判一个互斥状态：healthy / placeholder_hit / overflow / measure_failed；
  *   - 走 Font 且 ≥2.0em 记「替身字形」——字体没这个字时浏览器拿别的字形顶上，
  *     宽度暴涨是最早的信号，此时界面画出来的是「一个字形状的东西」而非谱字；
- *   - 走 Font 且 >1.05em 记「溢出」；走 Svg 的样本只记 fontOverflow 作降级佐证；
+ *   - 走 Font 且 >1.05em 记「溢出」；走 Svg 的样本只记 fontOverflow 作降级佐证，
+ *     且每个 Svg reason 必须在 `SVG_ACCOUNT` 里有账（why + 撤除条件），没账即判红；
  *   - 字体没加载成功 / 有度量失败 / 有溢宽或替身字形 → 判红（退出码 1）；
  *     唯一豁免是字尾吟猱族 ≤1.3em 的接尾宽度（实测有界，见 `TAIL_SLIDE_MAX_EM`），
  *     豁免行照样逐条打印并进 JSON，不静默；
@@ -65,6 +66,25 @@ export const PLACEHOLDER_EM = 2.0;
  * 记下渲染专项该补什么。超过 1.3em 说明不是这一类，照旧判红。
  */
 export const TAIL_SLIDE_MAX_EM = 1.3;
+/**
+ * Svg 降级问责台账（借自古谱今译的「先穷尽字形来源，再谈降级」）。
+ *
+ * 闸门数得出「Svg 2 条」，数不出「这两条为什么非降不可」。逐 reason 记账：
+ * `why` 是实测症状（不降级画出来是什么样），`liftWhen` 是什么条件能撤掉这条降级。
+ * 新增 `RenderReason` 变体却没写账 → `--self-test` 与 `RenderReason.ts` 对账红；
+ * 实跑里出现未登记 reason → `renderHealthPass` 拒收。
+ */
+export const SVG_ACCOUNT = {
+  Hui13WithFen: {
+    why: "十三徽 + 分位：字体把分数甩到主字下方（记成别的音位），V-064「大十三六勾四」实测 2em；十一、十二接分数仍是 1em",
+    liftWhen: "忘机字体补上十三徽位的 GSUB 组合",
+  },
+  MoWithSlide: {
+    why: "抹（含「木」）+ 走手音：字体没有对应连字，V-050「大九六绰抹四」实测宽 1.5em、高 2em——「大九」被顶出 em 框约 20px、与「抹四」断成两截，还会压到上一行简谱数字；勾/挑/剔/托接绰均 1.00em",
+    liftWhen: "忘机字体补上抹 + 走手类连字（或 svg 尾饰让位推广到全类）",
+  },
+};
+const RENDER_REASON_TS = join(ROOT, "apps/web/src/lib/generated/RenderReason.ts");
 /** 镜像 `jianzi_text::is_inline_mark`（核心未导出该判定）：绰/注/急走内折槽，其余挂字尾。 */
 const INLINE_MARKS = new Set(["绰", "注", "急"]);
 const isTailSlideMark = (slide) => Boolean(slide) && !INLINE_MARKS.has(slide);
@@ -83,6 +103,31 @@ export function decideSurface(state) {
     return { surface: "Svg", reason: "MoWithSlide" };
   }
   return { surface: "Font", reason: "Default" };
+}
+
+/** 读 ts-rs 生成的 `RenderReason.ts`，返回除 `Default` 外的 reason（即 Svg 降级原因全表）。 */
+export function svgReasonsFromTypes(text) {
+  const union = text.match(/export type RenderReason\s*=\s*([^;]+);/);
+  if (!union) return null;
+  return [...union[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((r) => r !== "Default");
+}
+
+/** 台账缺口：未登记的 Svg reason，或登记了却缺 why / liftWhen 的条目。 */
+export function svgAccountProblems(result) {
+  const problems = [];
+  for (const [reason, entry] of Object.entries(SVG_ACCOUNT)) {
+    if (!entry?.why?.trim() || !entry?.liftWhen?.trim()) {
+      problems.push(`台账条目缺 why/liftWhen：${reason}`);
+    }
+  }
+  for (const r of result.rows ?? []) {
+    if (r.surface === "Svg" && !Object.hasOwn(SVG_ACCOUNT, r.reason)) {
+      problems.push(
+        `${r.id}「${r.text ?? ""}」 降级 reason=${r.reason} 没写进 SVG_ACCOUNT（为什么非降不可、何时能撤）`,
+      );
+    }
+  }
+  return problems;
 }
 
 /** 量不到宽度的行也要占一格：`em: null` 而不是不出现，否则统计会「少一条」而非「错一条」。 */
@@ -116,7 +161,8 @@ export function renderHealthPass(result, { fontLoaded }) {
     result.measureFailedCount === 0 &&
     result.evaluated === result.total &&
     result.blockingOverflowCount === 0 &&
-    result.placeholderCount === 0
+    result.placeholderCount === 0 &&
+    svgAccountProblems(result).length === 0
   );
 }
 
@@ -538,6 +584,33 @@ function selfTest() {
     waiveDiff.rate === 0 && waiveDiff.mismatches[0].reason.includes("豁免"),
   );
 
+  // 18. 问责台账与 ts-rs 生成的 RenderReason 对账：新增 Svg 原因不写账 → 红。
+  const reasonTypes = existsSync(RENDER_REASON_TS)
+    ? svgReasonsFromTypes(readFileSync(RENDER_REASON_TS, "utf8"))
+    : null;
+  const accounted = Object.keys(SVG_ACCOUNT).sort().join(",");
+  assert(
+    "Svg 降级台账与 RenderReason.ts 同源（不缺、不多）",
+    reasonTypes !== null && reasonTypes.sort().join(",") === accounted,
+  );
+  assert(
+    "台账每条都有非空 why 与 liftWhen",
+    svgAccountProblems({ rows: [] }).length === 0,
+  );
+
+  // 19. 未登记的 Svg reason 不放行：decision 给出账上没有的降级原因 → 健康判据必须红。
+  const unaccounted = evaluateRender([slideMo], {
+    decide: () => ({ surface: "Svg", reason: "MysteryDegrade" }),
+    measure: () => 1,
+  });
+  const acctProblems = svgAccountProblems(unaccounted);
+  assert(
+    "未登记的 Svg 降级 reason 被拒（不静默放行）",
+    acctProblems.length === 1 &&
+      acctProblems[0].includes("MysteryDegrade") &&
+      renderHealthPass(unaccounted, { fontLoaded: true }) === false,
+  );
+
   if (bad) {
     console.error(`\n✗ self-test ${bad} 项失败——闸门自己不可信`);
     process.exit(1);
@@ -785,6 +858,16 @@ async function main() {
     `字体表面溢宽（>${result.overflowEm}em，含占位 ${result.overflowCount} 条）；判红口径 ${result.blockingOverflowCount} 条`,
   );
   console.log(`Svg 样本字体宽佐证（>${result.placeholderEm ?? PLACEHOLDER_EM}em 视为替身字形）：${result.svgFontOverflowCount}/${result.svgCount} 条`);
+  const svgReasons = [...new Set(result.rows.filter((r) => r.surface === "Svg").map((r) => r.reason))];
+  if (svgReasons.length > 0) {
+    console.log(`\nSvg 降级问责台账（${result.svgCount} 条，绿也要看得见）：`);
+    for (const reason of svgReasons) {
+      const count = result.rows.filter((r) => r.surface === "Svg" && r.reason === reason).length;
+      const acct = SVG_ACCOUNT[reason];
+      console.log(`  ${reason} × ${count} — ${acct ? acct.why : "⚠ 未登记（见 SVG_ACCOUNT）"}`);
+      if (acct) console.log(`      撤除条件：${acct.liftWhen}`);
+    }
+  }
   console.log(`度量失败：${result.failures.length} 条`);
 
   const wide = result.rows.filter((r) => r.overflow || r.fontOverflow);
@@ -863,6 +946,11 @@ async function main() {
         `      ${r.id}「${r.text}」 ${r.em}em surface=${r.surface}(${r.reason}) verdict=${r.verdict}`,
       );
     }
+  }
+  const acctProblems = svgAccountProblems(result);
+  if (acctProblems.length > 0) {
+    console.error(`  · Svg 降级问责缺口 ${acctProblems.length} 条：`);
+    for (const p of acctProblems.slice(0, 10)) console.error(`      ${p}`);
   }
   if (args.strict) console.error("  （--strict 为显式同义写法，默认即硬判红）");
   return 1;
