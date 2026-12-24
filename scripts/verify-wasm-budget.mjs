@@ -40,7 +40,8 @@
  * 所以基线记实测值，闸门比的是 `bytes × 1.1`。它挡的是**数量级**回归，
  * 不是「多了 2KB」。要收紧就把 headroomPct 调小，再跑一次 --update。
  */
-import { readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -76,8 +77,14 @@ export function ceilingFor(bytes, headroomPct = HEADROOM_PCT) {
  * diff 里躺了四天，没有一条闸门去读它。等 `just rebuild-probe-wasm` 把探针追平到
  * 813,300，它才撞出自己的旧上限（+22.2%）。
  * 所以这里不只比上限——**先比同源**：漂移的签名是数字不齐，不是数字变大。
+ *
+ * 2026-12-25 再补：只按尺寸分组拦不住「尺寸不变的替换」（改常量表、删一条加一条）。
+ * 传入 `hashes`（各产物 sha256）时按内容分组并区分两类：
+ *   kind: "size"    —— 尺寸就不同（L-058 的形状：少重建了一处）；
+ *   kind: "content" —— 尺寸相同但 sha256 不同（另一份是被换过内容的假同源）。
+ * 不传 `hashes` 时退回按尺寸分组（自测与旧调用方不必改签名）。
  */
-export function evaluate(budget, sizes) {
+export function evaluate(budget, sizes, hashes = null) {
   const oversize = [];
   const missing = [];
   const unbudgeted = [];
@@ -108,11 +115,22 @@ export function evaluate(budget, sizes) {
   // 探针的旧基线对自己永远绿灯，只有和 web 摆在一起才露馅。
   const groups = new Map();
   for (const [path, bytes] of Object.entries(sizes)) {
-    if (!groups.has(bytes)) groups.set(bytes, []);
-    groups.get(bytes).push(path);
+    const sha = hashes?.[path];
+    const key = sha ? `sha256:${sha}` : `bytes:${bytes}`;
+    if (!groups.has(key)) groups.set(key, { bytes, sha256: sha ?? null, paths: [] });
+    groups.get(key).paths.push(path);
   }
   if (groups.size > 1) {
-    for (const [bytes, paths] of groups) desync.push({ bytes, paths });
+    const groupList = [...groups.values()];
+    const sizeDiffers = new Set(groupList.map((g) => g.bytes)).size > 1;
+    for (const g of groupList) {
+      desync.push({
+        kind: sizeDiffers ? "size" : "content",
+        bytes: g.bytes,
+        sha256: g.sha256,
+        paths: g.paths,
+      });
+    }
   }
 
   return { oversize, missing, unbudgeted, desync };
@@ -186,20 +204,51 @@ function selfTest() {
     JSON.stringify(half),
   );
 
+  // 11. 尺寸相同、sha256 不同 → 必须报（「尺寸不变的替换」躲不过内容同源）
+  const contentSwap = evaluate(
+    twoBudgets,
+    { "a.wasm": 1000, "b.wasm": 1000 },
+    { "a.wasm": "a".repeat(64), "b.wasm": "b".repeat(64) },
+  );
+  assert(
+    "同尺寸不同内容被识别（sha256 同源）",
+    contentSwap.desync.length === 2 &&
+      contentSwap.desync.every((g) => g.kind === "content") &&
+      contentSwap.oversize.length === 0,
+    JSON.stringify(contentSwap),
+  );
+
+  // 12. 内容一致 → 同源这项不能误报
+  const sameContent = evaluate(
+    twoBudgets,
+    { "a.wasm": 1000, "b.wasm": 1000 },
+    { "a.wasm": "c".repeat(64), "b.wasm": "c".repeat(64) },
+  );
+  assert(
+    "sha256 一致不误报",
+    sameContent.desync.length === 0,
+    JSON.stringify(sameContent),
+  );
+
   if (bad) {
     console.error(`\n✗ self-test ${bad} 项失败——闸门自己不可信`);
     process.exit(1);
   }
-  console.log("\n✓ self-test 10 项全过");
+  console.log("\n✓ self-test 12 项全过");
 }
 
 function measure() {
   const sizes = {};
+  const hashes = {};
   for (const path of ARTIFACTS) {
     const full = join(ROOT, path);
-    if (existsSync(full)) sizes[path] = statSync(full).size;
+    if (existsSync(full)) {
+      const buf = readFileSync(full);
+      sizes[path] = buf.length;
+      hashes[path] = createHash("sha256").update(buf).digest("hex");
+    }
   }
-  return sizes;
+  return { sizes, hashes };
 }
 
 if (process.argv.includes("--self-test")) {
@@ -207,7 +256,7 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
-const sizes = measure();
+const { sizes, hashes } = measure();
 
 if (process.argv.includes("--update")) {
   const artifacts = {};
@@ -250,7 +299,7 @@ try {
   process.exit(1);
 }
 
-const { oversize, missing, unbudgeted, desync } = evaluate(budget, sizes);
+const { oversize, missing, unbudgeted, desync } = evaluate(budget, sizes, hashes);
 let failures = 0;
 
 for (const m of missing) {
@@ -276,10 +325,17 @@ for (const o of oversize) {
 
 for (const g of desync) {
   failures++;
-  console.error(
-    `FAIL 同源拷贝尺寸不齐：${g.paths.join(", ")} = ${g.bytes} B\n` +
-      `     三份是同一个 build 的拷贝，尺寸不该不同——少重建了一处。`,
-  );
+  if (g.kind === "content") {
+    console.error(
+      `FAIL 同源拷贝内容不一致：${g.paths.join(", ")}（sha256 ${g.sha256.slice(0, 12)}…，${g.bytes} B）\n` +
+        `     三份是同一个 build 的拷贝，字节必须相同——尺寸一样也可能是被换过内容。`,
+    );
+  } else {
+    console.error(
+      `FAIL 同源拷贝尺寸不齐：${g.paths.join(", ")} = ${g.bytes} B\n` +
+        `     三份是同一个 build 的拷贝，尺寸不该不同——少重建了一处。`,
+    );
+  }
 }
 
 if (desync.length) {

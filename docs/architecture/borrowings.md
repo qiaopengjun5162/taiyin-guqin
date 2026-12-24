@@ -121,28 +121,31 @@ GuqinNote { note_type, left_finger, hui, right_action, string_number, compound, 
 
 **我们现在的状态（实测）**：
 
-| 指标 | 数值 |
-| --- | --- |
-| `app/page.tsx` 行数 | 2071 |
-| 其中 React hook 调用 | 67 处 |
-| `useState` 声明 | 23 个 |
-| `handle*` 事件处理器 | 30 个 |
-| 直接 import `@/lib/taiyin-wasm` 的组件/页面 | 7 个（不含测试） |
-| 直接 import `@/lib/api` 的组件/页面 | 7 个（不含测试） |
+| 指标 | 原记录 | 2026-12-25 复测 |
+| --- | --- | --- |
+| `app/page.tsx` 行数 | 2071 | **2616** |
+| 其中 React hook 调用 | 67 处 | **36 处** |
+| `useState` 声明 | 23 个 | **16 个** |
+| `handle*` 事件处理器 | 30 个 | **34 个**（去重标识符） |
+| 直接 import `@/lib/taiyin-wasm` 的组件/页面 | 7 个（不含测试） | **2 个**：`wasm-bootstrap.tsx` + `lib/client/index.ts` |
+| 直接 import `@/lib/api` 的组件/页面 | 7 个（不含测试） | **1 个**：`lib/client/index.ts` |
 
-按第 ③ 条，这正是它警告的状态：**UI 与绑定层耦合**。
-而且按第 ④ 条，「时间/存储/网络」不该进核心——我们的 `page.tsx` 同时管着草稿、未保存指纹、
-进度落盘、后端地址、收藏缓存，已经越过这条线。
+原记录下按第 ③ 条正是它警告的状态：**UI 与绑定层耦合**。2026-12-25 复测只剩门面与
+bootstrap 两处直连——**这一半已收口**，但 `page.tsx` 这个「同时管草稿、未保存指纹、进度落盘、
+后端地址、收藏缓存」的胖文件还在（且长到 2616 行），第 ④ 条没走完。
 
 **怎么拿**：
 
-- 建 `src/lib/client/` 作为**唯一门面**（对应它的 `SudokuEngineClient`）：
+- ✅ 建 `src/lib/client/` 作为**唯一门面**（对应它的 `SudokuEngineClient`，178 行）：
   UI 只认这一个 surface，内部再分派到 WASM 或 HTTP；测试里可换 fake。
-- `page.tsx` 按关注点拆：曲谱编辑 / 播放练习 / 社区与账号 / 导出。**先拆状态，后拆渲染**——
-  它现在 23 个 `useState` 混在一起，任何一处改动都要读两千行。
-- 已在做的事与此一致：连打文法迁进 `taiyin-core`（纯逻辑、可用 Rust 单测、结果只由输入决定），
-  正是第 ④ 条的合格候选。下一步同标准可迁：`lianmei.ts`、`jianpu-parser.ts`、`score-bars.ts`、
-  `practice-progress.ts` 的判定部分。
+- ⬜ `page.tsx` 按关注点拆：曲谱编辑 / 播放练习 / 社区与账号 / 导出。**先拆状态，后拆渲染**——
+  它仍有 16 个 `useState` 混在一起，任何一处改动都要读两千多行。**未完成**。
+- ✅ 领域逻辑迁进 `taiyin-core`（纯逻辑、可用 Rust 单测、结果只由输入决定），正是第 ④ 条的合格候选：
+  连打文法（`jianzi_rapid.rs`）、联袂指法（`lianmei.rs`）、简谱解析（`jianpu_parse.rs`）、
+  小节切分（`bars.rs`）、逐句练习档位（`practice_progress.rs`）都已是 Rust 唯一实现，
+  前端四份 TS 只剩「调 WASM + 套回既有形状」的薄壳（见各文件头注）。
+  仍在 TS 里的纯逻辑候选只剩 `qin-fingering.ts`（减字 → 琴面指法图模型）与
+  `duration-drag.ts`（时值阶梯）——迁不迁先算清「两端各算一遍」的漂移风险，不为了迁而迁。
 
 **不该拿的**：文章建议用 UniFFI 做移动绑定。我们当前没有原生 App 计划，
 小程序走 WASM 已验证可行（`apps/miniprogram-wasm-probe`）。先不引入 UniFFI，避免为不存在的一端付维护成本。
@@ -480,7 +483,8 @@ vLLM 的 ZMQ 边界）。
 
 闸门比的是 `bytes × 1.1`：挡数量级回归，不管几百字节浮动（rustc / wasm-opt /
 wasm-bindgen 版本微升都会浮动）。三种失败分开报——超预算、产物缺失、**新增了没登记的拷贝**
-（多一份 wasm 没人管）。自带 7 条 `--self-test`。
+（多一份 wasm 没人管）。自带 12 条 `--self-test`（2026-12-25 起含 sha256 内容同源：
+三份尺寸相同但字节不同也判红，不再只比尺寸）。
 实测：把产物撑大 80KB（+12.3%）→ 红并报出前后字节；还原 → 绿。
 
 ### 不拿的（四条，都不适用或已具备）
