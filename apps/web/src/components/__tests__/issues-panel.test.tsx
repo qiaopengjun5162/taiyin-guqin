@@ -17,6 +17,7 @@ function entry(over: Partial<AttributionEntry> = {}): AttributionEntry {
     originalMidi: 61,
     userMessage: "这个音不在 1=F 的七声网格里，简谱写不出来",
     suggestedOwner: "place",
+    nextAction: "改源谱把那个音挪进调内",
     ...over,
   };
 }
@@ -29,7 +30,7 @@ function summaryCounts(text: string | null): { total: number; parts: number[] } 
 }
 
 describe("IssuesPanel", () => {
-  it("逐音列出位置、原音高、说明与回溯方；点击按 eventIndex 定位", () => {
+  it("逐音列出位置、原音高、说明与下一步；点击按 eventIndex 定位", () => {
     const onLocate = vi.fn();
     const { getByText, container } = render(
       <IssuesPanel
@@ -44,6 +45,7 @@ describe("IssuesPanel", () => {
             originalMidi: 96,
             userMessage: "这个音有指法，但都在别的八度",
             suggestedOwner: "arrange",
+            nextAction: "接受换八度就改源谱重导",
           }),
         ]}
         onLocate={onLocate}
@@ -54,7 +56,7 @@ describe("IssuesPanel", () => {
     expect(onLocate).toHaveBeenCalledWith(1);
     fireEvent.click(getByText(/第 5 个音 · 原音高 MIDI 96/));
     expect(onLocate).toHaveBeenLastCalledWith(5);
-    expect(container.textContent).toContain("建议退给编排环");
+    expect(container.textContent).toContain("下一步：接受换八度就改源谱重导");
     expect(container.textContent).toContain("这个音有指法，但都在别的八度");
   });
 
@@ -117,13 +119,14 @@ describe("IssuesPanel", () => {
             originalMidi: null,
             userMessage: "MusicXML 解析失败：根元素不是 <score-partwise>",
             suggestedOwner: "adapter",
+            nextAction: "在打谱软件里重新导出 MusicXML，再导一次",
           }),
         ]}
       />,
     );
     const fatal = getByTestId("musicxml-fatal");
     expect(fatal.textContent).toContain("根元素不是");
-    expect(fatal.textContent).toContain("建议退给适配器环");
+    expect(fatal.textContent).toContain("下一步：在打谱软件里重新导出 MusicXML");
     expect(fatal.textContent).not.toContain("第 0 个音");
     expect(queryByTestId("issues-panel")).not.toBeInTheDocument();
   });

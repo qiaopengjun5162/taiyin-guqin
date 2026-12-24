@@ -205,56 +205,79 @@ export interface AttributionEntry {
   userMessage: string;
   /** 建议退回去改哪一环。 */
   suggestedOwner: AttributionStage;
+  /** 用户在这个界面里**现在就能做**的一件事。见 `ATTRIBUTION_BY_REASON` 的注释。 */
+  nextAction: string;
 }
 
 /**
- * reason → 环 + 人话 + 回溯方。全枚举 `Record`：核心加一个 reason 而这里没补，
+ * reason → 环 + 人话 + 回溯方 + 下一步。全枚举 `Record`：核心加一个 reason 而这里没补，
  * `tsc` 当场红 —— 防的就是「新增原因前端不展示」，那时留白又没有解释了。
  *
  * `stage` 由 reason 反推而不是让调用方各传一遍：两个参数能互相矛盾的设计
  * 迟早会矛盾（`place` + `no_candidate` 这种组合一旦被传进来，界面上
  * 「哪一环失败的」和「为什么失败」会各说各话）。
+ *
+ * `nextAction` 是 2026-12-24 从「古谱今译」的错因表抄来的第四列——他们把
+ * 「哪一类错、断在哪一环」后面接上「**该退给谁改**」。我们原先那句
+ * 「建议退给归位环」对用户没用：分组标题已经写了是哪一环，
+ * 而且「归位环」是我们内部的词。所以这里只写**这个界面里此刻做得到的动作**：
+ * 改源谱重导、在编辑器手工补字。不写「换定弦」——MusicXML 页签的定弦是写死的正调
+ * （`<MusicXmlMode>` 没接 tuning 选择器），给了也做不到。
  */
 const ATTRIBUTION_BY_REASON: Record<
   AttributionReason,
-  { stage: AttributionStage; userMessage: string; suggestedOwner: AttributionStage }
+  {
+    stage: AttributionStage;
+    userMessage: string;
+    suggestedOwner: AttributionStage;
+    nextAction: string;
+  }
 > = {
   unsupported_structure: {
     stage: "adapter",
     userMessage: "谱子里有本版还不支持的结构，整份没有解析",
     suggestedOwner: "adapter",
+    nextAction: "按上面那句改掉源谱里的记号（如连音线、反复），再导一次",
   },
   parse_error: {
     stage: "adapter",
     userMessage: "文件不是合法 MusicXML，整份没有解析",
     suggestedOwner: "adapter",
+    nextAction: "在打谱软件里重新导出 MusicXML，确认文件没被截断，再导一次",
   },
   chromatic: {
     stage: "place",
     userMessage: "这个音不在 1=F 的七声网格里，简谱写不出来 —— 这里留空，没有换成近邻音",
     suggestedOwner: "place",
+    nextAction: "改源谱把那个音挪进调内，或在编辑器里手工补一个减字",
   },
   out_of_octaves: {
     stage: "place",
     userMessage: "这个音落在可表示的八度范围（±2 个八度点）之外，简谱写不出来",
     suggestedOwner: "place",
+    nextAction: "改源谱把那个音移近一个八度，或在编辑器里手工补一个减字",
   },
   no_candidate: {
     stage: "arrange",
     userMessage: "这个音在本定弦的弦徽表里找不到任何落点",
     suggestedOwner: "arrange",
+    nextAction: "这个音正调弹不到：在编辑器里手工补一个减字，或改源谱换成弹得到的音",
   },
   target_octave_unreachable: {
     stage: "arrange",
     userMessage: "这个音有指法，但都在别的八度；照原八度够不着 —— 宁可留空，也没有把八度搬走",
     suggestedOwner: "arrange",
+    nextAction: "接受换八度就改源谱重导；要保住原八度就在编辑器里手工补一个减字",
   },
 };
 
-/** 由原因取出「哪一环 / 说什么 / 退给谁」。 */
-export function deriveAttribution(
-  reason: AttributionReason,
-): { stage: AttributionStage; userMessage: string; suggestedOwner: AttributionStage } {
+/** 由原因取出「哪一环 / 说什么 / 退给谁 / 下一步做什么」。 */
+export function deriveAttribution(reason: AttributionReason): {
+  stage: AttributionStage;
+  userMessage: string;
+  suggestedOwner: AttributionStage;
+  nextAction: string;
+} {
   return ATTRIBUTION_BY_REASON[reason];
 }
 
@@ -269,7 +292,7 @@ export function adapterAttribution(imported: MusicXmlImport): AttributionEntry[]
   // 前者该让用户重导文件，后者该让他改谱子——文案不能共用一句。
   const reason: AttributionReason =
     imported.error?.code === "E_MUSICXML_PARSE" ? "parse_error" : "unsupported_structure";
-  const { stage, userMessage, suggestedOwner } = deriveAttribution(reason);
+  const { stage, userMessage, suggestedOwner, nextAction } = deriveAttribution(reason);
   // 核心给的那句是人话（「连音线（<tie>/<tied>）首期整份拒绝」），比枚举默认文案
   // 更能指到具体元素，所以优先用它；`reason` 是给机器对齐的码，不进正文。
   // 位置（measure N）拼在句尾：没有它，用户只知道「有连音线」而不知道在哪一小节。
@@ -285,6 +308,7 @@ export function adapterAttribution(imported: MusicXmlImport): AttributionEntry[]
       originalMidi: null,
       userMessage: location ? `${detail}（${location}）` : detail,
       suggestedOwner,
+      nextAction,
     },
   ];
 }
@@ -306,7 +330,8 @@ export function buildAttributionEntries(input: {
   const entries: AttributionEntry[] = [];
 
   for (const issue of placement.issues) {
-    const { stage, userMessage, suggestedOwner } = deriveAttribution(issue.reason);
+    const { stage, userMessage, suggestedOwner, nextAction } =
+      deriveAttribution(issue.reason);
     entries.push({
       stage,
       reason: issue.reason,
@@ -315,6 +340,7 @@ export function buildAttributionEntries(input: {
       originalMidi: issue.midi,
       userMessage,
       suggestedOwner,
+      nextAction,
     });
   }
 
@@ -323,7 +349,8 @@ export function buildAttributionEntries(input: {
     // 越界说明核心给的 index 对不上我们传进去的 notes —— 契约破了。
     // 这里不猜它是第几个音：交给 `arrangeTranscript` 的条数校验整份不显示。
     if (pitchIndex === undefined) continue;
-    const { stage, userMessage, suggestedOwner } = deriveAttribution(issue.reason);
+    const { stage, userMessage, suggestedOwner, nextAction } =
+      deriveAttribution(issue.reason);
     entries.push({
       stage,
       reason: issue.reason,
@@ -332,6 +359,7 @@ export function buildAttributionEntries(input: {
       originalMidi: imported.pitches[pitchIndex] ?? null,
       userMessage,
       suggestedOwner,
+      nextAction,
     });
   }
 

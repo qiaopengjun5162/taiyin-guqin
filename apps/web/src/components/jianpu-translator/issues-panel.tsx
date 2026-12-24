@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 三环统一归因面板：按环节分组的「第几个音 / 原音高 / 为什么 / 退给谁」。
+ * 三环统一归因面板：按环节分组的「第几个音 / 原音高 / 为什么 / 下一步做什么」。
  *
  * ## 只吃 `attribution`，不再各收一份 issues 与 fatal
  *
@@ -42,12 +42,14 @@ const STAGE_NAME = Object.fromEntries(
   STAGES.map(({ stage, name }) => [stage, name]),
 ) as Record<AttributionStage, string>;
 
-/** 一行读法：位置 · 原音高 · 为什么 · 退给谁。 */
+/** 一行读法：位置 · 原音高 · 为什么 · 下一步做什么。 */
 function rowText(entry: AttributionEntry): string {
   const where = entry.sourceIndex >= 0 ? `第 ${entry.sourceIndex + 1} 个音` : "整份谱";
   const pitch =
     entry.originalMidi === null ? "" : ` · 原音高 MIDI ${entry.originalMidi}`;
-  return `${where}${pitch} · ${entry.userMessage} · 建议退给${STAGE_NAME[entry.suggestedOwner]}环`;
+  // 「建议退给 X 环」被换掉了：分组标题已经写了是哪一环，而「环」是我们的内部词，
+  // 用户读完只知道该骂谁、不知道下一步动什么。第四列改成这个界面做得到的动作。
+  return `${where}${pitch} · ${entry.userMessage} · 下一步：${entry.nextAction}`;
 }
 
 export function IssuesPanel({
@@ -94,7 +96,9 @@ export function IssuesPanel({
           data-testid="musicxml-fatal"
           className="rounded border border-red-700/40 bg-red-50 px-2 py-1 text-[10px] leading-relaxed text-red-800"
         >
-          <p className="mb-1 font-medium">这份谱首期无法导入，整份没有产出：</p>
+          <p className="mb-1 font-medium">
+            这份谱首期无法导入（{STAGE_NAME.adapter}环），整份没有产出：
+          </p>
           <ul className="flex flex-col gap-0.5">
             {adapterEntries.map((entry) => (
               <li key={`adapter-${entry.reason}`}>{rowText(entry)}</li>

@@ -83,6 +83,13 @@ describe("deriveAttribution：原因决定环节，不给调用方各传一遍",
     expect(derived.suggestedOwner).toBe(owner);
     // 每条都要有面向用户的一句话——留白没有解释，等于没做归因。
     expect(derived.userMessage.length).toBeGreaterThan(0);
+    // 第四列（抄自「古谱今译」错因表）：说清退给谁之后还要说此刻做什么。
+    // 只把 userMessage 复制一遍不算——那不是动作，是同一句抱怨。
+    expect(derived.nextAction.length).toBeGreaterThan(0);
+    expect(derived.nextAction).not.toBe(derived.userMessage);
+    // 动作只能写这个页签真做得到事：MusicXML 页签的定弦是写死的正调
+    // （`<MusicXmlMode>` 没接 tuning 选择器），让用户「换定弦」是空头支票。
+    expect(derived.nextAction).not.toContain("定弦");
   });
 });
 
@@ -101,6 +108,7 @@ describe("adapterAttribution：整份拒绝只 1 条，且分清「读不动」�
     expect(entry.reason).toBe("parse_error");
     expect(entry.stage).toBe("adapter");
     expect(entry.userMessage).toContain("根元素不是");
+    expect(entry.nextAction).toContain("重新导出 MusicXML");
   });
 
   it("读得动但结构不支持 → unsupported_structure，位置拼在句尾", () => {
@@ -146,6 +154,8 @@ describe("buildAttributionEntries：三环折进一张表", () => {
     // 音 1 在事件 2（事件 1 是休止）——少跳这一格就会定位到休止上。
     expect(entry.eventIndex).toBe(2);
     expect(entry.originalMidi).toBe(51);
+    // 表里写的动作要真传到条目上：漏了这个字段，面板那一行会显示「下一步：undefined」。
+    expect(entry.nextAction).toContain("挪进调内");
   });
 
   it("编排环：playable → pitch → event 三跳，一步都不能省", () => {
@@ -159,6 +169,7 @@ describe("buildAttributionEntries：三环折进一张表", () => {
     expect(entry.sourceIndex).toBe(3);
     expect(entry.eventIndex).toBe(4);
     expect(entry.originalMidi).toBe(39);
+    expect(entry.nextAction).toContain("手工补一个减字");
   });
 
   it("两环混合时按原曲下标升序，而不是按环分组", () => {

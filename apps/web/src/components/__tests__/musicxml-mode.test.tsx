@@ -134,6 +134,7 @@ function makeTranscriptResult(): TranscriptResult {
         originalMidi: 51,
         userMessage: "这个音不在 1=F 的七声网格里，简谱写不出来 —— 这里留空，没有换成近邻音",
         suggestedOwner: "place",
+        nextAction: "改源谱把那个音挪进调内，或在编辑器里手工补一个减字",
       },
       {
         stage: "arrange",
@@ -143,6 +144,7 @@ function makeTranscriptResult(): TranscriptResult {
         originalMidi: 39,
         userMessage: "这个音有指法，但都在别的八度；照原八度够不着 —— 宁可留空，也没有把八度搬走",
         suggestedOwner: "arrange",
+        nextAction: "接受换八度就改源谱重导；要保住原八度就在编辑器里手工补一个减字",
       },
     ],
   };
@@ -169,7 +171,7 @@ describe("MusicXmlMode", () => {
     expect(importMusicXml).not.toHaveBeenCalled();
   });
 
-  it("fatal 时整份拒绝进归因表的适配器环，并给出回溯方", async () => {
+  it("fatal 时整份拒绝进归因表的适配器环，并给出下一步", async () => {
     importMusicXml.mockReturnValue({
       ok: false,
       fifths: 0,
@@ -192,7 +194,11 @@ describe("MusicXmlMode", () => {
       expect(getByTestId("musicxml-fatal").textContent).toContain("连音线不支持");
     });
     expect(getByTestId("musicxml-fatal").textContent).toContain("measure 3");
-    expect(getByTestId("musicxml-fatal").textContent).toContain("建议退给适配器环");
+    expect(getByTestId("musicxml-fatal").textContent).toContain("适配器环");
+    // 第四列：说清「退给谁」之后还得说「现在做什么」，否则用户只知道自己没错。
+    expect(getByTestId("musicxml-fatal").textContent).toContain(
+      "下一步：按上面那句改掉源谱里的记号",
+    );
     expect(getByTestId("attribution-summary").textContent).toContain("适配器 1");
   });
 
