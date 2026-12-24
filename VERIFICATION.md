@@ -177,7 +177,7 @@
 | 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
 | 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
 | WASM 导出面 | **76**（本轮只在已有出口的 JSON 里加 `unplaced` 字段，未新增函数） | `just verify-wasm-exports` |
-| WASM 体积（三份同源） | raw **813,300 B** / gzip -9 309,172 B / brotli 236,854 B；三份基线相等，预算内 | `node scripts/verify-wasm-budget.mjs` |
+| WASM 体积（三份同源） | raw **813,300 B** / gzip -9 309,172 B / brotli 236,854 B；三份基线相等、sha256 三份一致，预算内；自测 **12/12** | `node scripts/verify-wasm-budget.mjs`（`--self-test`） |
 | 探针产物对账 | 7 个校验器全过；`precheck` PASS 9 / WARN 2 / FAIL 0 | `just rebuild-probe-wasm`（建完自动跑 `just verify-artifacts`） |
 | 闸门覆盖登记 | **PASS 6 / FAIL 0**，自测 6/6 | `just verify-gate-coverage` |
 
@@ -190,6 +190,13 @@
 `verify-artifacts`（fresh / exports / budget / probe 四条）。变异验证：裁掉探针 1 字节
 → 红；把 665,568 的旧 blob 放回去（**这套产物在 12-20 的 CI 上是绿的**）→ 红；
 还原 `cmp` 一致 → 绿。见台账 L-058。
+
+**2026-12-25 内容同源**：只比尺寸拦不住「尺寸不变的替换」，所以 `evaluate()` 增加
+可选的 `hashes`（各产物 sha256），按内容分组：尺寸不同仍报「尺寸不齐」，尺寸相同
+但 sha256 不同报「内容不一致」。`measure()` 一次读文件算出尺寸与哈希；`--self-test`
+10 → 12 项（同尺寸不同内容被识别、sha256 一致不误报）。变异验证：翻转探针 wasm
+第 100 字节（813,300 B 不变）→ 红「同源拷贝内容不一致」；去掉 hash 分组 → 自测红；
+还原 → 绿（12/12 全过，实跑 EXIT 0）。
 
 **渲染健康闸门的判据（改这里必须同步本表）**：四种互斥结论
 `healthy | placeholder_hit | overflow | measure_failed`，阈值
