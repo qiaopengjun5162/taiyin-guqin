@@ -21,7 +21,7 @@
 
 | # | 承诺 | 凭什么守得住 | 反例（弄坏会怎样） |
 |---|---|---|---|
-| 1 | **减字是一个字，不是散开的零件**：GSUB 连字优先，SVG 只在字体缺失处降级 | CI 闸门 `verify-wasm-exports.mjs` + 单测 `jianzi-block.test.tsx` / `glyph-inventory.test.ts`；另由本地工具 measure-jianzi-block.mjs 量块宽 ≤1.05em（先 GSUB 判真身，再量宽度，顺序不可反） | 把字块改回固定 `width` → Linux Chromium 裁字，CI 红；把降级范围调大 → 字形库存闸门与块宽闸门不一致 |
+| 1 | **减字是一个字，不是散开的零件**：GSUB 连字优先，SVG 只在字体缺失处降级 | CI 闸门 `verify-wasm-exports.mjs` + 单测 `jianzi-block.test.tsx` / `glyph-inventory.test.ts`；另由本地工具 measure-jianzi-block.mjs 量块宽 ≤1.05em（先 GSUB 判真身，再量宽度，顺序不可反）；Svg 降级两条（`Hui13WithFen` / `MoWithSlide`）由 `verify-ime-render.mjs` 的 `SVG_ACCOUNT` 逐条问责（未登记 reason 判红，自测 21 项） | 把字块改回固定 `width` → Linux Chromium 裁字，CI 红；把降级范围调大 → 字形库存闸门与块宽闸门不一致；新增一条 Svg 降级不写账 → 问责缺口红 |
 | 2 | **对外引用的可实测数字与实现一致**：如「敲简谱 1 有 7 个位置」 | `verify-public-numbers.mjs`（--self-test 把数字改回旧值 34 / 134 / 错值，必须红） | 把 7 改回 34 或 134 → 闸门红并指出文件行（本文曾抄旧值 34，2026-12-10 被该闸门实测 7 抓出并改正） |
 | 3 | **定弦 / 时值 / 领域常量不出错音**：四份定弦名单同源，含半音定弦不许静默回退正调 | `verify-tuning-contract.mjs`、`verify-duration-code-contract.mjs`、`verify-domain-contracts.mjs`（各有 --self-test） | 改前端一处忘改后端 → 定弦闸门红；改码表忘同步 → 时值闸门红 |
 | 4 | **AI 释谱做不到就明说，不假装能识别老谱**：识别是结构性失效，只当技术探索 | `docs/demo-script.md` 口径红线 + `docs/teacher-trial-kit.md` 第 4 节；对外话术由 `verify-publish.mjs --copy-only` fail-closed 白名单管住 | 把「AI 智能识别老谱」写进待发稿 → 文案闸门红；试用话术里写它 → 评审按口径红线发现 |
