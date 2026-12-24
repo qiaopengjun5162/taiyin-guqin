@@ -225,4 +225,15 @@ describe("减字码入谱", () => {
     fireEvent.click(screen.getByRole("button", { name: "填入示例" }));
     expect((screen.getByLabelText("减字码") as HTMLTextAreaElement).value).toContain("ad9g4");
   });
+
+  /*
+   * 面板锚点是 smoke 闸门认页签的唯一依据（`scripts/smoke-browser.mjs` 数
+   * `[data-testid="code-panel"]`）。这个面板和简谱面板各有一个 `textarea`，
+   * 早先用 `textarea` 当锚点，切到本页签时把「简谱面板还在」判成了缺陷。
+   * 锚点写在组件里就得有测试钉住它：改名会先红在这里，而不是红在一次 40 秒的浏览器跑之后。
+   */
+  it("根节点带面板锚点，供页签互斥检查认领", () => {
+    render(<JianziCodeImport onImport={vi.fn()} />);
+    expect(screen.getByTestId("code-panel")).toBeInTheDocument();
+  });
 });

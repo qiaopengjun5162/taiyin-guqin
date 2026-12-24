@@ -215,6 +215,13 @@ describe("JianpuTranslator sequence mode", () => {
     expect(container.querySelector("textarea")).toBeInTheDocument();
   });
 
+  // 面板锚点：smoke 数 `[data-testid="jianpu-panel"]` 判断页签互斥。理由见
+  // `jianzi-code-import.test.tsx` 同名用例——两个面板都有 textarea，靠 textarea 认面板会误报。
+  it("根节点带面板锚点，供页签互斥检查认领", () => {
+    const { getByTestId } = render(<JianpuTranslator onSelect={vi.fn()} />);
+    expect(getByTestId("jianpu-panel")).toBeInTheDocument();
+  });
+
   it("translates a sequence and confirms all notes", async () => {
     const onSelect = vi.fn();
     const { getByText, container } = render(<JianpuTranslator onSelect={onSelect} />);

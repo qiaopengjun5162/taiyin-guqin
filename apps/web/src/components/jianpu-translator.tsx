@@ -33,7 +33,7 @@ export function JianpuTranslator({ onSelect, defaultMode }: JianpuTranslatorProp
   const unsupportedScoreTuning = !isArrangementTuning(scoreTuning);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-testid="jianpu-panel" className="flex flex-col gap-2">
       <div className="flex items-center gap-1">
         {[
           { key: "single", label: "单音" },

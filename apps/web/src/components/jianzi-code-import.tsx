@@ -106,7 +106,7 @@ export function JianziCodeImport({ onImport }: JianziCodeImportProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-testid="code-panel" className="flex flex-col gap-2">
       <p className="text-[10px] leading-relaxed tracking-wider text-stone-600">
         把导出的编码行整段粘进来即可成谱（夹着简谱数字、小节线、标题都不碍事）；
         码尾的 <code className="font-mono">:时值</code>（<code className="font-mono">1/2/4/8/16</code>，

@@ -813,17 +813,20 @@ async function translateTabs(browser) {
   });
   await page.waitForTimeout(1200);
 
-  /* 三个面板各自的唯一锚点：简谱=序列输入框，MusicXML=导入面板，文本码=解析按钮。 */
+  /* 三个面板各自的唯一锚点：一律用组件根上的 `data-testid`。
+   *
+   * 这里原先拿 `textarea` 当「简谱面板」的锚点，而「减字文本码」面板自己也有一个
+   * 输入用的 `textarea`（`jianzi-code-import.tsx:118`）——于是切到第三个页签时
+   * `jianpu=1`，闸门报「面板没互斥」，可真相是**锚点不唯一**。
+   * 用 DOM 里唯一的东西做锚点，否则红的是量尺，不是页面。 */
   const visible = () =>
     page.evaluate(() => ({
       selected: Array.from(
         document.querySelectorAll('[role="tab"][aria-selected="true"]'),
       ).map((b) => (b.textContent ?? "").trim()),
-      jianpu: document.querySelectorAll("textarea").length,
+      jianpu: document.querySelectorAll('[data-testid="jianpu-panel"]').length,
       musicxml: document.querySelectorAll('[data-testid="musicxml-panel"]').length,
-      code: Array.from(document.querySelectorAll("button")).filter(
-        (b) => (b.textContent ?? "").trim() === "解析并加入曲谱",
-      ).length,
+      code: document.querySelectorAll('[data-testid="code-panel"]').length,
     }));
 
   const names = ["简谱数字", "五线谱（MusicXML）", "减字文本码"];
