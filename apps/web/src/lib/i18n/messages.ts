@@ -191,6 +191,11 @@ export const zh = {
     "这个谱字还没写全或没看懂：例：大九勾四，或缩写 djg4。补全后再回车，也可以展开部件面板点选。",
   "ime.issue.candidatesOpen": "这个拼音对应多个部件，请在候选栏里挑一个。",
   "ime.issue.emptyInput": "输入为空，先写一个谱字或点选部件。",
+
+  /* ── 核心输入法：候选栏（T-M2-05） ── */
+  "ime.candidate.aria": "输入候选",
+  "ime.candidate.option": "{label} · {slot}",
+  "ime.candidate.hint": "↑↓ 选择 · 回车确认 · Esc 关闭",
 } as const;
 
 export type MessageKey = keyof typeof zh;
@@ -360,6 +365,11 @@ export const en: Record<MessageKey, string> = {
     "Could not read this as a complete jianzi. Finish the pattern or try a code like djg4, or use the section panel.",
   "ime.issue.candidatesOpen": "Several parts match this spelling; pick one from the candidate bar.",
   "ime.issue.emptyInput": "Input is empty; type a note or pick parts first.",
+
+  /* ── Core IME: candidate bar (T-M2-05) ── */
+  "ime.candidate.aria": "Input candidates",
+  "ime.candidate.option": "{label} · {slot}",
+  "ime.candidate.hint": "↑↓ select · Enter confirm · Esc close",
 };
 
 /**
