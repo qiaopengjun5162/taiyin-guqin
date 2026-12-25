@@ -1,13 +1,15 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { NoteColumn, Duration, LianmeiKind } from "@/lib/types";
+import type { NoteColumn, Duration, JianpuOctave, LianmeiKind } from "@/lib/types";
 import { getRhythmLineCount } from "@/lib/jianzi";
 import {
   groupIntoBars,
   equalBarWidth,
   NOTE_COLUMN_WIDTH,
   SCORE_JIANZI_FONT_PX,
+  RHYTHM_BEAM_STYLE,
+  OCTAVE_DOT_STYLE,
   type Bar,
 } from "@/lib/score-bars";
 import {
@@ -795,28 +797,73 @@ function NoteColumnView({
 // 简谱数字渲染
 // ──────────────────────────────────────────────
 
+/**
+ * 八度标记 → 圆点组：`·` / `··` 是数字上方 1 / 2 个点，`,` / `,,` 是下方 1 / 2 个点。
+ *
+ * 不再把 `·`、`,` 当文本字符画：字符的点径与基线随字体漂移，`,` 还带一个向下的
+ * 尾巴（竖向拖影下直接和圆点粘成一条）。改成显式圆点后几何由
+ * `OCTAVE_DOT_STYLE` 固定，与 `lib/score-legibility.ts` 的实验参数同源。
+ */
+function octaveDotSpec(
+  octave: JianpuOctave,
+): { side: "high" | "low"; count: 1 | 2 } | null {
+  if (octave === "·") return { side: "high", count: 1 };
+  if (octave === "··") return { side: "high", count: 2 };
+  if (octave === ",") return { side: "low", count: 1 };
+  if (octave === ",,") return { side: "low", count: 2 };
+  return null;
+}
+
 function JianpuView({ note }: { note: NoteColumn }) {
   const { jianpuNumber, jianpuOctave, jianpuDot } = note;
   if (!jianpuNumber) {
-    return <div className="h-6" />;
+    return <div className="h-8" />;
   }
+  const octaveDots = octaveDotSpec(jianpuOctave);
+  const dotSize = {
+    width: OCTAVE_DOT_STYLE.sizePx,
+    height: OCTAVE_DOT_STYLE.sizePx,
+  };
 
   return (
-    <div className="relative h-6 flex items-center justify-center">
-      {jianpuOctave.startsWith("·") && (
-        <span className="absolute -top-1 text-sm leading-none text-stone-800 font-bold">
-          {jianpuOctave}
+    <div className="relative h-8 flex items-center justify-center">
+      {/*
+       * 高 8（32px）给上下各留 8px：16px 数字居中后，上/下各余 8px 才装得下
+       * 直径 4px、净距 2px 的圆点（旧 h-6 只剩 4px，点只能压到数字上沿，
+       * 竖向拖影一糊就粘成一体）。双点横排而不是竖排：竖向散光会把竖排双点
+       * 拉成一根竖条、退化成单点（见 score-legibility 的实测）。
+       */}
+      {octaveDots && (
+        <span
+          data-octave-dots={octaveDots.side}
+          data-dot-count={octaveDots.count}
+          className="absolute left-1/2 -translate-x-1/2 flex items-center"
+          style={{
+            [octaveDots.side === "high" ? "top" : "bottom"]:
+              OCTAVE_DOT_STYLE.gapPx,
+            gap: OCTAVE_DOT_STYLE.doubleGapPx,
+          }}
+        >
+          {Array.from({ length: octaveDots.count }).map((_, i) => (
+            <span
+              key={i}
+              data-octave-dot=""
+              className="rounded-full bg-stone-800"
+              style={dotSize}
+            />
+          ))}
         </span>
       )}
-      <span className="text-base font-bold leading-none text-stone-800">
+      <span className="flex items-center text-base font-bold leading-none text-stone-800">
         {jianpuNumber}
-        {jianpuDot && <span className="ml-px">·</span>}
+        {jianpuDot && (
+          <span
+            data-augmentation-dot=""
+            className="ml-0.5 inline-block rounded-full bg-stone-800"
+            style={dotSize}
+          />
+        )}
       </span>
-      {jianpuOctave.startsWith(",") && (
-        <span className="absolute -bottom-1 text-sm leading-none text-stone-800 font-bold">
-          {jianpuOctave}
-        </span>
-      )}
     </div>
   );
 }
@@ -830,15 +877,37 @@ function RhythmView({ duration }: { duration: Duration }) {
   const isDefault = duration === "四分";
 
   return (
-    <div className="flex flex-col items-center gap-[0.5px] mt-0.5">
+    <div className="flex flex-col items-center gap-0.5 mt-0.5">
       {!isDefault && (
         <span className="text-[6px] text-stone-400/60 leading-none mb-px">
           {duration}
         </span>
       )}
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="w-8 h-[1.5px] bg-stone-700 rounded-full" />
-      ))}
+      {count > 0 && (
+        /*
+         * 几何走 `RHYTHM_BEAM_STYLE`（粗细 2px、净间距 3px），与辨识度实验同源。
+         * 旧版 `h-[1.5px]` + `gap-[0.5px]`：1x 屏上 0.5px 缝隙经抗锯齿后覆盖度
+         * 仍高于可见阈值，2 条线（八分）与 3 条线（十六分）在竖向散光拖影下
+         * 全部融成 1 条（实测辨识率 0.50，新参数 1.00）。
+         */
+        <div
+          data-rhythm-beams={count}
+          className="flex flex-col"
+          style={{ gap: RHYTHM_BEAM_STYLE.gapPx }}
+        >
+          {Array.from({ length: count }).map((_, i) => (
+            <div
+              key={i}
+              data-rhythm-line=""
+              className="bg-stone-700 rounded-full"
+              style={{
+                width: RHYTHM_BEAM_STYLE.widthPx,
+                height: RHYTHM_BEAM_STYLE.thicknessPx,
+              }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

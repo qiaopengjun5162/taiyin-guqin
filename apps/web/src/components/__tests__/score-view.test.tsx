@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { render, fireEvent } from "@testing-library/react";
 import { ScoreView } from "../score-view";
 import { createEmptyState } from "@/lib/jianzi";
+import { RHYTHM_BEAM_STYLE, OCTAVE_DOT_STYLE } from "@/lib/score-bars";
 import type { NoteColumn, JianziState } from "@/lib/types";
 
 /*
@@ -751,4 +752,95 @@ describe("ScoreView", () => {
       ).toBe("入慢");
     });
   });
+
+  describe("简谱减时线与八度点（抗糊排版参数）", () => {
+    it("减时线条数随时值：全/二分 0、四分 1、八分 2、十六分 3，几何来自 RHYTHM_BEAM_STYLE", () => {
+      const cases = [
+        ["全", 0],
+        ["二分", 0],
+        ["四分", 1],
+        ["八分", 2],
+        ["十六分", 3],
+      ] as const;
+      for (const [duration, count] of cases) {
+        const { container, unmount } = render(
+          <ScoreView notes={[makeNote({ duration })]} />,
+        );
+        const lines = Array.from(container.querySelectorAll("[data-rhythm-line]"));
+        expect(lines.length, duration).toBe(count);
+        if (count > 0) {
+          const group = container.querySelector(
+            "[data-rhythm-beams]",
+          ) as HTMLElement;
+          expect(group.getAttribute("data-rhythm-beams")).toBe(String(count));
+          expect(group.style.gap).toBe(`${RHYTHM_BEAM_STYLE.gapPx}px`);
+          for (const line of lines) {
+            const el = line as HTMLElement;
+            expect(el.style.width).toBe(`${RHYTHM_BEAM_STYLE.widthPx}px`);
+            expect(el.style.height).toBe(`${RHYTHM_BEAM_STYLE.thicknessPx}px`);
+          }
+        } else {
+          expect(container.querySelector("[data-rhythm-beams]")).toBeNull();
+        }
+        unmount();
+      }
+    });
+
+    it("八度点渲染为显式圆点：高低/单双点数量正确，DOM 不再出现 , 或 · 字符", () => {
+      const cases = [
+        ["", null, 0],
+        ["·", "high", 1],
+        ["··", "high", 2],
+        [",", "low", 1],
+        [",,", "low", 2],
+      ] as const;
+      for (const [octave, side, count] of cases) {
+        const { container, unmount } = render(
+          <ScoreView
+            notes={[makeNote({ jianpuNumber: "5", jianpuOctave: octave })]}
+          />,
+        );
+        const group = container.querySelector(
+          "[data-octave-dots]",
+        ) as HTMLElement | null;
+        if (side === null) {
+          expect(group).toBeNull();
+        } else {
+          expect(group).not.toBeNull();
+          expect(group?.getAttribute("data-octave-dots")).toBe(side);
+          expect(group?.getAttribute("data-dot-count")).toBe(String(count));
+          const dots = Array.from(
+            group?.querySelectorAll("[data-octave-dot]") ?? [],
+          );
+          expect(dots.length).toBe(count);
+          for (const dot of dots) {
+            const el = dot as HTMLElement;
+            expect(el.style.width).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
+            expect(el.style.height).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
+          }
+          expect(group?.style.gap).toBe(`${OCTAVE_DOT_STYLE.doubleGapPx}px`);
+          const offset = side === "high" ? group?.style.top : group?.style.bottom;
+          expect(offset).toBe(`${OCTAVE_DOT_STYLE.gapPx}px`);
+        }
+        const columnText = noteColumns(container)[0].textContent ?? "";
+        expect(columnText).not.toContain(",");
+        expect(columnText).not.toContain("·");
+        unmount();
+      }
+    });
+
+    it("附点也渲染为显式圆点，与八度点同几何", () => {
+      const { container } = render(
+        <ScoreView notes={[makeNote({ jianpuNumber: "3", jianpuDot: true })]} />,
+      );
+      const aug = container.querySelector(
+        "[data-augmentation-dot]",
+      ) as HTMLElement | null;
+      expect(aug).not.toBeNull();
+      expect(aug?.style.width).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
+      expect(aug?.style.height).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
+      expect(noteColumns(container)[0].textContent).not.toContain("·");
+    });
+  });
 });
+
