@@ -12,7 +12,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text-summary", "text", "lcov"],
       // 只统计业务代码：测试自身、生成类型、WASM 胶水不纳入口径。
-      include: ["src/lib/**", "src/components/**", "src/app/**"],
+      include: ["src/lib/**", "src/components/**", "src/app/**", "src/features/**"],
       exclude: [
         "src/**/*.test.*",
         "src/**/__tests__/**",
