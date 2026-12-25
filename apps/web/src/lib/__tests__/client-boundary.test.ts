@@ -47,7 +47,7 @@ function collectUiFiles(dir: string, out: string[] = []): string[] {
 /** 绑定层模块：UI 不该直接 import。 */
 const BINDING_MODULES = ["@/lib/taiyin-wasm", "@/lib/api"];
 /** 门面再导出的领域模块：UI 也应经门面拿，便于统一加降级。 */
-const FACADE_COVERED = ["@/lib/lianmei", "@/lib/jianzi-rapid"];
+const FACADE_COVERED = ["@/lib/lianmei", "@/lib/jianzi-rapid", "@/lib/ime"];
 
 const ALLOWED = new Set([
   normalize("components/wasm-bootstrap.tsx"),
@@ -115,9 +115,32 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
       "normalizeLianmei",
       "parseRapidInput",
       "api",
+      "ime",
     ]) {
       expect(client, `门面缺少导出 ${name}`).toHaveProperty(name);
     }
+  });
+
+  it("ime 命名空间承诺六个入口、错误类型与线协议版本（M2 会话唯一接触面）", async () => {
+    const client = await import("@/lib/client");
+    const ime = client.ime;
+    for (const name of [
+      "new",
+      "apply",
+      "candidates",
+      "validate",
+      "renderPlan",
+      "config",
+      "isImeReady",
+    ] as const) {
+      expect(ime, `ime 缺少 ${name}`).toHaveProperty(name);
+      expect(typeof ime[name], `ime.${name} 不是函数`).toBe("function");
+    }
+    // 未就绪时 new/apply 抛的特定错误、契约错误码的载体都从门面可达，
+    // 钩子才能用 instanceof 分支，而不是靠字符串匹配错误信息。
+    expect(typeof ime.ImeEngineNotReadyError).toBe("function");
+    expect(typeof ime.ImeCallError).toBe("function");
+    expect(ime.IME_WIRE_VERSION).toBe(1);
   });
 
   it("门面导出全部 9 个同步 getter（S2：桥接建好还得让业务侧够得着）", async () => {

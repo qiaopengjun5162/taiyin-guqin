@@ -35,8 +35,9 @@ fn main() {
     taiyin_core::Puzi::export_all().expect("failed to export Puzi TS types");
     taiyin_core::GuqinScore::export_all().expect("failed to export GuqinScore TS types");
 
-    // L2 输入法核心层：会话快照、命令、更新、候选、校验问题、渲染计划、配置。
+    // L2 输入法核心层：会话快照、命令、更新、候选、校验问题、渲染计划、配置、会话入参。
     // export_all 会递归带上 JianziState / SlotKey / 历史栈等依赖类型。
+    taiyin_core::ime::SessionInit::export_all().expect("failed to export SessionInit TS types");
     taiyin_core::ime::ImeSessionSnapshot::export_all()
         .expect("failed to export ImeSessionSnapshot TS types");
     taiyin_core::ime::ImeCommand::export_all().expect("failed to export ImeCommand TS types");
