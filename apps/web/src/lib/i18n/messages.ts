@@ -168,6 +168,29 @@ export const zh = {
   "feedback.retry": "重试",
   "feedback.mailto": "用邮件发送",
   "feedback.offlineHint": "当前是纯前端版本（没有配置后端），反馈暂时只能复制后手动发送。",
+
+  /* ── 核心输入法：统一输入框（T-M2-03） ── */
+  "ime.input.aria": "减字输入",
+  "ime.input.placeholder": "例：g4 · d9g4 · 大九勾四",
+  "ime.input.submit": "入谱",
+  "ime.input.escClear": "Esc 清空",
+  "ime.input.loading": "正在装载引擎…",
+  "ime.input.engineFailed": "引擎加载失败，请刷新页面；也可以展开下面的部件面板点选。",
+  "ime.input.needSections": "还需要：点下面的{sections}",
+  "ime.input.hintReady": "部件已齐：回车入谱，也可以继续修改。",
+  "ime.issue.completeSan": "散音还缺部件，请补齐右手与弦序。",
+  "ime.issue.completeFanAn": "这个谱字还缺部件，请补齐后再入谱。",
+  "ime.issue.toneUnknown": "音色不在 散 / 泛 / 按 之内，请重新选择音色。",
+  "ime.issue.sanNoLeft": "散音是空弦，不能带左手、徽位、分位或装饰记号。",
+  "ime.issue.slideOnlyAn": "装饰记号只在按音上成立，散音或泛音请去掉装饰。",
+  "ime.issue.fenFollowsHui": "分位要跟在徽位后面，请先选徽位。",
+  "ime.issue.rightActionUnknown": "右手指法不在已知指法集合里，请从「右手」分区重选。",
+  "ime.issue.stringRange": "弦序要在 一～七 之间，请从「弦序」分区重选。",
+  "ime.issue.hui13Fen": "十三徽接分位将走 SVG 备选字形渲染（仅为提示，不阻断入谱）。",
+  "ime.issue.inputUnparsed":
+    "这个谱字还没写全或没看懂：例：大九勾四，或缩写 djg4。补全后再回车，也可以展开部件面板点选。",
+  "ime.issue.candidatesOpen": "这个拼音对应多个部件，请在候选栏里挑一个。",
+  "ime.issue.emptyInput": "输入为空，先写一个谱字或点选部件。",
 } as const;
 
 export type MessageKey = keyof typeof zh;
@@ -313,6 +336,30 @@ export const en: Record<MessageKey, string> = {
   "feedback.mailto": "Send by email",
   "feedback.offlineHint":
     "This is the static build with no backend configured, so feedback can only be copied and sent manually for now.",
+
+  /* ── Core IME: unified note input (T-M2-03) ── */
+  "ime.input.aria": "Jianzi input",
+  "ime.input.placeholder": "e.g. g4 · djg4 (letters = finger/position, digit = string)",
+  "ime.input.submit": "Add",
+  "ime.input.escClear": "Esc clear",
+  "ime.input.loading": "Loading input engine…",
+  "ime.input.engineFailed":
+    "Input engine failed to load. Refresh the page, or use the section panel below.",
+  "ime.input.needSections": "Still needed: tap {sections} below",
+  "ime.input.hintReady": "All required parts filled: press Enter to add, or keep editing.",
+  "ime.issue.completeSan": "Open-string note still needs parts; fill right hand and string.",
+  "ime.issue.completeFanAn": "This note is missing required parts; fill them before adding.",
+  "ime.issue.toneUnknown": "Tone must be one of the three supported types; pick it again.",
+  "ime.issue.sanNoLeft": "An open-string note cannot carry left-hand, hui, fen, or slide marks.",
+  "ime.issue.slideOnlyAn": "Slide marks only apply to stopped notes; remove it for open or harmonic tones.",
+  "ime.issue.fenFollowsHui": "A fen subdivision must follow a hui position; pick hui first.",
+  "ime.issue.rightActionUnknown": "Unknown right-hand action; pick one from the right-hand section.",
+  "ime.issue.stringRange": "String number must be 1 to 7; pick one from the string section.",
+  "ime.issue.hui13Fen": "Hui 13 with a fen subdivision renders via SVG fallback (warning only).",
+  "ime.issue.inputUnparsed":
+    "Could not read this as a complete jianzi. Finish the pattern or try a code like djg4, or use the section panel.",
+  "ime.issue.candidatesOpen": "Several parts match this spelling; pick one from the candidate bar.",
+  "ime.issue.emptyInput": "Input is empty; type a note or pick parts first.",
 };
 
 /**
