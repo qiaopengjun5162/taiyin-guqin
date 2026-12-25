@@ -115,6 +115,7 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
       "getJianziDictionary",
       "normalizeLianmei",
       "parseRapidInput",
+      "rightActionName",
       "api",
       "ime",
     ]) {
