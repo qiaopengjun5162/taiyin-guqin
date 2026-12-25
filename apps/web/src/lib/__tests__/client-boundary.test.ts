@@ -29,7 +29,7 @@ import { join, relative, resolve } from "node:path";
 
 const SRC = resolve(__dirname, "../..");
 
-/** 递归收集 UI 层源码（组件 + 页面）。 */
+/** 递归收集 UI 层源码（组件 + 页面 + features）。 */
 function collectUiFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === "__tests__") continue;
@@ -70,6 +70,7 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
   const uiFiles = [
     ...collectUiFiles(join(SRC, "components")),
     ...collectUiFiles(join(SRC, "app")),
+    ...collectUiFiles(join(SRC, "features")),
   ];
 
   it("UI 不直接 import 绑定层（taiyin-wasm / api）", () => {
