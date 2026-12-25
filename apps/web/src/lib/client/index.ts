@@ -145,6 +145,15 @@ export {
 } from "@/lib/jianzi-rapid";
 
 // ──────────────────────────────────────────────
+// 输入法核心层（单一会话：点选 / 汉字 / 缩写 / 拼音共用一套命令）
+//
+// 同样用命名空间：`ime.new/apply/candidates/validate/renderPlan/config`
+// 是一个契约家族，拆成散装 re-export 会让「少导一个」变成默认结局；
+// 类型（ImeSessionSnapshot / ImeCommand / ValidationIssue …）也在里面。
+// ──────────────────────────────────────────────
+export * as ime from "@/lib/ime";
+
+// ──────────────────────────────────────────────
 // 后端能力（只有这部分需要网络）
 //
 // 导出成命名空间而不是逐项 re-export：后端面很大（曲谱 CRUD、收藏、账号、
