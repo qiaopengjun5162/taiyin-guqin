@@ -65,5 +65,10 @@
       "paths": []
     }
   ],
-  "frozenDirs": []
+  "frozenDirs": [
+    {
+      "path": "apps/web/src/features/extension",
+      "files": ["README.md"]
+    }
+  ]
 }

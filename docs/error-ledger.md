@@ -2194,6 +2194,31 @@ token 的 10.44/9.90 是拿 `#1c1b1a` 纯底算的，真实页头还有渐变纹
 时序仍以浏览器实测为准（同 L-042 缺口）；另外缓存是组件模块级 Map，测试中需
 自行清空或换 state 区分。
 
+### L-063 · 把页面拆成薄壳后，按路径扫描的闸门不会自己叫
+
+| | |
+| --- | --- |
+| **识别时间** | 2026-12-26，M4「分层收口」拆分 `app/page.tsx` 时自查发现（未上线） |
+| **症状** | `app/page.tsx` 主体迁到 `features/workbench/score-workbench.tsx` 后，`verify-publish.mjs`（对外口径）与 `verify-public-numbers.mjs`（可实测数字）仍只扫原 `page.tsx`。薄壳里没有 UI 文案，于是闸门全绿打印「page.tsx：无数字引用」——**主界面成了监控盲区**。同时 `vitest` 覆盖率 `include: ["src/features/**"]` 把冻结目录里的 `README.md` 当 TS 解析，每次跑 coverage 抛一段 `Failed to parse ... README.md`。 |
+| **代价** | 无线上事故；若未补，后续把「一键打谱」或错数字写进工作台，两道闸门都会安静放行，直到对外物料复核才发现。 |
+
+根因：闸门和口径配置写的是**文件路径**，而重构改变的是路径。路径不会报错，只会让
+检查对象变空（同「测的不是真东西」的 L-017 形状）。
+
+| 手段 | 做法 |
+| --- | --- |
+| 文案闸门补覆盖 | `scripts/verify-publish.mjs` 的 `COPY_FILES` 与 `REQUIRED_COPY_FILES` 同时加入 `features/workbench/score-workbench.tsx`（拆出去的 UI 仍算主界面，删掉即闸门变瞎） |
+| 数字闸门补覆盖 | `scripts/verify-public-numbers.mjs` 的 `DOCS` 加入工作台；实测输出 `workbench：引用的数字与实现一致`（7 与真实 WASM 候选数一致） |
+| 真实文件变异 | 往工作台临时写 `export const __gate_mutation = "一键打谱"` → `❌ 对外口径无超线表述 — apps/web/src/features/workbench/score-workbench.tsx: 一键打谱`（FAIL 1）；把「7 处能弹出它」改回 `134` → `✗ ...仍写旧的 134（实现是 7）`（FAIL 1）；还原均复绿 |
+| 覆盖率口径去噪 | `apps/web/vitest.config.ts` 的 `coverage.exclude` 补 `src/**/*.md`，重跑无 `Failed to parse`，覆盖率口径仍为 142 文件 / 1893 条、四项全过阈值 |
+| 防复发 | `verify-layers.mjs` 守分层与冻结边界（扩展目录新增源文件直接红），`VERIFICATION.md` §3.8 写明「拆分文件先查按路径扫描的闸门」 |
+
+**通用规则**：
+
+> 移动/拆分一个被闸门按路径扫描的文件时，先 grep 所有 `scripts/` 与测试里的旧路径，
+> 再看每道闸门「扫不到东西时是判绿还是判红」。扫不到就绿的那一类，搬完必须补新路径并
+> 做一次真实变异证明它真的会红。
+
 ## 还没被闸门守住的部分（诚实清单）
 
 台账里只有「已落地」的手段才算数。下面这些是**已知缺口**，记下来免得下次以为已经防住了：
@@ -2256,7 +2281,7 @@ token 的 10.44/9.90 是拿 `#1c1b1a` 纯底算的，真实页头还有渐变纹
 | `VERIFICATION.md` §5 | **过程**反模式：假确认、假闸门、没红过的测试 |
 | **本文件** | **领域**坑：规格漏了一片、量不出体感、主题上下文丢失 |
 | `docs/articles/material/*.md` | 单次事件的完整复盘（含原样命令输出） |
-| `scripts/verify-*.mjs`（13 个） | 上面这些坑的**自动化防线** |
+| `scripts/verify-*.mjs`（31 个） | 上面这些坑的**自动化防线** |
 
 **判断归属**：问「这个坑换个功能还会犯吗？」
 换页面还会 → 进本文件；只此一次 → 写素材即可。

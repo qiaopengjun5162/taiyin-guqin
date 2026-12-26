@@ -28,8 +28,9 @@
 | 3 补 | **AI 不替人算音高**：翻译/候选由 WASM 确定性生成，LLM 只在有 key 时兜底解释 | `verify-wasm.mjs`（真实 WASM 行为断言）+ `verify-derived-data.mjs`（派生数据对账） | 改 WASM 翻译结果 → 导出/派生闸门红 |
 | 5 | **文档数字与产物同源**：对外数字要么可实测、要么写明快照日期 | `verify-public-numbers.mjs` + `verify-agent-docs.mjs`（AGENTS.md ≤60 行转发、无死链） | 把数字改回旧值 → 对外数字闸门红；把第二份真相抄进 AGENTS.md → 文档闸门红 |
 | 6 | **闸门自身会红**：每道自测闸门先自证再实跑，不靠人记性 | 本闸门 `verify-gate-coverage.mjs` 的 A–F 六项 + `--self-test` 六条变异；CI 里逐行跑，不合并成 `&&`（L-035） | 新挂闸门不登记 → A 红；声称自测但 CI 没跑 → C 红；自测空跑 → E 红 |
-| 7 | **CLAUDE.md 里可核验策略声明与实现一致**：声明不是散文，关键条目绑到源码锚点 | `verify-agent-docs.mjs` 的策略锚点检查（SVG 降级的两类条件绑定到 `jianzi-block.tsx::needsSvg` 源码 token），`--self-test` 9 条变异含 2 条策略漂移 | 文档把 needsSvg 声明改回旧口径「泛音/打摘丁倽」→ 文档锚点红；源码分支被改而文档没跟 → 源码锚点红 |
+| 7 | **CLAUDE.md 里可核验策略声明与实现一致**：声明不是散文，关键条目绑到源码锚点 | `verify-agent-docs.mjs` 的策略锚点检查（SVG 降级的两类条件绑定到 `crates/taiyin-core/src/ime/render.rs` 源码 token），`--self-test` 10 条变异含 2 条策略漂移 | 文档把降级声明改回旧口径「泛音/打摘丁倽」→ 文档锚点红；源码分支被改而文档没跟 → 源码锚点红 |
 | 8 | **每处 unsafe 都写明安全前提**：`unsafe` 块不是「先写后补理由」，`// SAFETY:` 必须说清它在什么条件下成立 | Rust 官方 lint `clippy::undocumented_unsafe_blocks`（`[workspace.lints.clippy]`，2026-12-10 吸收自 assay 的 check-unsafe 后改用官方实现）；CI 已 `--all-targets --all-features --tests --benches -- -D warnings`，故 warn 即红，无需额外 step | 把任一处 `// SAFETY:` 改成普通注释 → clippy 报 `unsafe block missing a safety comment` 并因 `-D warnings` 失败（已做变异实测：db.rs 改坏当场红，还原即绿） |
+| 9 | **目录分层边界与扩展冻结由机器守**：层归属、依赖方向、白名单只降不升；扩展层只修 bug，不新增页面/首层入口 | `verify-layers.mjs`（`scripts/layers.json` 归属 + R-1~R-9 + 白名单硬上限 0，自测 16 条）与 `verify-frozen-features.mjs`（页面/路由/顶栏基线只降不升 + 冻结目录只许改既有文件，自测 7 条） | 组件绕过门面直连 `taiyin-wasm` → R-1 红并给出 `文件:行号`；往 `features/extension/` 加源文件或新页面 → R-9/冻结闸门红；往白名单加条目 → 超上限红 |
 
 ## 明确不承诺的部分
 

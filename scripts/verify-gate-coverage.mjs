@@ -55,6 +55,7 @@ const CI = ".github/workflows/build.yml";
 const GATE_COVERAGE = {
   // —— 自带 --self-test，CI 先自证再实跑（16）——
   "verify-frozen-features.mjs": { mode: "selftest", note: "7 条变异（新增页面/生产路由/顶栏入口/冻结路径缺失/冻结目录越界/扩展层非法依赖）" },
+  "verify-layers.mjs": { mode: "selftest", note: "16 条自测（R-1~R-9 每规则至少一例吃红 + 合法样本不误报 + 白名单只降不升）" },
   "verify-ime.mjs": { mode: "selftest", note: "7 条变异（三路径一致/状态不一致/渲染串不一致/运行异常/漏拒/缺 messageKey/软约束误升级）" },
   "verify-ime-cost.mjs": { mode: "selftest", note: "14 项自测（点击/串输入/回车口径、混合相加、基线 6+1、预算内/超预算/无预算、未知动作、真实按音 5/散音 3/最小路径 ≤2 与硬判红阶段）" },
   "verify-ime-mobile.mjs": { mode: "selftest", note: "13 项判定自测（干净通过 + 缺控件/自动聚焦/输入框聚焦/首屏滚动/三种横溢/空测/小于 44px/滚动 2 次/未入谱/未清空）；真浏览器 390×844 录入路径" },

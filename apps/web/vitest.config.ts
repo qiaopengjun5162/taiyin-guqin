@@ -25,6 +25,9 @@ export default defineConfig({
         // 静态资源不是可执行代码，计入只会制造 0% 噪声
         "src/**/*.css",
         "src/app/favicon.ico",
+        // features/extension 的冻结说明 README 不是代码：不排除会让 v8 覆盖率
+        // 在每次跑测试时抛一段「Failed to parse README.md」的解析栈（2026-12-26 实测）。
+        "src/**/*.md",
       ],
       // 下限 = 2026-11-08 CI 实测（行 95.51 / 语句 92.90 / 分支 85.79 / 函数 93.52）
       // 各留 1.5 点以上余量（page.tsx 接线补漏 +56 行后余量足够，分支也抬了）。

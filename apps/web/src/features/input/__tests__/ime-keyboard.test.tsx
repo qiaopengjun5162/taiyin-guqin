@@ -168,10 +168,21 @@ describe("ImeKeyboard · 静态边界（T-M2-06 不做什么）", () => {
 
     const page = readFileSync(join(process.cwd(), "src/app/page.tsx"), "utf8");
     expect(page).toContain(
-      'import { ImeKeyboard } from "@/features/input/ime-keyboard";',
+      'import { ScoreWorkbench } from "@/features/workbench/score-workbench";',
     );
     expect(page).not.toContain("JianzipuKeyboard");
-    expect(page).not.toContain('key={editingIndex ?? "default"}');
+
+    // M4 分层收口后工作台从 page.tsx 抽到 features/workbench；
+    // 「页面必须装配输入法键盘」的守门对象跟着搬到 ScoreWorkbench。
+    const workbench = readFileSync(
+      join(process.cwd(), "src/features/workbench/score-workbench.tsx"),
+      "utf8",
+    );
+    expect(workbench).toContain(
+      'import { ImeKeyboard } from "@/features/input/ime-keyboard";',
+    );
+    expect(workbench).not.toContain("JianzipuKeyboard");
+    expect(workbench).not.toContain('key={editingIndex ?? "default"}');
   });
 
   it("旧键盘 jianzipu-keyboard.tsx 已删除，生产源码无残留引用（T-M2-07）", () => {

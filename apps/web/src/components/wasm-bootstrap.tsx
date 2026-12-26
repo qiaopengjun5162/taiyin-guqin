@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { initWasmSync } from "@/lib/taiyin-wasm";
+import { initWasmSync } from "@/lib/client";
 
 /**
  * S2 启动预加载：客户端挂载后一次性初始化 WASM，之后 9 个同步 getter 可用。

@@ -24,6 +24,11 @@ const eslintConfig = defineConfig([
     // 不是 Next 运行时源码，顶层 await 与 console.log 是刻意的输出方式。
     "e2e/**",
   ]),
+  {
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+    },
+  },
 ]);
 
 export default eslintConfig;

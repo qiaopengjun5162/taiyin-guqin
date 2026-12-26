@@ -46,6 +46,7 @@
 export {
   getWasmLoadState,
   getWasmLoadError,
+  initWasmSync,
   isWasmReady,
   useWasmInit,
   type WasmLoadState,

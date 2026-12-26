@@ -299,6 +299,50 @@ CLAUDE.md 的两类判据声明与 `verify-agent-docs.mjs` 锚点同改指 `crat
 | 核心删除「抹 / 木 + 走手音」条件 | `truth_table_matches_two_conditions` 红（`left: (Font, Default) right: (Svg, MoWithSlide)`）；`verify-agent-docs` 红 1 条 |
 | 核心新增第三类（泛音走 Svg，复用 `MoWithSlide` 原因） | Rust 单测仍绿；重建 WASM 后渲染健康闸门本身绿（Font 89 / Svg 22），但跨平台基线比对红：**82.0% (91/111)**，20 条 `surface 不一致：Font vs Svg`（V-092…）；还原重建后产物 sha256 与变异前一致、闸门复绿 111/111 |
 
+### 3.8 分层收口与工作台拆分（2026-12-26 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 分层闸门自测 | **16/16**：R-1~R-9 每条规则至少一例吃红 + 合法样本不误报 + 白名单上限只降不升 | `node scripts/verify-layers.mjs --self-test` |
+| 分层闸门实跑 | **扫描 373 个文件、违规 0 条；剩余白名单 0/0**（`allowlistLimit: 0`、`allowlist: []`） | `just verify-layers` |
+| 扩展冻结闸门 | 自测 **7 项全过**；实跑 **pages=12/12 routes=36/36 navTop=3/3**；`frozenDirs` 登记 `features/extension`（仅 `README.md` 允许存在） | `just verify-frozen` |
+| 闸门覆盖登记 | `verify-layers.mjs` 登记为 `selftest`；`verify-gate-coverage` 自测 **6/6**、实跑 **PASS 6 / FAIL 0** | `node scripts/verify-gate-coverage.mjs --self-test && node scripts/verify-gate-coverage.mjs` |
+| 全量 `just ci` | Rust **796 passed / 0 skipped**；前端 **142 文件 / 1893 passed**；tsc / eslint / git diff 生成类型 / cargo audit（1 allowed warning）全过；`verify-ime-render` 25 项自测 + 111/111 | `just ci` |
+| 前端覆盖率 | 语句 **92.6%**（5972/6449）/ 分支 **85.43%**（4125/4828）/ 函数 **94.26%**（1480/1570）/ 行 **95.27%**（5408/5676），高于阈值（91/84/92/94）；无 `Failed to parse` 噪声 | `pnpm --filter web exec vitest run --coverage` |
+| 静态导出 | 16/16 页生成成功（含 `/`、`/translate`、`/zidian` 等全部路由） | `just build-web` |
+| 版面与可读性前置 | 布局预算（mobile aboveFoldInteractive 14/16、docHeight 1584/1731、navHeight 56/61）、几何（桌面+移动全页无断裂）、视觉闸门同步 3/3 全过 | 对 `apps/web/dist` 起 `serve` 后跑 `verify-layout-budget` / `verify-layout-geometry` / `verify-visual-gates-sync` |
+| 真浏览器冒烟 | **51 条全过**（含撤销/重做/节拍器、子页面内容与无横向溢出、移动端打完一个字） | `SMOKE_URL=http://localhost:<port>/taiyin-guqin node scripts/smoke-browser.mjs` |
+| 契约闸门 | `verify-contracts` 全绿（含 `verify-layers`、冻结路径校验、`verify-public-numbers` 6 项、`verify-agent-docs` 12 项） | `just verify-contracts` |
+
+**M4 改了什么**：`scripts/layers.json` 定义层归属（14 类必填层 + `web.test` / `core.bin` /
+`web.binding` / `web.hooks` 补充层），`verify-layers.mjs` 套 R-1~R-9；`app/page.tsx` 收成 8 行
+装配，工作台主体迁 `features/workbench/score-workbench.tsx`，状态与编辑流拆到
+`use-score-document.ts` / `use-score-editing.ts`；`useScorePhrases` 迁 `lib/use-score-phrases.ts`；
+`wasm-bootstrap.tsx` 改走 `@/lib/client`，门面新增 `initWasmSync` 且 client-boundary 白名单清零；
+`features/extension/README.md` + `frozen-features.json` 冻结登记；`verify-publish` /
+`verify-public-numbers` 把工作台补进扫描列表；`vitest` 覆盖率排除 `src/**/*.md`；`just verify-layers`
+进 `verify-contracts` 与 CI web job（Build WASM 前）。
+
+**变异验证（改坏→红→还原→绿，全部已恢复）**：
+
+| 变异 | 触发的测试 / 闸门 | 关键输出 |
+| --- | --- | --- |
+| 真实文件：`wasm-bootstrap.tsx:4` 从 `@/lib/client` 改回 `@/lib/taiyin-wasm` | `verify-layers` R-1 | `✗ 分层闸门 FAIL：违规 1 条；剩余白名单 0/0`；`wasm-bootstrap.tsx:4 — R-1 — web.ui 不得直接 import 绑定层（@/lib/taiyin-wasm），应经 @/lib/client`；`MUTATED_EXIT=1`；还原 `✓ 分层闸门通过：扫描 373 个文件，违规 0 条；剩余白名单 0/0`、`RESTORED_EXIT=0` |
+| 真实文件：`score-workbench.tsx` 注入超线文案 `一键打谱` | `verify-publish --copy-only` | `❌ 对外口径无超线表述 — apps/web/src/features/workbench/score-workbench.tsx: 一键打谱`、`PASS 3 / WARN 1 / FAIL 1`；还原后 `✅ 对外口径无超线表述 — 11 个当前口径文件 / 10 条禁用短语`、`PASS 4 / WARN 1 / FAIL 0` |
+| 真实文件：`score-workbench.tsx` 把「7 处能弹出它」改回旧值 `134` | `verify-public-numbers` | `✗ apps/web/src/features/workbench/score-workbench.tsx：引用的数字与实现一致 — 仍写旧的 134（实现是 7）`、`PASS 5 / FAIL 1`；还原后 `PASS 6 / FAIL 0` |
+| 夹具：每条规则各有样本（组件直连绑定层 / 反向引用 features / 输入依赖工作台 / 工作台依赖扩展 / 领域薄壳 `useState` 与网络 / `core.ime` 依赖 `wasm_bindgen` 与读环境变量 / `core.domain` 反向依赖 / TS 显式 `any` / generated 缺生成头 / 新增页面 / 冻结目录新增源文件 / 扩展层非法依赖 app / 白名单新增超限） | `verify-layers --self-test` | 16 条全部 `ok`，`--self-test: PASS 16 / FAIL 0` |
+| 夹具：新增页面 / 新增生产路由 / 顶栏首层入口新增 / 冻结路径缺失 / 冻结目录新增源文件 / 扩展层非法依赖 | `verify-frozen-features --self-test` | 7 条全部 `ok`，`--self-test: PASS`（实跑基线 12/12、36/36、3/3） |
+
+**新增分层与冻结约束（改坏先看这里）**：
+
+- 新增文件必须能在 `scripts/layers.json` 匹配到层，否则 R-0 直接判红；新增豁免不会通过——
+  `allowlistLimit` 为 0，任何白名单条目都会被自测/实跑拦下，要加必须改规格并评审。
+- 扩展层 `apps/web/src/features/extension/` 不是新功能落点：只修 bug；冻结目录新增源文件或
+  新增页面/路由/首层入口都会让冻结闸门与 R-9 同时红。
+- 遇到「把一个文件拆走」的重构，先查哪些闸门按**文件路径**扫描（文案、数字、覆盖率……），
+  路径变了闸门不会自己叫——本轮 `verify-publish` / `verify-public-numbers` 就是这样补上的
+  （台账 L-063）。
+
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 
 1. **提交前必扫 diff**：`git status` / `git diff --stat`（diff hygiene）。防 `tsconfig.json` 被 `pnpm dev` 误改这类无关改动混入提交。
