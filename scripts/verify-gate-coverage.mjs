@@ -61,9 +61,9 @@ const GATE_COVERAGE = {
   "verify-svg-structure.mjs": { mode: "selftest", note: "10 条变异（断笔/bbox 偏差/NaN/零长度子路径/零面积子路径/bbox 置 null/键重复/UPEM 量纲/坐标越界/格式漂移漏解析）；基线 12 项判据" },
   "verify-ime-render.mjs": {
     mode: "selftest",
-    note: "18 条变异（规则真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移、占位字形判档与不放行、measure_failed 留行、健康判据三态、verdict/豁免状态双端漂移、字尾吟猱豁免边界与不吞占位）；默认即硬判红",
+    note: "25 项自证（评估器真值表、合格不误报、溢宽计数、Svg 不计溢出、度量异常、缺 reason、双端漂移、占位字形判档与不放行、measure_failed 留行、健康判据三态、verdict/豁免状态双端漂移、字尾吟猱豁免边界与不吞占位、Svg 台账与 RenderReason.ts 同源、未登记 reason 拒收；跨平台闸门：健康双端一致/两端同有判红溢宽仍拒/空样本不假绿/非核心判据来源被拒）；默认即硬判红",
   },
-  "verify-agent-docs.mjs": { mode: "selftest", note: "9 条变异：删链接/灌内容/抄标题/死链/清空真相 + 2 条策略漂移（文档改回旧口径 / needsSvg 源码分支被改）" },
+  "verify-agent-docs.mjs": { mode: "selftest", note: "10 条变异：删链接/灌内容/抄标题/死链/清空真相 + 3 条策略漂移（文档改回旧口径 / 核心 render.rs 十三徽条件被删 / 抹木走手条件被删）" },
   "verify-domain-contracts.mjs": { mode: "selftest", note: "20 条变异逐项对账" },
   "verify-duration-code-contract.mjs": { mode: "selftest", note: "8 条变异（时值码四处同源）" },
   "verify-layout-budget.mjs": { mode: "selftest", note: "注入首屏元素/导航高度超标证明检测器有效" },

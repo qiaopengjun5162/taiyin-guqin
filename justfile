@@ -176,11 +176,15 @@ verify-svg-structure:
     node scripts/verify-svg-structure.mjs
 
 # 跨平台字形度量闸门（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
-# 默认硬判红：字体没加载 / 度量失败 / 溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
-# 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对 surface/verdict/豁免。
+# 默认硬判红：字体没加载 / 度量失败 / 判红溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
+# 判据单一来源：核心 render_plan（WASM）；脚本不保留 needsSvg 副本，缺导出即退出码 2。
+# 量完写 JSON 再与 macOS 基线 scripts/fixtures/ime-render-macos.json 逐条比对：
+# 判定一致率必须 100%、判红溢宽 0，不一致即退出码 1（CI Linux 跑同一条守跨平台一致）。
+# 重新采集 macOS 基线：node scripts/verify-ime-render.mjs --json scripts/fixtures/ime-render-macos.json
 verify-ime-render:
     node scripts/verify-ime-render.mjs --self-test
-    node scripts/verify-ime-render.mjs
+    node scripts/verify-ime-render.mjs --json /tmp/ime-render-local.json
+    node scripts/verify-ime-render.mjs --compare scripts/fixtures/ime-render-macos.json /tmp/ime-render-local.json
 
 # 扩展层冻结闸门：页面/生产路由/首层导航入口不得增长，扩展目录不得越界。
 verify-frozen:
@@ -360,7 +364,9 @@ run-local: docker-up
 
 # 全量检查和测试（CI 用，需要数据库；见 .github/workflows/build.yml 的 postgres 服务）
 # audit 与 build.yml 的 rustsec/audit-check 保持一致：本地全量检查也跑依赖安全审计。
-ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit
+# verify-ime-render 于 2026-12-26 先由 CI Linux 实跑 100% 通过后接入；本地需
+# `pnpm exec playwright install chromium`（或复用系统 Chromium），且先 `just build-wasm`。
+ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit verify-ime-render
 
 # 单元测试（不含需要 DATABASE_URL 的集成测试，本地无需起库）
 test-lib *args="":

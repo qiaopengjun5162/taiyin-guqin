@@ -1,7 +1,7 @@
 "use client";
 
 import type { JianziState } from "@/lib/types";
-import { jianziToText } from "@/lib/jianzi";
+import { ime, jianziToText } from "@/lib/client";
 import { SCORE_JIANZI_BLOCK_EM } from "@/lib/score-bars";
 import { SvgJianziBlock } from "./svg-jianzi-block";
 
@@ -9,38 +9,39 @@ const JIANZI_FONT = '"WangJiJianZiPuKaiTi", "KaiTi", "STKaiti", "Ma Shan Zheng",
 /** 只用来写「泛」这个标记。字体自带的顶帽把三点水糊成一点，见下面的注释。 */
 const MARK_FONT = '"KaiTi", "STKaiti", "Noto Serif SC", serif';
 
-/** 降级到 SVG 渲染的触发条件（字体 GSUB 确实做不到的情况）。 */
-function needsSvg(state: JianziState): boolean {
-  const ra = state.rightAction ?? "";
-  const hui = state.hui ?? "";
-  return (
-    // 泛音曾经也在这里：早先字体把「泛」画在 em 上方，超出方块、撞到简谱数字，
-    // 所以整类降级成 SVG 积木。2026-12-02 实测「大七勾六」「大九挑四」「中七勾二」
-    // 用字体都是整整 1em 一个方块，主体笔画相连（「大」的撇直接延伸成「勾」的左竖），
-    // 比积木拼装紧凑得多。现在改成：主体交给字体、只把「泛」用手写体叠在顶部，
-    // 容器给它留 0.3em 的带（见下方 isFan 分支）。
-    //
-    // ⚠ 「打 / 摘 / 擘」曾经也在这里，理由是「实测散成 6em」。那是一次**测错对象**：
-    // 量的是映射前的字符（丁 / 倽 / 擘），而 right_action_glyph() 会先把它们换成
-    // 打 / 摘 / 劈 再交给字体。换成映射后的字符重测，全部 1em（5 手 × 6 徽 × 3 指 × 2 弦
-    // 共 180 条抽样，无一条溢出）。这类字原本被无谓地拆成积木，现在回到字体整字。
-    //
-    // 两字徽位同理只有「十三」有问题：十一、十二接分数都是 1em，十三接分数是 2em
-    // （分数被甩到主字下方，记成别的音位），所以条件收窄到 hui === "十三"。
-    (hui === "十三" && state.fen !== null) ||
-    // 「抹」+ 装饰记号字体没有对应连字，而「抹」单独用是好的——只在这个组合下降级，别一刀切。
-    // 实测宽度：「大九六抹四」1.00em、「大九六绰抹四」1.50em；
-    // 换成勾/挑/剔/托接绰，又都回到 1.00em。也就是说只差「抹」这一个右手。
-    //
-    // ⚠ 不是「宽一点也能凑合」——把它按字体渲染出来看，是**坏掉**：
-    // 「大九」被顶到 em 框上方（80px 字号时越界约 20px），和底下的「抹四」断开成两截，
-    // 上半截还会压到上一行的简谱数字。相比之下「大九六绰勾四」是完整一个方块。
-    // 所以这条降级换不得。真要省掉它，得先补字体连字，不是改这里。
-    //
-    // 注意用 Boolean()：旧存档里 slide 字段整个不存在（undefined），
-    // 写成 `!== null` 会把所有老谱子误判成有走手音、统统降级成 SVG。
-    (Boolean(state.slide) && (ra === "抹" || ra === "木"))
-  );
+/** 渲染热路径缓存：按状态的稳定序列化 key 记住核心渲染计划。 */
+const renderPlanCache = new Map<string, ime.RenderPlan>();
+const RENDER_PLAN_CACHE_LIMIT = 512;
+
+/**
+ * 状态的稳定 key：字段排序、忽略 null / undefined（核心都当未设置），
+ * 因此同一语义的状态换一个属性顺序也能命中。
+ */
+function stateKey(state: JianziState): string {
+  const entries = Object.entries(state)
+    .filter(([, value]) => value !== null && value !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(entries);
+}
+
+/**
+ * 降级判据唯一来源是核心 `render_plan`（`crates/taiyin-core/src/ime/render.rs`）：
+ * 只有两类走 SVG —— ① 两字徽位「十三」接分位；②「抹 / 木」+ 走手音。
+ * 泛音、打/摘/擘、十一十二徽都由字体整字渲染（历史实测见台账 L-055）。
+ * 引擎未就绪时门面返回字体优先的回退计划，**不入缓存**，以免就绪后仍读旧回退。
+ */
+function renderPlanFor(state: JianziState): ime.RenderPlan {
+  if (!ime.isImeReady()) return ime.renderPlan(state);
+  const key = stateKey(state);
+  const hit = renderPlanCache.get(key);
+  if (hit) return hit;
+  const plan = ime.renderPlan(state);
+  if (renderPlanCache.size >= RENDER_PLAN_CACHE_LIMIT) {
+    const oldest = renderPlanCache.keys().next().value;
+    if (oldest !== undefined) renderPlanCache.delete(oldest);
+  }
+  renderPlanCache.set(key, plan);
+  return plan;
 }
 
 /**
@@ -53,7 +54,8 @@ function needsSvg(state: JianziState): boolean {
  *   - 泛音的「泛」例外：字体把它画在 em 上方、只剩 0.15em 高，改用手写体叠在顶部
  *
  * 第二层 SvgJianziBlock：SVG 积木四象限矩阵（只有字体确实做不到的两类）。
- *   - 降级条件见 needsSvg()，全表枚举过，不是估的
+ *   - 降级条件由核心 `render_plan` 给出（见 `crates/taiyin-core/src/ime/render.rs`），
+ *     全表枚举过，不是估的；组件不再保留本地判据
  *   - 使用从字体提取的 SVG path 积木手动装配布局
  */
 export function JianziBlock({
@@ -67,7 +69,7 @@ export function JianziBlock({
   compact?: boolean;
 }) {
   // SVG 降级分支
-  if (needsSvg(state)) {
+  if (renderPlanFor(state).surface === "Svg") {
     return <SvgJianziBlock state={state} fontSize={fontSize} compact={compact} />;
   }
 

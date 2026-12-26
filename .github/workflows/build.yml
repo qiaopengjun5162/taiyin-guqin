@@ -332,7 +332,8 @@ jobs:
         # 两边各放一份完整内容必然漂移：改 A 忘 B，两个工具拿到不同规矩且无信号。
         # tyrchen 的模板用 `cmp` 强制字节相同，代价是每次改文档都要同步复制一份；
         # 本项目改成「一份真相 + 转发」，这条闸门保证转发文件不会长成第二份文档。
-        # --self-test 跑 5 条变异（删链接 / 灌内容 / 抄标题 / 死链 / 清空真相）。
+        # --self-test 跑 10 条变异（删链接 / 灌内容 / 抄标题 / 死链 / 清空真相 +
+        # 文档改回旧口径 / 核心 render.rs 两类判据各删一项）。
         # 分行写、不合并成 `&&`，理由同上（L-035）。
         run: |
           node scripts/verify-agent-docs.mjs --self-test
@@ -392,13 +393,16 @@ jobs:
       - name: Verify cross-platform glyph rendering (IME golden set)
         # 跨平台字形度量：真浏览器 + 真字体渲染黄金集每个合法谱字，量块宽（em）并逐行
         # 判一个互斥状态（healthy / placeholder_hit / overflow / measure_failed）。
-        # 默认即硬判红：字体没加载、度量失败、溢宽（字尾吟猱 ≤1.3em 的实测接尾除外，
-        # 但照样逐条打印）、≥2em 的替身字形，任一即退出码 1；环境不可用才是退出码 2。
-        # 双端各跑一次 `--json`，再用 `--compare` 比对 surface / verdict / 豁免状态。
-        # --self-test 跑 18 条变异自证不假绿。
+        # 判据单一来源：核心 render_plan（WASM），脚本不保留 needsSvg 副本。
+        # 默认即硬判红：字体没加载、度量失败、判红溢宽、≥2em 的替身字形，任一即退出码 1；
+        # 环境不可用才是退出码 2。字尾吟猱 ≤1.3em 的实测接尾豁免并逐条打印。
+        # 跨平台比对：Linux 这份 JSON 与 macOS 基线 scripts/fixtures/ime-render-macos.json
+        # 逐条比对 surface / verdict / 豁免，一致率必须 100%、判红溢宽 0，否则红。
+        # --self-test 跑 25 项自证（含跨平台闸门空样本/两端同坏/判据来源检查）不假绿。
         run: |
           node scripts/verify-ime-render.mjs --self-test
-          node scripts/verify-ime-render.mjs
+          node scripts/verify-ime-render.mjs --json /tmp/ime-render-linux.json
+          node scripts/verify-ime-render.mjs --compare scripts/fixtures/ime-render-macos.json /tmp/ime-render-linux.json
       - name: Verify IME mobile usability (AC-5)
         # 390×844 真移动视口（isMobile / hasTouch / DPR 2）走完整录入路径：
         # 无横向溢出（初始/录入后/展开点选面板）、#keyboard-area 可见可点区 ≥44px、
