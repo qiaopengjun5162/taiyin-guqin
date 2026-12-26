@@ -16,6 +16,7 @@ import {
 } from "@/lib/notation";
 import { candidateToNoteColumn, jianpuOctaveMark } from "./candidate";
 import { IssuesPanel } from "./issues-panel";
+import { MUSICXML_DEV_HINT } from "./musicxml-status";
 import type { Tuning } from "./types";
 
 /**
@@ -57,10 +58,12 @@ export function MusicXmlMode({
   tuning = "zheng",
   onSelect,
   disabled,
+  available = true,
 }: {
   tuning?: Tuning;
   onSelect: (columns: NoteColumn[]) => void;
   disabled?: boolean;
+  available?: boolean;
 }) {
   const [fileName, setFileName] = useState<string | null>(null);
   const [imported, setImported] = useState<MusicXmlImport | null>(null);
@@ -144,6 +147,14 @@ export function MusicXmlMode({
 
   return (
     <div data-testid="musicxml-panel" className="flex flex-col gap-2">
+      {!available && (
+        <p
+          data-testid="musicxml-dev-hint"
+          className="text-[10px] leading-relaxed tracking-wider text-amber-800"
+        >
+          {MUSICXML_DEV_HINT}
+        </p>
+      )}
       <p className="text-[10px] leading-relaxed tracking-wider text-stone-500">
         从 MuseScore / Finale / Sibelius / Noteflight 导出未压缩 MusicXML（.musicxml），
         先归位到 1=F 简谱网格，再整句编排。半音或超八度的音会逐条列出，不会静默吸附。

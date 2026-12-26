@@ -35,11 +35,19 @@ vi.mock("@/components/jianpu-translator/musicxml-mode", () => ({
 }));
 
 import TranslatePage from "@/app/translate/page";
+import {
+  MUSICXML_AVAILABLE,
+  musicXmlTabLabel,
+} from "@/components/jianpu-translator/musicxml-status";
 
-const TAB_LABELS = ["简谱数字", "五线谱（MusicXML）", "减字文本码"] as const;
+const TAB_LABELS = [
+  "简谱数字",
+  "五线谱（MusicXML）（可用）",
+  "减字文本码",
+] as const;
 const PANELS = {
   简谱数字: "panel-jianpu",
-  "五线谱（MusicXML）": "panel-musicxml",
+  "五线谱（MusicXML）（可用）": "panel-musicxml",
   减字文本码: "panel-code",
 } as const;
 
@@ -115,5 +123,11 @@ describe("/translate · 录入方式页签", () => {
     expect(document.activeElement).toBe(musicxml);
     fireEvent.click(musicxml);
     expect(getByTestId("panel-musicxml")).toBeInTheDocument();
+  });
+
+  it("W4 四条准入全绿时标「可用」；任一未过时文案退回「开发中」", () => {
+    expect(MUSICXML_AVAILABLE).toBe(true);
+    expect(musicXmlTabLabel()).toBe("五线谱（MusicXML）（可用）");
+    expect(musicXmlTabLabel(false)).toBe("五线谱（MusicXML）（开发中）");
   });
 });
