@@ -420,6 +420,13 @@ LoopForge 的 RSI 复盘把「返工根因」量化出来（如「第 1 次返�
 > 可复用的判据：**数据是不是用户意图的载体？** 是（谱、处方、合同）→ 不认识就拒绝；
 > 不是（日志、埋点、遥测）→ 不认识就留着。余量区是后者的设计。
 
+**2026-12-27 补落地**：这条判据从「serde 遇到不认识的音色/徽位/时值」推进到中间层边界——
+`structured_export.rs` 的读回结构（顶层 / meta / lossy / sections / bars / note / section /
+pitch / fingering，含共用的 `JianziState`）全部启用 `deny_unknown_fields`。改造前实测：往导出
+文档的顶层、note、fingering 各塞一个未知字段，`parse_structured_json` 仍读回成功、字段被静默
+丢弃；改造后真实 WASM 的 9 层探针全部报 `unknown field` 并点名。`verify-roundtrip.mjs` 自测从
+18 项增到 21 项，旧产物（未严格）跑实跑被 9 条探针全部拦下，重建后 9/9 通过。
+
 ### 它顺带佐证了另一件事
 
 演讲里「类型不可靠 → Agent 重试 → 幻觉」的因果链，与我们 2026-11-28 那次「脏输入 + 生成式模型

@@ -99,6 +99,7 @@ bash scripts/gen-article-timeline.sh
 - `material/2026-12-25-简谱抗糊排版参数.md` —— 散光拖影退化模型移植：减时线/八度点几何参数实验台；旧参数辨识率 0.500/0.600 → 新参数 1.000；21 条变异全红；不改记谱语义
 - `material/2026-12-26-转谱产品化收尾.md` —— W4 四条准入复核（13/10/11/20 条全绿）+ 五线谱页签「可用」单一来源 `musicxml-status.ts`；变异 true→false 3 条红、还原 8 条绿；`just ci`、契约、静态导出 16/16、真浏览器冒烟 51 条
 - `material/2026-12-26-MSRV单一来源与闸门.md` —— healthcheck D-1 收口：`rust-version` 收进 `[workspace.package]`、两个 crate 改继承；`verify-msrv.mjs` 8 条自测 + 2 处真实文件变异；重建 WASM 三份产物（sha 未变）；`just ci` Rust 796 / 前端 1931、`verify-contracts` 全绿
+- `material/2026-12-27-结构化读回拒绝未声明字段.md` —— 吸收 BV1hzkBzEEK9「声明参与执行 / 余量区不能搬进记谱数据」：`parse_json` 的 9 层结构 + `JianziState` 全部 `deny_unknown_fields`；改造前实测未知字段被静默接受，旧 WASM 跑新闸门 9 条全红，重建后 9/9 拒绝；自测 18→21、Rust 表驱动单测、真实变异删属性→红→还原→绿；`just ci` Rust 797 / 前端 1931、`verify-contracts` 全绿
 
 ### 草稿
 

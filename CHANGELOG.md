@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### 结构化中间层读回拒绝未声明字段（2026-12-27）
+
+对应 GreptimeDB 演讲（BV1hzkBzEEK9）里「声明参与执行」与「余量区不能搬进记谱数据」
+的反向判据：记谱数据是用户意图的载体，不认识就拒绝，不能像日志那样静默保留。
+
+- 改造前实测：往 `format_score_structured` 的导出文档顶层、note、fingering 各塞一个
+  未知字段，`parse_structured_json` 仍读回成功、字段被静默丢弃——与「读回不允许未声明
+  字段漂移」的文档口径相反。
+- 核心：`StructuredDocument` / `Meta` / `LossyField` / `SectionSummary` / `BarSummary` /
+  `StructuredNote` / `SectionOut` / `Pitch` 及共用的 `JianziState` 全部加
+  `#[serde(deny_unknown_fields)]`；任一层出现未声明字段即 `Err`（`结构化曲谱解析失败：
+  unknown field ...`），不再静默忽略。Rust 表单测 9 层逐层断言字段名。
+- 闸门：`scripts/verify-roundtrip.mjs` 自测 18 → 21 项（新增正常拒绝 / 全接受假闸门 /
+  报错不点名三条辅助自测），真实 WASM 实跑新增 9 层未声明字段探针（顶层 / meta / lossy /
+  sections / bars / note / section / pitch / fingering）。旧 WASM 跑新闸门 9 条全红
+  （`仍被接受（静默忽略）`），重建后 9/9 通过；真实变异删掉 `JianziState` 的
+  `deny_unknown_fields` 后 Rust 单测报 `note.fingering 带未声明字段 mysteryFinger 应当被
+  拒绝，实际读回成功`，还原复绿。
+- WASM 重建：`just rebuild-probe-wasm` 同步三份产物（852,009 → 852,827 B，
+  sha256 `882252366f38…`），导出面仍 78 个函数、体积预算内、探针 7 个校验器通过。
+- 全量验证：`just ci` 全绿（Rust **797 passed**、前端 144 文件 / **1931 passed**、
+  `verify-ime-render` 111/111 一致）；`just verify-contracts` 全绿。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`；素材见
+  `docs/articles/material/2026-12-27-结构化读回拒绝未声明字段.md`。
+
 ### 工程债收口：MSRV 单一来源与校验闸门（2026-12-26）
 
 healthcheck D-1 的后半段收口：`rust-version` 此前写在两个 crate 的 `Cargo.toml`
