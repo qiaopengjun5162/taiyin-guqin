@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：11 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：13 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -53,6 +53,20 @@ const CASES = [
     name: "g5_tie_reject",
     file: "g5_tie_reject.musicxml",
     expectFatal: "tie",
+  },
+  {
+    // 适配器环：缺 <duration>，不按四分补、也不机械均分。
+    name: "g6_missing_duration",
+    file: "g6_missing_duration.musicxml",
+    expectFatal: "missing_duration",
+    expectFatalMessageIncludes: ["<duration>", "不按四分"],
+  },
+  {
+    // 适配器环：1/8 拍（32 分）落不进传统时值表，不吸附、不静默落回四分。
+    name: "g7_unsupported_duration",
+    file: "g7_unsupported_duration.musicxml",
+    expectFatal: "unsupported_duration",
+    expectFatalMessageIncludes: ["1 个 1/8 拍", "无法用单一传统时值"],
   },
   // ── 真实琴曲 ──
   {
@@ -156,6 +170,12 @@ for (const testCase of CASES) {
       fail(`fatal.reason=${fatal.reason}，期望 ${testCase.expectFatal}`);
     } else if (!fatal.message || !fatal.location) {
       fail(`拒绝要给人话与位置，实际 ${JSON.stringify(fatal)}`);
+    } else if (
+      testCase.expectFatalMessageIncludes?.some((part) => !fatal.message.includes(part))
+    ) {
+      fail(
+        `fatal.message 缺少「${testCase.expectFatalMessageIncludes.join(" / ")}」：${fatal.message}`,
+      );
     } else if ((imported.pitches?.length ?? 0) > 0) {
       fail("说整份拒绝，pitches 却有内容——半份谱不是谱");
     } else {

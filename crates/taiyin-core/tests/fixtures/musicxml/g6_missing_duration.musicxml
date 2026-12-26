@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：音符缺少 <duration>，首期整份拒绝。
+
+  锁的是「缺时值不猜」：原谱没写确定的时值，不能按四分音符默认补，也不能
+  让每个音机械均分——时值错了，整句拍位都会错。断言见 `verify-musicxml.mjs`
+  与 `musicxml.rs::missing_duration_is_rejected_not_defaulted_to_quarter`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>

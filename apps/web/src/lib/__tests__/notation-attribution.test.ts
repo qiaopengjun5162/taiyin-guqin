@@ -236,6 +236,13 @@ describe("arrangeTranscript：契约破了就整份不给", () => {
     expect(result!.notes.map((n) => (n ? "x" : "_"))).toEqual(["x", "_", "x", "x"]);
   });
 
+  it("事件时值落不进传统时值表时整份返回 null，不拿四分顶替", () => {
+    engine.arrange = () => arrangement([0, 0, 0]);
+    const bad = imported();
+    bad.events[0] = { ...bad.events[0], durationUnits: 1 };
+    expect(arrangeTranscript(bad, "zheng")).toBeNull();
+  });
+
   it("引擎抛错 / 整份谱一个音都排不出时返回 null，不给空谱", () => {
     engine.arrange = () => {
       throw new Error("wasm 未就绪");

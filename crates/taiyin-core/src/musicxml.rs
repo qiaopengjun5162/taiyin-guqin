@@ -13,8 +13,9 @@
 //!
 //! ## 两类失败必须分开
 //!
-//! - **结构性不支持**（多声部 / 连音 / 反复 / `<backup>` / 和弦 / 装饰音 / 移调乐器）：
-//!   整份拒绝，返回 `fatal`，**不产半截谱**——半截谱比没有更危险。
+//! - **结构性不支持**（多声部 / 连音 / 反复 / `<backup>` / 和弦 / 装饰音 / 移调乐器 /
+//!   时值缺失、未声明 `<divisions>` 或时值不可表达）：整份拒绝，返回 `fatal`，
+//!   **不产半截谱**——半截谱比没有更危险。
 //! - **单个音表示不了**（半音 / 超八度）：由归位段逐条进 `issues`，不阻塞其余音。
 //!
 //! 首期只接受单 `<part>`、单 voice / staff 的最小子集；遇到不支持结构一律显式拒绝。
@@ -309,7 +310,35 @@ impl Ctx {
             }
         };
         let source_index = self.events.len();
-        let duration_units = self.duration_units(note.duration.unwrap_or(0), source_index);
+        let duration_units = match note.duration {
+            Some(_) if self.divisions == 0 => {
+                self.reject(
+                    "missing_divisions",
+                    "音符有 <duration> 但谱面未声明 <divisions>，无法折算时值 —— 不按默认 1 猜，请补全后重导",
+                );
+                0
+            }
+            Some(duration) => {
+                let units = self.duration_units(duration, source_index);
+                if crate::jianpu_parse::duration_for_units(units).is_none() {
+                    let divisions = self.divisions.max(1);
+                    self.reject(
+                        "unsupported_duration",
+                        format!(
+                            "时值 {duration}/{divisions} 折算为 {units} 个 1/8 拍，无法用单一传统时值（全/二分/四分/八分/十六分，含附点）表达 —— 不吸附成邻值时值，请改写后重导"
+                        ),
+                    );
+                }
+                units
+            }
+            None => {
+                self.reject(
+                    "missing_duration",
+                    "音符/休止缺少 <duration>，无法确定时值 —— 不按四分音符默认补，请补全后重导",
+                );
+                0
+            }
+        };
         self.events.push(ImportEvent {
             kind: if note.is_rest {
                 ImportEventKind::Rest
@@ -505,6 +534,13 @@ mod tests {
     }
 
     fn measure(body: &str) -> String {
+        let body = if body.contains("<divisions>") {
+            body.to_string()
+        } else if body.contains("<attributes>") {
+            body.replacen("<attributes>", "<attributes><divisions>8</divisions>", 1)
+        } else {
+            format!("<attributes><divisions>8</divisions></attributes>{body}")
+        };
         format!(r#"<measure number="1">{body}</measure>"#)
     }
 
@@ -573,6 +609,102 @@ mod tests {
         assert_eq!(warnings.len(), 1);
         assert_eq!(warnings[0]["kind"], "RoundingWarning");
         assert_eq!(warnings[0]["sourceIndex"], 0);
+    }
+
+    #[test]
+    fn missing_duration_is_rejected_not_defaulted_to_quarter() {
+        let value = parse(&measure(concat!(
+            "<attributes><divisions>8</divisions></attributes>",
+            "<note><pitch><step>C</step><octave>4</octave></pitch><type>quarter</type></note>"
+        )));
+        assert_eq!(value["ok"], false, "缺 duration 该整份拒绝：{value}");
+        assert_eq!(value["fatal"]["reason"], "missing_duration");
+        assert_eq!(value["fatal"]["location"], "measure 1");
+        let message = value["fatal"]["message"].as_str().unwrap_or("");
+        assert!(
+            message.contains("<duration>"),
+            "拒绝要说清缺什么：{message}"
+        );
+        assert!(
+            message.contains("不按四分"),
+            "要说明不会默认补四分：{message}"
+        );
+
+        let rest = parse(&measure(
+            "<attributes><divisions>8</divisions></attributes><note><rest/><type>quarter</type></note>",
+        ));
+        assert_eq!(rest["ok"], false, "没有时值的休止不能凭空占一拍：{rest}");
+        assert_eq!(rest["fatal"]["reason"], "missing_duration");
+    }
+
+    #[test]
+    fn unsupported_duration_units_are_rejected_not_defaulted_to_quarter() {
+        for (duration, units) in [(0, 0), (1, 1), (5, 5), (48, 48)] {
+            let value = parse(&measure(&format!(
+                "<attributes><divisions>8</divisions></attributes>{}",
+                note("C", 4, duration, "")
+            )));
+            assert_eq!(value["ok"], false, "duration={duration} 该被拒：{value}");
+            assert_eq!(value["fatal"]["reason"], "unsupported_duration");
+            assert_eq!(value["fatal"]["location"], "measure 1");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(
+                message.contains(&format!("{units} 个 1/8 拍")),
+                "拒绝要把折算后的单位数说给人看：{message}"
+            );
+        }
+
+        let rounded = parse(&measure(&format!(
+            "<attributes><divisions>3</divisions></attributes>{}",
+            note("C", 4, 2, "")
+        )));
+        assert_eq!(
+            rounded["ok"], false,
+            "5.333 舍入成 5 仍落不进时值表，不能吸附成 4 或 6：{rounded}"
+        );
+        assert_eq!(rounded["fatal"]["reason"], "unsupported_duration");
+        assert!(
+            rounded["fatal"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("5 个 1/8 拍")
+        );
+    }
+
+    #[test]
+    fn missing_divisions_is_rejected_not_guessed_as_one() {
+        let value: serde_json::Value = serde_json::from_str(&import_json(&score(
+            r#"<measure number="1"><note><pitch><step>C</step><octave>4</octave></pitch><duration>8</duration></note></measure>"#,
+        )))
+        .unwrap();
+        assert_eq!(
+            value["ok"], false,
+            "未声明 divisions 不该按 1 折算：{value}"
+        );
+        assert_eq!(value["fatal"]["reason"], "missing_divisions");
+        assert!(
+            value["fatal"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("<divisions>")
+        );
+    }
+
+    #[test]
+    fn every_supported_single_note_duration_is_accepted() {
+        let mut body = String::from("<attributes><divisions>8</divisions></attributes>");
+        for units in [2, 3, 4, 6, 8, 12, 16, 24, 32] {
+            body.push_str(&note("C", 4, units, ""));
+        }
+        let value = parse(&measure(&body));
+        assert_eq!(value["ok"], true, "九个可表达时值都该读进来：{value}");
+        let got: Vec<u64> = value["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| event["durationUnits"].as_u64().unwrap())
+            .collect();
+        assert_eq!(got, vec![2, 3, 4, 6, 8, 12, 16, 24, 32]);
     }
 
     #[test]

@@ -111,7 +111,9 @@ export function MusicXmlMode({
       playableIndexOf.set(pitchIndex, playableIndex);
     });
 
-    const columns = arranged.notes.map((note, pitchIndex) => {
+    const columns: NoteColumn[] = [];
+    for (let pitchIndex = 0; pitchIndex < arranged.notes.length; pitchIndex++) {
+      const note = arranged.notes[pitchIndex];
       const playableIndex = playableIndexOf.get(pitchIndex);
       const selection =
         playableIndex === undefined
@@ -122,24 +124,31 @@ export function MusicXmlMode({
           ? undefined
           : arranged.arrangement.candidates_per_note[playableIndex]?.[selection];
       if (!note) {
-        const { duration, dotted } = unitsToDuration(
-          arranged.imported.events[arranged.imported.pitchesToSource[pitchIndex]]
-            ?.durationUnits ?? 8,
-        );
-        return blankColumn(duration, dotted);
+        const event =
+          arranged.imported.events[arranged.imported.pitchesToSource[pitchIndex]];
+        const parsed = event ? unitsToDuration(event.durationUnits) : null;
+        if (!parsed) {
+          // 时值落不进传统时值表：整份不入谱，不拿四分顶替。
+          setError("导入事件缺少可表示的时值，整份未入谱（不会用四分音符顶替）。");
+          return;
+        }
+        columns.push(blankColumn(parsed.duration, parsed.dotted));
+        continue;
       }
       // 编排没落点：保住音高，别拿候选 0 顶替——顶替就是把错音伪装成对音。
-      return candidate
-        ? candidateToNoteColumn(candidate, {
-            kind: "note",
-            number: note.number,
-            octave: note.octave,
-            duration: note.duration,
-            dotted: note.dotted,
-            raw: "",
-          })
-        : unbuiltColumn(note);
-    });
+      columns.push(
+        candidate
+          ? candidateToNoteColumn(candidate, {
+              kind: "note",
+              number: note.number,
+              octave: note.octave,
+              duration: note.duration,
+              dotted: note.dotted,
+              raw: "",
+            })
+          : unbuiltColumn(note),
+      );
+    }
     if (columns.length > 0) onSelect(columns);
   }
 

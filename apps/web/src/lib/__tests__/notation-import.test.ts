@@ -93,8 +93,10 @@ describe("importMusicXml 的降级方向", () => {
 describe("unitsToDuration 的边界档", () => {
   it.each([
     [2, "十六分", false],
+    [3, "十六分", true],
     [4, "八分", false],
     [6, "八分", true],
+    [8, "四分", false],
     [12, "四分", true],
     [16, "二分", false],
     [24, "二分", true],
@@ -103,7 +105,9 @@ describe("unitsToDuration 的边界档", () => {
     expect(unitsToDuration(units)).toEqual({ duration, dotted: Boolean(dotted) });
   });
 
-  it("表外的时值落回四分，不抛错也不给 undefined", () => {
-    expect(unitsToDuration(7)).toEqual({ duration: "四分", dotted: false });
+  it("表外的时值返回 null，不静默落回四分", () => {
+    for (const units of [0, 1, 5, 7, 10, 48]) {
+      expect(unitsToDuration(units), `units=${units}`).toBeNull();
+    }
   });
 });
