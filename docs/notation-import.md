@@ -52,7 +52,7 @@
 | 适配器 | 输入 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | 简谱数字 | 手敲 / 粘贴 `1 2 3` | ✅ 已在跑（`jianpu_parse.rs`） | 直接产出 `JianpuNote`，**不过**归位 |
-| MusicXML | MuseScore、Finale、Sibelius 等导出 | ✅ 已在跑 | `musicxml.rs`（13 单测）+ 三页签 + 归因表；11 份夹具经真 WASM 跑通三环，`verify-musicxml` 绿 |
+| MusicXML | MuseScore、Finale、Sibelius 等导出 | ✅ 已可用（W4 四条准入全绿） | `musicxml.rs`（13 单测）+ 三页签 + 归因表；11 份夹具经真 WASM 跑通三环，`verify-musicxml` 绿 |
 | MIDI | DAW 导出 | 排在 MusicXML 之后 | 音高易得，调号信息弱（要按音高类别集合反推） |
 | 图片（OMR） | 拍照 / 扫描纸质谱 | 最后 | 感知问题，见「AI 在哪儿」 |
 
@@ -118,6 +118,24 @@
 - 编排拒绝只有两支写实：`TargetOctaveUnreachable` 实到（音域边界，三种定弦给出同一集合）；
   `NoCandidate` 经 `place()` 走不到，类型里留着是为了契约完整，文案不吹它。
 - 图片（OMR）与 MIDI 未做：见上表，OMR 是感知问题，必须落人工逐格校正。
+
+## W4 四条准入与页签口径（2026-12-26）
+
+`/translate` 五线谱页签是否标「（可用）」由 `musicxml-status.ts` 的
+`MUSICXML_AVAILABLE` 派生，不靠手改文案：
+
+- (a) 适配器单测 + WASM 导出：`cargo nextest run --all-features -E "test(musicxml)"`（13 条）
+  与 `notation_import_musicxml` 导出；
+- (b) 真实曲金标准：`cargo nextest run --all-features --test musicxml_golden`（10 条）；
+- (c) 声部 / 连音 / 反复 / `<backup>` 显式拒绝：同上 `test(musicxml)` 拒绝用例；
+- (d) `IssuesPanel` 逐条归因：`issues-panel.test.tsx`、`translate-page.test.tsx`、
+  `musicxml-mode.test.tsx` 20 条定向用例；
+- 端到端：`node scripts/verify-musicxml.mjs` 11 份夹具（3 构造 + 6 真实曲 + 双调号对照 + 三环归因）。
+
+四条全绿 → 页签文案 `五线谱（MusicXML）（可用）`；任一退回把 `MUSICXML_AVAILABLE`
+改 `false`，页签自动标「（开发中）」，`MusicXmlMode` 首行显示
+「五线谱文件导入开发中，可先用简谱体验同一套归位/编排」。`verify-frozen-features`
+仍守 `pages=12/12 routes=36/36 navTop=3/3`。
 
 ## 结构化中间层出口（2026-12-25 落地）
 

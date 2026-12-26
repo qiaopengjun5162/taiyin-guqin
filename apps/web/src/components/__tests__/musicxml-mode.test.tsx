@@ -162,6 +162,15 @@ describe("MusicXmlMode", () => {
     expect(container.textContent).toContain("选择 MusicXML 文件");
   });
 
+  it("W4 未全过（available=false）时首行提示可先用简谱体验同一套归位/编排", () => {
+    const { queryByTestId, rerender } = render(<MusicXmlMode onSelect={vi.fn()} />);
+    expect(queryByTestId("musicxml-dev-hint")).toBeNull();
+    rerender(<MusicXmlMode onSelect={vi.fn()} available={false} />);
+    expect(queryByTestId("musicxml-dev-hint")?.textContent).toBe(
+      "五线谱文件导入开发中，可先用简谱体验同一套归位/编排",
+    );
+  });
+
   it(".mxl 首期明确提示改用未压缩 .musicxml", async () => {
     const { container } = render(<MusicXmlMode onSelect={vi.fn()} />);
     pickFile(fileInput(container), new File(["x"], "song.mxl"));

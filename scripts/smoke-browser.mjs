@@ -837,8 +837,9 @@ async function translateTabs(browser) {
       code: document.querySelectorAll('[data-testid="code-panel"]').length,
     }));
 
-  const names = ["简谱数字", "五线谱（MusicXML）", "减字文本码"];
-  const wantKey = { "简谱数字": "jianpu", "五线谱（MusicXML）": "musicxml", "减字文本码": "code" };
+  const musicXmlLabel = "五线谱（MusicXML）（可用）";
+  const names = ["简谱数字", musicXmlLabel, "减字文本码"];
+  const wantKey = { "简谱数字": "jianpu", [musicXmlLabel]: "musicxml", "减字文本码": "code" };
 
   for (const name of names) {
     const tab = page.getByRole("tab", { name, exact: true }).first();
@@ -867,7 +868,7 @@ async function translateTabs(browser) {
 
   // 键盘：聚焦到 MusicXML 页签后按 Enter，应当真的切过去（jsdom 测不到这件事）
   await page
-    .getByRole("tab", { name: "五线谱（MusicXML）", exact: true })
+    .getByRole("tab", { name: musicXmlLabel, exact: true })
     .first()
     .focus();
   await page.keyboard.press("Enter");

@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+### 转谱 W4 收口：五线谱页签「可用」由数据驱动（2026-12-26）
+
+按 `product-positioning` 的 W4 四条准入复核 MusicXML 转谱线：四条全绿，`/translate`
+的五线谱页签才标「五线谱（MusicXML）（可用）」；任一未过则退回「（开发中）」并在面板
+首行提示可先用简谱体验同一套归位/编排。判定收成单一来源
+`apps/web/src/components/jianpu-translator/musicxml-status.ts`（`MUSICXML_AVAILABLE`、
+`musicXmlTabLabel`、`MUSICXML_DEV_HINT`），页面与面板都从它派生，不再手写后缀。
+
+**W4 四条准入实测（本机，2026-12-26）：**
+
+| 准入 | 命令 | 结果 |
+| --- | --- | --- |
+| (a) 适配器 + WASM 导出 | `cargo nextest run --all-features -E "test(musicxml)"` | 13 passed（含拒绝路径） |
+| (b) 真实曲金标准 | `cargo nextest run --all-features --test musicxml_golden` | 10 passed |
+| (c) 声部/连音/反复/`<backup>` 拒绝 | 同上 `test(musicxml)` 拒绝用例 | 全过 |
+| (d) `IssuesPanel` 逐条归因 | 定向 vitest（`issues-panel` + `translate-page` + `musicxml-mode`） | 6 + 8 + 6 = 20 passed |
+| 端到端 | `node scripts/verify-musicxml.mjs` | 11 份夹具通过（3 构造 + 6 真实曲 + 双调号对照 + 三环归因） |
+
+**二、页面与测试同源。** `translate/page.tsx` 的页签 label 与 `MusicXmlMode` 的
+`available` 都由常量派生；`musicxml-mode.tsx` 在 `available={false}` 时显示首行兜底提示。
+`scripts/smoke-browser.mjs` 按新标签名查找页签。变异验证：把 `MUSICXML_AVAILABLE`
+从 `true` 改 `false`，`translate-page.test.tsx` 3 条断言转红（标签变成「（开发中）」、
+`expected false to be true`），还原后 8 条复绿。
+
+**三、全量验证。** `just ci` 全绿（Rust **796 passed**、前端 **144 文件 / 1931 条**）；
+`just verify-contracts` 全绿（`verify-layers` 扫描 378 文件、违规 0；`verify-text-identity`
+379 文件；`verify-agent-docs` PASS 12 / FAIL 0；`verify-public-numbers` PASS 6 / FAIL 0）；
+`node scripts/verify-publish.mjs --copy-only` PASS 4 / WARN 1 / FAIL 0；
+`node scripts/verify-frozen-features.mjs` `pages=12/12 routes=36/36 navTop=3/3`；
+`just build-web` 静态导出 16/16；对构建产物起 `serve` 跑真浏览器冒烟 51 条全过。
+
+文档同步：`docs/notation-import.md` 增 W4 准入与页签口径，`docs/articles/README.md`
+补索引，素材见 `docs/articles/material/2026-12-26-转谱产品化收尾.md`。
+
+### 简谱减时线与八度点抗糊排版（2026-12-26，PR #17）
+
+把「散光看花」的方向性拖影模型移植成纯 TS 退化实验台（`legibility.ts` /
+`score-legibility.ts`），只优化几何、不改记谱语义：减时线组由 1.5px 线 / 0.5px 缝
+改为 32px 宽、2px 粗、3px 净距；八度点由字体字符改为显式圆点（4px、净距 2px、双点
+间距 3px、横排）。实测旧参数在拖影下减时线辨识率 0.500、八度点 0.600，新参数在
+阈值 0.20~0.35、1x/2x 屏与横/竖拖影轴下均为 1.000；21 条变异全部吃红。细节与完整
+输出见 `docs/articles/material/2026-12-25-简谱抗糊排版参数.md`。
+
 ### 分层收口：目录有归属，边界有闸门，扩展层冻结（2026-12-26）
 
 M4 把 `core-jianzi-input` 的「分层收口」落到机器可查的边界上，不改任何功能口径。

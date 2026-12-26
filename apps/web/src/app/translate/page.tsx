@@ -8,6 +8,10 @@ import { FeatureShell } from "@/components/feature-shell";
 import { JianpuTranslator } from "@/components/jianpu-translator";
 import { JianziCodeImport } from "@/components/jianzi-code-import";
 import { MusicXmlMode } from "@/components/jianpu-translator/musicxml-mode";
+import {
+  MUSICXML_AVAILABLE,
+  musicXmlTabLabel,
+} from "@/components/jianpu-translator/musicxml-status";
 import { queueNotesForWorkbench } from "@/lib/workbench-bridge";
 import type { NoteColumn } from "@/lib/types";
 
@@ -44,8 +48,8 @@ export default function TranslatePage() {
     },
     {
       id: "musicxml",
-      label: "五线谱（MusicXML）",
-      panel: <MusicXmlMode onSelect={bringBack} />,
+      label: musicXmlTabLabel(),
+      panel: <MusicXmlMode onSelect={bringBack} available={MUSICXML_AVAILABLE} />,
     },
     {
       id: "code",
