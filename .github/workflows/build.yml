@@ -254,8 +254,9 @@ jobs:
           node scripts/verify-ime.mjs --self-test
           node scripts/verify-ime.mjs
       - name: Verify input action cost budget
-        # 操作成本计费：点击=1、一次串输入=1、一次回车=1；记录按音/散音/缩写/汉字场景。
-        # M0 记录基线（点选按音 6+1），M2 改完交互后预算不达标即红。
+        # 操作成本计费：点击=1、一次串输入=1、一次回车=1；场景含按音/散音/缩写/汉字。
+        # M2 已硬判红：按音四必填槽 + 显式确认 = 5（预算 5，原 AC-3 ≤4 与不变量互斥已修订），
+        # 散音 3，缩写/汉字最小路径 2；--self-test 14 项自证计费口径与预算判定不假绿。
         run: |
           node scripts/verify-ime-cost.mjs --self-test
           node scripts/verify-ime-cost.mjs
@@ -398,6 +399,15 @@ jobs:
         run: |
           node scripts/verify-ime-render.mjs --self-test
           node scripts/verify-ime-render.mjs
+      - name: Verify IME mobile usability (AC-5)
+        # 390×844 真移动视口（isMobile / hasTouch / DPR 2）走完整录入路径：
+        # 无横向溢出（初始/录入后/展开点选面板）、#keyboard-area 可见可点区 ≥44px、
+        # 打开页面不自动聚焦、用户主动滚动 ≤1、音符真正入谱且输入框清空。
+        # 脚本自起静态服务读 apps/web/dist（basePath=/taiyin-guqin，避免裸 DOM 假绿）；
+        # --self-test 13 项判定变异自证不假绿。
+        run: |
+          node scripts/verify-ime-mobile.mjs --self-test
+          node scripts/verify-ime-mobile.mjs
       - name: Verify layout budget
         # 版面密度闸门：首屏可交互元素 / 文字块 / 页面高度 / 手机导航高度。
         #

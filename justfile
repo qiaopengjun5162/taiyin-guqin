@@ -147,16 +147,28 @@ verify-wasm-budget:
     node scripts/verify-wasm-budget.mjs --self-test
     node scripts/verify-wasm-budget.mjs
 
-# 核心输入法三路径一致 + 误输闸门（读真实 WASM 与黄金集；M0 为基线报告）。
-# --self-test 先用 7 条变异证明闸门自己不会假绿。
+# 核心输入法验收总闸门：三路径一致/误输 + 操作成本 + 390×844 手机可用性（AC-5）。
+# 手机度量需先 `pnpm --filter web build` 与 `pnpm exec playwright install chromium`；
+# 默认自起静态服务读 apps/web/dist，也可用 `--url` / IME_MOBILE_URL 指向已启动地址。
 verify-ime:
     node scripts/verify-ime.mjs --self-test
     node scripts/verify-ime.mjs
+    node scripts/verify-ime-cost.mjs --self-test
+    node scripts/verify-ime-cost.mjs
+    node scripts/verify-ime-mobile.mjs --self-test
+    node scripts/verify-ime-mobile.mjs
 
-# 核心输入法操作成本计费（点击/串输入/回车各计 1；M0 记录基线，M2 起硬判红）。
+# 核心输入法操作成本计费（点击/串输入/回车各计 1；M0 记录基线，M2 已硬判红）。
+# 按音四必填槽 + 显式确认 = 5，预算 5（原 AC-3 写 ≤4 与不变量互斥，已修订，见脚本注释）。
 verify-ime-cost:
     node scripts/verify-ime-cost.mjs --self-test
     node scripts/verify-ime-cost.mjs
+
+# 核心输入法手机可用性（AC-5：390×844 无横向溢出 / 可点区 ≥44 / 无自动聚焦 / 滚动 ≤1）。
+# 真浏览器走完整录入路径；默认自起静态服务读 apps/web/dist（需先 pnpm --filter web build）。
+verify-ime-mobile:
+    node scripts/verify-ime-mobile.mjs --self-test
+    node scripts/verify-ime-mobile.mjs
 
 # SVG 降级路径结构自检（碎屑 / 断笔 / 空笔画 / bbox 对账 / 量纲；纯 Node、不碰浏览器）。
 verify-svg-structure:
