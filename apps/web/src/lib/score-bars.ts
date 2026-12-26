@@ -113,6 +113,58 @@ export const SCORE_JIANZI_BLOCK_EM = 1.3;
 export const NOTE_COLUMN_GAP = 12;
 
 /**
+ * 简谱减时线几何（px）。**渲染与辨识度实验共用这一份**（`lib/score-legibility.ts`），
+ * 防止「实验里调好的参数」和「页面上真画的参数」各写一份悄悄漂开。
+ *
+ * 2026-12-25：旧值 `h-[1.5px]` + `gap-[0.5px]`（中心距仅 2px）在竖向散光拖影下
+ * 2 条线与 3 条线（八分 vs 十六分，时值差一倍）糊成一团；按 Astigmo 式方向性
+ * 拖影 + 阈值连通域「读图者」实测（`lib/score-legibility.ts`）后改为
+ * 粗细 2px、净间距 3px（中心距 5px），3 条线总高 12px，仍在列宽 52px 的既有版心内：
+ * 1x 屏竖向拖影 1~4px、可见性阈值 0.20~0.35 下辨识率均为 1.00（旧值恒 0.50）。
+ * 详见素材 `docs/articles/material/2026-12-25-简谱抗糊排版参数.md`。
+ */
+export interface RhythmBeamStyle {
+  /** 减时线宽度（px），与旧 `w-8`（32px）一致。 */
+  widthPx: number;
+  /** 单条减时线粗细（px）。 */
+  thicknessPx: number;
+  /** 相邻减时线净间距（px）。 */
+  gapPx: number;
+}
+
+export const RHYTHM_BEAM_STYLE: RhythmBeamStyle = {
+  widthPx: 32,
+  thicknessPx: 2,
+  gapPx: 3,
+};
+
+/**
+ * 简谱八度点 / 附点的几何（px）。同样渲染与实验共用。
+ *
+ * 旧版用文本字符 `·` / `,` 定位在 `-top-1` / `-bottom-1`：点径与到数字的
+ * 净距随字体度量漂移，`,` 还带一个向下的尾（竖向拖影下直接和圆点粘成一条）。
+ * 现在改成显式圆点 + 固定几何：直径 4px、与数字净距 2px、双点横排净距 3px。
+ * 双点间距实测（`lib/score-legibility.ts`）：2px 时横排在横向拖影下会糊、竖排在
+ * 竖向拖影下会糊（辨识率跌到 0.61~0.87）；3px 后横/竖排、横/竖拖影轴、阈值
+ * 0.20~0.35 下均为 1.00（旧文本点恒 0.60，倍高/倍低总退化成单点）。
+ * 保留横排与现有 `··` 排法一致，且在更紧间距下对竖向散光拖影更稳。详见素材。
+ */
+export interface OctaveDotStyle {
+  /** 圆点直径（px）。 */
+  sizePx: number;
+  /** 圆点与数字框的净间距（px）。 */
+  gapPx: number;
+  /** 倍高 / 倍低八度双点之间的净间距（px）。 */
+  doubleGapPx: number;
+}
+
+export const OCTAVE_DOT_STYLE: OctaveDotStyle = {
+  sizePx: 4,
+  gapPx: 2,
+  doubleGapPx: 3,
+};
+
+/**
  * 等宽小节的统一宽度：按「全谱最长的小节」定。
  *
  * 取最长而不是固定值，是为了不让音符多的小节挤成一团；取全谱统一而不是
