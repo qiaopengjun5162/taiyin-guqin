@@ -1,8 +1,15 @@
 [workspace]
 members = ["crates/taiyin-core", "crates/taiyin-server"]
 # resolver v3（edition 2024 默认）= MSRV-aware：更新依赖时自动避开
-# rust-version 高于本项目声明值（1.88）的版本。显式写 "2" 等于把这层保护关掉。
+# rust-version 高于本项目声明值（见下方 [workspace.package]）的版本。
+# 显式写 "2" 等于把这层保护关掉。
 resolver = "3"
+
+# MSRV 唯一来源：各 crate 用 `rust-version.workspace = true` 继承，CI 的 msrv job
+# 由 scripts/verify-msrv.mjs 与这里对账（改版本只改这一处，再同步 CI）。
+# 这个上限来自依赖树（image 1.88.0 / home / tonic 等要求），不是 edition 2024 的下限。
+[workspace.package]
+rust-version = "1.88"
 
 # ── 全局 lint 策略 ────────────────────────────────────────────────────────────
 #

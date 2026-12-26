@@ -68,6 +68,15 @@ jobs:
         # 放在 audit 之前：分家时先报出人话，不用去猜 cargo 为什么红。
         # 见 scripts/verify-audit-exemptions.mjs。
         run: node scripts/verify-audit-exemptions.mjs
+      - name: Verify MSRV declaration is single source
+        # rust-version 只写在根 Cargo.toml 的 [workspace.package]，两个 crate 用
+        # `rust-version.workspace = true` 继承；这里与 CI msrv job 的工具链 / 名称对账。
+        # --self-test 8 条变异（workspace 漂移 / crate 回写字面量 / 缺继承 / 关闭继承 /
+        # CI toolchain 漂移 / CI job 名称漂移 / 缺 [workspace.package] / 重复键）。
+        # 分行写、不合并成 `&&`，理由同上（L-035）。
+        run: |
+          node scripts/verify-msrv.mjs --self-test
+          node scripts/verify-msrv.mjs
       - name: Dependency vulnerability audit (cargo audit)
         uses: rustsec/audit-check@v2.0.0
         with:

@@ -2,8 +2,9 @@
 name = "taiyin-server"
 version = "0.2.0"
 edition = "2024"
-# 与 workspace 其他 crate 保持一致（见 taiyin-core 的说明：1.88 来自依赖树上限）。
-rust-version = "1.88"
+# MSRV 由根 Cargo.toml 的 [workspace.package] 统一定义（带理由），不在 crate 里重复字面量。
+# 由 scripts/verify-msrv.mjs 守继承与 CI msrv job 对账。
+rust-version.workspace = true
 
 [dependencies]
 taiyin-core = { path = "../taiyin-core" }

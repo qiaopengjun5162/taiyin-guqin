@@ -81,6 +81,7 @@ const GATE_COVERAGE = {
   "smoke-browser.mjs": { mode: "failclosed", note: "真浏览器交互断言，缺一条即红；条数由脚本自己打印（2026-12-24 实测 51 条），不写进文档免漂移" },
   "gen-ime-golden.mjs": { mode: "failclosed", note: "--check 逐字节比对黄金集与其源（示例曲/真实曲夹具/字典/构造），手改或漏重生成即红；覆盖断言要求「示例曲 ∪ 真实曲」每个减字状态 ∈ golden.valid" },
   "verify-audit-exemptions.mjs": { mode: "failclosed", note: "toml↔yml 豁免集合必须完全相等" },
+  "verify-msrv.mjs": { mode: "selftest", note: "8 条变异（workspace 版本漂移 / crate 回写字面量 / 缺继承 / 关闭继承 / CI 工具链漂移 / CI job 名称漂移 / 缺 [workspace.package] / 重复键）" },
   "verify-derived-data.mjs": { mode: "failclosed", note: "派生数据与源逐字节对账，漂移即红" },
   "verify-wasm-fresh.mjs": { mode: "failclosed", note: "源码指纹与 wasm-manifest.json 比对，过期即红" },
   "verify-wasm.mjs": { mode: "failclosed", note: "真实 WASM 导出/行为断言" },

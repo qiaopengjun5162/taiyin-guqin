@@ -7,6 +7,8 @@
 > 凡涉及口径，只写「见 `docs/overview.md:行号`」，不复制第二套说法。
 >
 > **后续变更（2026-11-14 晚，读清单前先看）**：D-7 已销项 —— 字形统计已由 `apps/web/src/lib/glyph-inventory.test.ts` 接进现有 vitest 闸门，见 `CHANGELOG.md` [Unreleased]。本文第 1 节、第 4 节 D-7 行与第 7 节 D-7 预检结论记录的是 `65e714f` 时点状态（当时确实未接 CI），填回执时按「已销项」处理，不必再排 / 拍板。其余 A~C、E、F 组结论不受影响，第 6 节回执表仍留空。
+>
+> **后续变更（2026-12-26，读清单前先看）**：D-1 已销项 —— 安全公告 ID 同源早已由 `scripts/verify-audit-exemptions.mjs` 守 `.cargo/audit.toml ↔ build.yml`；MSRV 收成单一来源：根 `Cargo.toml` 的 `[workspace.package] rust-version = "1.88"`，两个 crate 改用 `rust-version.workspace = true` 继承，新增 `scripts/verify-msrv.mjs`（8 条自测变异 + CI 实跑）对账 CI msrv job 的 toolchain 与 job 名称。D-1 行与第 7 节预检结论是 `65e714f` 时点状态，填回执时按「已销项」处理。见 `CHANGELOG.md` [Unreleased] 与 `docs/articles/material/2026-12-26-MSRV单一来源与闸门.md`。
 
 ---
 

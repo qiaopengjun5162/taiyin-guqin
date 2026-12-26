@@ -309,7 +309,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-msrv verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry
@@ -317,6 +317,11 @@ verify-visual: verify-visual-sync verify-layout verify-geometry
 # 依赖审计豁免表同源：.cargo/audit.toml ↔ build.yml 的 ignore: 必须完全相等
 verify-audit-exemptions:
     node scripts/verify-audit-exemptions.mjs
+
+# MSRV 唯一来源：根 Cargo.toml [workspace.package] ↔ crate 继承 ↔ CI msrv job
+verify-msrv:
+    node scripts/verify-msrv.mjs --self-test
+    node scripts/verify-msrv.mjs
 
 # S2 可行性实测：真实 Chromium 里跑静态导出产物的同步 WASM 初始化（需先 pnpm build）
 probe-wasm-sync:
