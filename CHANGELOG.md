@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### 工程债收口：MSRV 单一来源与校验闸门（2026-12-26）
+
+healthcheck D-1 的后半段收口：`rust-version` 此前写在两个 crate 的 `Cargo.toml`
+和 CI `msrv` job 三处，靠注释提醒同步。现在根 `Cargo.toml` 的
+`[workspace.package]` 是唯一字面量（`rust-version = "1.88"`），两个 crate 只写
+`rust-version.workspace = true`；新增 `scripts/verify-msrv.mjs` 守
+「workspace ↔ crate 继承 ↔ CI msrv job 的 toolchain / 名称」四处一致。
+
+- `--self-test` 8 条变异全吃红（workspace 版本漂移 / crate 回写字面量 / 缺继承 /
+  关闭继承 / CI toolchain 漂移 / CI job 名称漂移 / 缺 `[workspace.package]` /
+  重复键）；真实文件变异：根版本 1.88→1.87 两处红、crate 回写字面量一处红，
+  还原均绿。
+- 接入 `just verify-contracts` 与 CI rust job（按 L-035 分行跑自测 + 实跑），
+  并登记进 `verify-gate-coverage.mjs`（`selftest`，8 条变异）。
+- 改了 `crates/taiyin-core/Cargo.toml` 触发 WASM 源码指纹变更：
+  `just rebuild-probe-wasm` 重建 web ×2 + 探针产物并写回清单，wasm sha256 未变
+  （`c306373c170d…`，852,009 B），`verify-artifacts` 全绿（78 导出、3 份产物
+  合计 2,439,900 B 预算内、探针 7 个校验器通过）。
+- 全量验证：`just ci` 全绿（Rust 796 passed、前端 144 文件 / 1931 passed）；
+  `just verify-contracts` 全绿（`verify-layers` 378 文件 0 违规、
+  `verify-text-identity` 379 文件 14 豁免、`verify-msrv` PASS 4 / FAIL 0）。
+- 文档同步：`docs/team-healthcheck.md` 顶部记 D-1 已销项；素材见
+  `docs/articles/material/2026-12-26-MSRV单一来源与闸门.md`。
+
 ### 转谱 W4 收口：五线谱页签「可用」由数据驱动（2026-12-26）
 
 按 `product-positioning` 的 W4 四条准入复核 MusicXML 转谱线：四条全绿，`/translate`
