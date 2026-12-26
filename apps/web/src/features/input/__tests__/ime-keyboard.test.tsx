@@ -412,6 +412,81 @@ describe("ImeKeyboard · 汉字与缩写入口（共用会话）", () => {
   });
 });
 
+describe("ImeKeyboard · 四入口共用会话（真 WASM）", () => {
+  it("拼音候选 → 点选 → 缩写 → 汉字 同一渲染内交替，共用音色/节奏且输入框不重挂", () => {
+    const onAppend = vi.fn();
+    render(<ImeKeyboard onAppend={onAppend} />);
+    const box = input();
+
+    // 1. 拼音 + 点选：先点右手，再用拼音候选补弦序，已点的右手不能丢
+    pick("右手 · 勾");
+    fireEvent.change(box, { target: { value: "xian" } });
+    expect(screen.getAllByRole("option")).toHaveLength(7);
+    fireEvent.click(screen.getAllByRole("option")[2]);
+    expect(button("右手 · 勾").getAttribute("aria-pressed")).toBe("true");
+    expect(button("弦序 · 三").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(confirmButton());
+    expect(noteAt(onAppend).jianzi).toMatchObject({
+      toneType: "散",
+      rhythmMode: null,
+      rightAction: "勹",
+      stringNumber: "三",
+    });
+
+    // 2. 点选：切按音 + 板，补齐左手/徽位/右手/弦序
+    pick("音色 · 按");
+    pick("节奏 · 板");
+    pick("左手 · 大");
+    pick("徽位 · 九");
+    pick("右手 · 勾");
+    pick("弦序 · 四");
+    fireEvent.click(confirmButton());
+    expect(noteAt(onAppend, 1).jianzi).toEqual({
+      toneType: "按",
+      rhythmMode: "板",
+      leftFinger: "大",
+      hui: "九",
+      fen: null,
+      slide: null,
+      rightAction: "勹",
+      stringNumber: "四",
+    });
+
+    // 3. 缩写：沿用点选留在会话里的按音/板，打满自动成字
+    fireEvent.change(box, { target: { value: "djg4" } });
+    expect(onAppend).toHaveBeenCalledTimes(3);
+    expect(noteAt(onAppend, 2).jianzi).toEqual({
+      toneType: "按",
+      rhythmMode: "板",
+      leftFinger: "大",
+      hui: "九",
+      fen: null,
+      slide: null,
+      rightAction: "勹",
+      stringNumber: "四",
+    });
+
+    // 4. 汉字：仍沿用会话里的按音/板，回车入谱
+    fireEvent.change(box, { target: { value: "大九勾五" } });
+    expect(onAppend).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onAppend).toHaveBeenCalledTimes(4);
+    expect(noteAt(onAppend, 3).jianzi).toEqual({
+      toneType: "按",
+      rhythmMode: "板",
+      leftFinger: "大",
+      hui: "九",
+      fen: null,
+      slide: null,
+      rightAction: "勾",
+      stringNumber: "五",
+    });
+    expect(box.value).toBe("");
+    expect(input()).toBe(box);
+  });
+});
+
 describe("ImeKeyboard · 拼音与候选栏（真 WASM）", () => {
   it("唯一拼音直接落槽、不弹候选栏", () => {
     const onAppend = vi.fn();
@@ -592,6 +667,66 @@ describe("ImeKeyboard · 编辑替换与生命周期（不 remount）", () => {
     expect(appended.jianzi.rightAction).toBe("勹");
     expect(appended.jianzi.stringNumber).toBe("四");
   });
+
+  it("编辑态用汉字入口回车替换，仍保留原 id、附加字段与排版字段", () => {
+    const onAppend = vi.fn();
+    render(<ImeKeyboard onAppend={onAppend} defaultNote={makeEditingNote()} />);
+
+    fireEvent.change(input(), { target: { value: "散勾四" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+
+    expect(onAppend).toHaveBeenCalledTimes(1);
+    const note = noteAt(onAppend);
+    expect(note.id).toBe("fixed-id");
+    expect(note.lyric).toBe("咏");
+    expect(note.jianpuNumber).toBe("5");
+    expect(note.jianpuOctave).toBe(",");
+    expect(note.jianpuDot).toBe(true);
+    expect(note.duration).toBe("八分");
+    expect(note.jianzi).toMatchObject({
+      toneType: "散",
+      rhythmMode: "板",
+      rightAction: "勾",
+      stringNumber: "四",
+    });
+  });
+
+  it("编辑态用缩写入口自动成字替换，仍保留原 id 与附加字段", () => {
+    const onAppend = vi.fn();
+    const applying: NoteColumn = {
+      ...makeEditingNote(),
+      jianzi: {
+        toneType: "按",
+        rhythmMode: "板",
+        leftFinger: "大",
+        hui: "九",
+        fen: null,
+        slide: null,
+        rightAction: "勹",
+        stringNumber: "四",
+      },
+    };
+    render(<ImeKeyboard onAppend={onAppend} defaultNote={applying} />);
+
+    fireEvent.change(input(), { target: { value: "djg5" } });
+
+    expect(onAppend).toHaveBeenCalledTimes(1);
+    const note = noteAt(onAppend);
+    expect(note.id).toBe("fixed-id");
+    expect(note.lyric).toBe("咏");
+    expect(note.jianpuNumber).toBe("5");
+    expect(note.duration).toBe("八分");
+    expect(note.jianzi).toEqual({
+      toneType: "按",
+      rhythmMode: "板",
+      leftFinger: "大",
+      hui: "九",
+      fen: null,
+      slide: null,
+      rightAction: "勹",
+      stringNumber: "五",
+    });
+  });
 });
 
 describe("ImeKeyboard · 保存栏与降级", () => {
@@ -644,6 +779,27 @@ describe("ImeKeyboard · 保存栏与降级", () => {
     const note = noteAt(onAppend);
     expect(note.jianzi.rightAction).toBe("勹");
     expect(note.jianzi.stringNumber).toBe("四");
+  });
+
+  it("引擎装载失败时给出失败提示，恢复就绪后排队命令仍会重放", async () => {
+    act(() => gate.setMode("error"));
+    const onAppend = vi.fn();
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
+
+    expect(container.textContent).toContain("引擎加载失败");
+    pick("右手 · 勾");
+    pick("弦序 · 四");
+    expect(onAppend).not.toHaveBeenCalled();
+
+    act(() => gate.setMode("ready"));
+    await waitFor(() => expect(confirmButton().disabled).toBe(false));
+    expect(container.textContent).not.toContain("引擎加载失败");
+    expect(button("右手 · 勾").getAttribute("aria-pressed")).toBe("true");
+    expect(button("弦序 · 四").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(confirmButton());
+    expect(onAppend).toHaveBeenCalledTimes(1);
+    expect(noteAt(onAppend).jianzi.rightAction).toBe("勹");
   });
 
   it("未就绪且旧音缺音色时仍回退散音展示，不因空音色崩掉", () => {

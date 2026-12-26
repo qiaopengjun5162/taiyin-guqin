@@ -816,6 +816,22 @@ describe("Home · 编辑与删除", () => {
     expect(container.textContent).not.toContain("正在编辑第 1 音");
   });
 
+  it("编辑后确认更新：原位替换保留原 id，音符列节点不换、音数不增", async () => {
+    const { container } = await loadExample();
+    const countBefore = noteColumns(container).length;
+    const firstColumn = noteColumns(container)[0];
+
+    fireEvent.click(firstColumn);
+    expect(container.textContent).toContain("正在编辑第 1 音");
+
+    fireEvent.click(screen.getByRole("button", { name: "更新" }));
+    await waitFor(() =>
+      expect(container.textContent).not.toContain("正在编辑第 1 音"),
+    );
+    expect(noteColumns(container).length).toBe(countBefore);
+    expect(noteColumns(container)[0]).toBe(firstColumn);
+  });
+
   it("勾「此音起一段」并写段名：谱面出段头，导出文本带段号", async () => {
     const { container } = await loadExample();
 
