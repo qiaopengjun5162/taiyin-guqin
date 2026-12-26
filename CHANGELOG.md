@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### MusicXML 时值不静默回落四分（2026-12-27）
+
+吸收《探元故事｜一张没人看懂的减字谱，AI 怎么让它出声？》里「原谱缺失确定时值时
+不能靠机械均分」的判断，修掉转谱入口两类静默兜底：
+
+- 改造前实测（真实 WASM）：缺 `<duration>` 的音 `ok:true, durations:[0], warnings:[]`；
+  `<duration>1</duration><type>32nd</type>`（divisions=8）→ `durations:[1]`，前端
+  `unitsToDuration` 表外 `default: 四分`，32 分被拉长 8 倍，缺时值被凭空补成四分。
+- 核心：`musicxml.rs` 的 `finish_note` 不再 `duration.unwrap_or(0)`；缺 `<duration>` →
+  `missing_duration`、未声明 `<divisions>` → `missing_divisions`、折算/舍入后不在
+  `jianpu_parse::duration_for_units` 表（全/二分/四分/八分/十六分含附点）→
+  `unsupported_duration`，均整份拒绝并给 `measure N` 与改法；`duration_for_units` 提为
+  唯一真相（原 `beat_name`）。单测 13 → 17。
+- 前端：`unitsToDuration` 补齐 3（附点十六分）与 8（四分）两档，表外返回 `null`；
+  `arrangeTranscript` 与 `musicxml-mode.tsx` 去掉 `?? 8` 与四分兜底，遇 `null`
+  整份不显示 / 不入谱。
+- 闸门：`verify-musicxml.mjs` 夹具 11 → 13（新增 `g6_missing_duration` /
+  `g7_unsupported_duration`，并校验拒绝文案片段）；旧 WASM 跑新闸门 2 条红，重建 WASM
+  13/13 绿；真实源码变异回退成静默默认 → Rust 3 条红、还原 17/17 绿；TS 变异恢复
+  `default: 四分` → 3 文件 3 条红、还原 42/42 绿。
+- WASM 重建：`just rebuild-probe-wasm`（852,827 → 853,642 B，sha256 `8d3cf981771a…`），
+  导出面仍 78、体积预算内。
+- 全量验证：`just ci` 全绿（Rust **801 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111）；`just verify-contracts` 全绿；
+  `node scripts/verify-musicxml.mjs` 13/13。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五
+  「拿的四条」）、`justfile`、CI step 名；素材见
+  `docs/articles/material/2026-12-27-MusicXML时值不静默回落四分.md`。
+
 ### 结构化中间层读回拒绝未声明字段（2026-12-27）
 
 对应 GreptimeDB 演讲（BV1hzkBzEEK9）里「声明参与执行」与「余量区不能搬进记谱数据」

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：时值落不进传统时值表，首期整份拒绝。
+
+  `<duration>1</duration>` 在 divisions=8 下是 1/8 拍（三十二分音符），
+  记谱模型只有全/二分/四分/八分/十六分（含附点），写不出来。以前它会静默
+  读成 1 单位、前端再落回四分（拉长 8 倍）；现在整份拒绝，不吸附成邻值时值。
+  断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::unsupported_duration_units_are_rejected_not_defaulted_to_quarter`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>32nd</type></note>
+    </measure>
+  </part>
+</score-partwise>

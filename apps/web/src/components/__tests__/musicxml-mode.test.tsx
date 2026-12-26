@@ -253,4 +253,26 @@ describe("MusicXmlMode", () => {
     expect(columns[0].jianzi.stringNumber).toBe("三");
     expect(columns[0].jianpuNumber).toBe("6");
   });
+
+  it("留白列的事件时值落不进传统时值表时整份不入谱，不拿四分顶替", async () => {
+    const transcript = makeTranscriptResult();
+    transcript.imported.events[2] = {
+      ...transcript.imported.events[2],
+      durationUnits: 1,
+    };
+    importMusicXml.mockReturnValue(transcript.imported);
+    arrangeTranscript.mockReturnValue(transcript);
+    const onSelect = vi.fn();
+    const { container, getByTestId } = render(<MusicXmlMode onSelect={onSelect} />);
+    pickFile(fileInput(container), musicXmlFile());
+    await waitFor(() => expect(container.textContent).toContain("5 个事件 / 4 个音"));
+    fireEvent.click(getByTestId("musicxml-arrange"));
+    await waitFor(() => expect(getByTestId("issues-panel")).toBeInTheDocument());
+    fireEvent.click(getByTestId("musicxml-confirm"));
+
+    await waitFor(() => {
+      expect(container.textContent).toContain("不会用四分音符顶替");
+    });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

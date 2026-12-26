@@ -367,18 +367,27 @@ export function buildAttributionEntries(input: {
 }
 
 /**
- * 把 1/8 拍单位换回前端时值名。表与 `jianpu-parser::UNITS_BY_DURATION` 对齐。
+ * 把 1/8 拍单位换回前端时值名。表与核心 `jianpu_parse::duration_for_units` 同源。
  * 导出给「空占位列」用：留白的音在原谱上有时值，入谱后那一格也得占同样的时值，
  * 否则后面的音整体前移一拍——那是比留白更坏的错。
+ *
+ * 表外单位返回 `null`，**不落回四分**：三十二分或 5/8 拍若被悄悄拉长/缩短，
+ * 谱面看着完整、拍位却整体错位。调用方遇到 `null` 应当整份拒绝，不猜。
  */
-export function unitsToDuration(units: number): { duration: Duration; dotted: boolean } {
+export function unitsToDuration(
+  units: number,
+): { duration: Duration; dotted: boolean } | null {
   switch (units) {
     case 2:
       return { duration: "十六分", dotted: false };
+    case 3:
+      return { duration: "十六分", dotted: true };
     case 4:
       return { duration: "八分", dotted: false };
     case 6:
       return { duration: "八分", dotted: true };
+    case 8:
+      return { duration: "四分", dotted: false };
     case 12:
       return { duration: "四分", dotted: true };
     case 16:
@@ -388,7 +397,7 @@ export function unitsToDuration(units: number): { duration: Duration; dotted: bo
     case 32:
       return { duration: "全", dotted: false };
     default:
-      return { duration: "四分", dotted: false };
+      return null;
   }
 }
 
@@ -477,22 +486,30 @@ export function arrangeTranscript(
   const placement = placePitches(imported.pitches, imported.fifths);
   if (!placement) return null;
 
-  const notes: (TranscriptNote | null)[] = imported.pitches.map((_, index) => {
+  const notes: (TranscriptNote | null)[] = [];
+  for (let index = 0; index < imported.pitches.length; index++) {
     const placed = placement.notes[index];
-    if (!placed) return null;
+    if (!placed) {
+      notes.push(null);
+      continue;
+    }
     const eventIndex = imported.pitchesToSource[index];
     const event = imported.events[eventIndex];
-    const durationUnits = event?.durationUnits ?? 8;
-    const { duration, dotted } = unitsToDuration(durationUnits);
-    return {
+    if (!event) return null;
+    const parsedDuration = unitsToDuration(event.durationUnits);
+    if (!parsedDuration) {
+      // 时值落不进传统时值表：整份不显示，绝不拿四分顶替（后面的拍位会全错）。
+      return null;
+    }
+    notes.push({
       number: placed.number,
       octave: placed.octave,
-      durationUnits,
-      duration,
-      dotted,
+      durationUnits: event.durationUnits,
+      duration: parsedDuration.duration,
+      dotted: parsedDuration.dotted,
       sourceIndex: eventIndex,
-    };
-  });
+    });
+  }
   const playable: TranscriptNote[] = [];
   const playableToPitch: number[] = [];
   notes.forEach((note, index) => {

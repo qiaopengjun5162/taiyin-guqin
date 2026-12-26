@@ -61,7 +61,10 @@ pub enum ParsedItem {
 /// 表里每一项都是「能被传统时值名表达」的数：32 全、24 附点二分、16 二分、
 /// 12 附点四分、8 四分、6 附点八分、4 八分、3 附点十六分、2 十六分。
 /// 三拍（`5 - -`）会落到 24 → 附点二分，这正是此项目的既有取舍。
-fn beat_name(units: u32) -> Option<(&'static str, bool)> {
+///
+/// 它也是 MusicXML 适配器判「外来时值是否可表达」的唯一真相：校验与前端
+/// `unitsToDuration` 都按这张表走，不在别处再抄一份名单。
+pub fn duration_for_units(units: u32) -> Option<(&'static str, bool)> {
     Some(match units {
         32 => ("全", false),
         24 => ("二分", true),
@@ -99,7 +102,7 @@ pub fn units_of(duration: &str, dotted: bool) -> Option<u32> {
         _ => return None,
     };
     let units = if dotted { base + base / 2 } else { base };
-    beat_name(units).map(|_| units)
+    duration_for_units(units).map(|_| units)
 }
 
 /// 时值名 + 附点 → 拍数（以四分音符为 1 拍）。
@@ -180,7 +183,7 @@ fn parse_note_token(token: &str) -> Option<ParsedItem> {
     }
 
     let units = duration_units(reduction, dotted)?;
-    let (name, dot) = beat_name(units)?;
+    let (name, dot) = duration_for_units(units)?;
     Some(ParsedItem::Note {
         number,
         octave,
@@ -226,7 +229,7 @@ fn parse_rest_token(token: &str) -> Option<ParsedItem> {
     }
 
     let units = duration_units(underscores as u32, dotted)?;
-    let (name, dot) = beat_name(units)?;
+    let (name, dot) = duration_for_units(units)?;
     Some(ParsedItem::Rest {
         units,
         duration: name.to_string(),
@@ -242,7 +245,7 @@ fn duration_units(reduction: u32, dotted: bool) -> Option<u32> {
         return None;
     }
     let units = if dotted { base + base / 2 } else { base };
-    beat_name(units).map(|_| units)
+    duration_for_units(units).map(|_| units)
 }
 
 /// 延音线：给前一项加一拍；映射不到时值名就忽略这条线。
@@ -255,7 +258,7 @@ fn extend_last(out: &mut [ParsedItem]) {
     let Some(next) = units.checked_add(QUARTER_UNITS) else {
         return;
     };
-    let Some((name, dot)) = beat_name(next) else {
+    let Some((name, dot)) = duration_for_units(next) else {
         return;
     };
     // 就地更新：保持顺序，且 `raw` 追加 `-` 便于界面回显
@@ -545,7 +548,11 @@ mod tests {
             (3, "十六分", true),
             (2, "十六分", false),
         ] {
-            assert_eq!(beat_name(units), Some((name, dotted)), "units={units}");
+            assert_eq!(
+                duration_for_units(units),
+                Some((name, dotted)),
+                "units={units}"
+            );
             assert_eq!(units_of(name, dotted), Some(units), "{name}/{dotted}");
         }
     }
@@ -559,7 +566,7 @@ mod tests {
     ///
     /// 第一版测试写了 `("全", true, 6.0)` 并失败。查下去发现两边约定本就不同：
     ///   - TS `durationToBeats("全", true)` 返回 6（4 × 1.5）
-    ///   - Rust `units_of` 拒绝 48 单位，理由写在 `beat_name` 的注释里
+    ///   - Rust `units_of` 拒绝 48 单位，理由写在 `duration_for_units` 的注释里
     ///
     /// 以 Rust 为准，依据是**界面到不了那里**：
     /// `apps/web/src/lib/duration-drag.ts` 的 `DURATION_LADDER` 只有 8 档，
@@ -630,7 +637,7 @@ mod tests {
                     (beats * UNITS_PER_BEAT - f64::from(units)).abs() < 1e-9,
                     "{name}/{dotted}：{beats} 拍 × {UNITS_PER_BEAT} ≠ {units} 单位"
                 );
-                assert_eq!(beat_name(units), Some((name, dotted)));
+                assert_eq!(duration_for_units(units), Some((name, dotted)));
             }
         }
     }

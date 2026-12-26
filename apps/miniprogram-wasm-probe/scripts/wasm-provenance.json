@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:ff0dff15efee2e4f47ab6327b2c1ef651f542bce9f5927e9da16855d5ea46911",
+  "sourceFingerprint": "sha256:b5bbbe2e7acd3ac27af41a8049b566e0caf5abffa3bd96a0025899d38378cbd4",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",
@@ -50,8 +50,8 @@
     "crates/taiyin-core/src/wav.rs"
   ],
   "wasm": {
-    "bytes": 852827,
-    "sha256": "882252366f3859bf22ea16fef20dbdfba02a525ce36b5ace23ab0a7ab439beb6"
+    "bytes": 853642,
+    "sha256": "8d3cf981771a448eaad178001919b6db33673ce11b07f8d1773cda152d7091d4"
   },
   "glue": {
     "bytes": 73256,
