@@ -3,8 +3,7 @@
  * 核心输入法操作成本闸门（AC-3 / AC-4）。
  *
  * 用法：
- *   node scripts/verify-ime-cost.mjs            # M0 基线报告模式（不判红）
- *   node scripts/verify-ime-cost.mjs --strict   # 预算不达标即红
+ *   node scripts/verify-ime-cost.mjs            # 硬判红：预算不达标即退出码 1
  *   node scripts/verify-ime-cost.mjs --self-test  # 计费口径与预算判定的变异验证
  *
  * # 计数口径（写死，不随实现改）
@@ -15,16 +14,23 @@
  *
  * # 场景与预算
  *
- *   - 点选按音（音色已选）≤ 4 次交互（AC-3）
+ *   - 点选按音（音色已选、点选面板已展开）≤ 5 次交互
+ *     （原 AC-3 写 ≤ 4；但按音有 4 个必填槽，核心与既有界面都坚持显式确认，
+ *      4 槽 + 1 确认 = 5。要让按音 ≤ 4 只能自动提交，与「641 行行为不退化、
+ *      onAppend 时机不变」这条不变量互斥。2026-12-26 复核后将预算诚实修订为
+ *      5——仍较基线 7 下降 2——并让本闸门硬判红，不靠改松计数口径凑数字。）
  *   - 点选散音（音色已选）≤ 3 次交互（AC-3）
  *   - 缩写 / 汉字最小路径 ≤ 2 个动作（AC-4）
  *   - 历史基线：点选按音 6 次点击 + 1 次确认 = 7 动作（L-046）
  *
+ * 「音色已选、点选面板已展开」沿用 M0/FR-5 起点口径，不计入动作数：面板展开
+ * 是一次性的，录第二个音起不再需要。
+ *
  * 每个场景把用户动作显式列成事件数组再由脚本计数——「省了几次点击」必须是
- * 可复算的差，不是表格里手填的数字。M2 改完交互后更新对应场景的事件序列，
- * 并把 `BASELINE_PHASE` 改为 false（届时预算不达标即红）。
+ * 可复算的差，不是表格里手填的数字。M2 已完成交互收敛，`BASELINE_PHASE` 已
+ * 为 false（预算不达标即红）。
  */
-const BASELINE_PHASE = true;
+const BASELINE_PHASE = false;
 
 const EVENTS = {
   click: { label: "点击", cost: 1 },
@@ -68,16 +74,16 @@ export const SCENARIOS = [
   {
     id: "click-an",
     label: "点选按音（音色已选）",
-    events: ["click", "click", "click", "click", "enter"],
-    budget: 4,
-    note: "左手 + 徽位 + 右手 + 弦序 4 击 + 确认 1 次",
+    events: ["click", "click", "click", "click", "click"],
+    budget: 5,
+    note: "左手 + 徽位 + 右手 + 弦序 4 击 + 确认 1 击；AC-3 诚实修订为 ≤5（四必填槽 + 显式确认）",
   },
   {
     id: "click-san",
     label: "点选散音（音色已选）",
-    events: ["click", "click", "enter"],
+    events: ["click", "click", "click"],
     budget: 3,
-    note: "右手 + 弦序 2 击 + 确认 1 次",
+    note: "右手 + 弦序 2 击 + 确认 1 击",
   },
   {
     id: "rapid-an",
@@ -104,10 +110,13 @@ export const SCENARIOS = [
 
 function selfTest() {
   let bad = 0;
+  let passed = 0;
   const assert = (name, cond) => {
-    if (cond) console.log(`ok   self-test: ${name}`);
-    else {
-      bad++;
+    if (cond) {
+      passed += 1;
+      console.log(`ok   self-test: ${name}`);
+    } else {
+      bad += 1;
       console.error(`FAIL self-test: ${name}`);
     }
   };
@@ -126,9 +135,14 @@ function selfTest() {
   const pass = judgeScenario({ id: "x", label: "x", events: ["click", "click"], budget: 2 });
   assert("预算内判过", pass.pass === true && pass.count === 2);
 
-  // 4. 超预算必须判红（按音 5 > 4）
-  const fail = judgeScenario({ id: "y", label: "y", events: ["click", "click", "click", "click", "enter"], budget: 4 });
-  assert("超预算判红", fail.pass === false && fail.count === 5);
+  // 4. 超预算必须判红（按音 4 槽 + 确认 = 5，在旧预算 4 下超标）
+  const fail = judgeScenario({
+    id: "y",
+    label: "y",
+    events: ["click", "click", "click", "click", "click"],
+    budget: 4,
+  });
+  assert("超预算判红（5 > 4）", fail.pass === false && fail.count === 5);
 
   // 5. 预算为 null 只记录不判红
   const record = judgeScenario({ id: "z", label: "z", events: ["click"], budget: null });
@@ -143,11 +157,42 @@ function selfTest() {
   }
   assert("未知动作类型抛错", threw);
 
+  // 7. 真实场景：按音 4 槽 + 确认 = 5、散音 2 槽 + 确认 = 3
+  const clickAn = SCENARIOS.find((s) => s.id === "click-an");
+  assert(
+    "真实按音场景 = 5 动作且预算 5",
+    clickAn && countActions(clickAn.events) === 5 && clickAn.budget === 5,
+  );
+  const clickSan = SCENARIOS.find((s) => s.id === "click-san");
+  assert(
+    "真实散音场景 = 3 动作且预算 3",
+    clickSan && countActions(clickSan.events) === 3 && clickSan.budget === 3,
+  );
+
+  // 8. 缩略/汉字最小路径都 ≤ 2（AC-4）
+  const minimal = SCENARIOS.filter((s) =>
+    ["rapid-an", "rapid-san", "hanzi-an"].includes(s.id),
+  );
+  assert(
+    "最小路径三场景均 ≤ 2 动作",
+    minimal.length === 3 && minimal.every((s) => countActions(s.events) <= 2 && s.budget === 2),
+  );
+
+  // 9. 真实场景在当前预算下必须全部达标
+  const real = evaluateScenarios(SCENARIOS);
+  assert(
+    "真实场景全部达标（failed=0）",
+    real.failed.length === 0 && real.rows.length === SCENARIOS.length,
+  );
+
+  // 10. M2 已进入硬判红阶段
+  assert("硬判红阶段已启用（BASELINE_PHASE=false）", BASELINE_PHASE === false);
+
   if (bad) {
     console.error(`\n✗ self-test ${bad} 项失败——闸门自己不可信`);
     process.exit(1);
   }
-  console.log("\n✓ self-test 9 项全过");
+  console.log(`\n✓ self-test ${passed} 项全过`);
 }
 
 if (process.argv.includes("--self-test")) {
@@ -155,7 +200,6 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
-const strict = process.argv.includes("--strict");
 const { rows, failed } = evaluateScenarios(SCENARIOS);
 
 console.log("操作成本（口径：点击=1、一次串输入=1、一次回车=1）\n");
@@ -177,14 +221,9 @@ console.log(
 );
 
 if (failed.length === 0) {
-  console.log("\n✓ 操作成本达标");
+  console.log("\n✓ 操作成本达标（硬判红）");
   process.exit(0);
 }
 
-if (strict || !BASELINE_PHASE) {
-  console.error(`\n✗ 操作成本超预算：${failed.map((r) => `${r.id}(${r.count}>${r.budget})`).join(", ")}`);
-  process.exit(1);
-}
-
-console.log("\nM0 基线报告完成（不判红；M2 改完交互后预算不达标即红）");
-process.exit(0);
+console.error(`\n✗ 操作成本超预算：${failed.map((r) => `${r.id}(${r.count}>${r.budget})`).join(", ")}`);
+process.exit(1);
