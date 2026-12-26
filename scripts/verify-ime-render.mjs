@@ -5,10 +5,15 @@
  * 用法：
  *   node scripts/verify-ime-render.mjs                  # 判红闸门（默认硬判，退出码 1）
  *   node scripts/verify-ime-render.mjs --strict         # 同义显式写法（历史口径）
- *   node scripts/verify-ime-render.mjs --json out.json  # 双端输出 JSON 以便比对
+ *   node scripts/verify-ime-render.mjs --json out.json  # 输出本次度量 JSON（平台/判定/健康度）
  *   node scripts/verify-ime-render.mjs --url http://127.0.0.1:3000/  # 在真实页面上量
  *   node scripts/verify-ime-render.mjs --compare a.json b.json       # 比对两端读数
  *   node scripts/verify-ime-render.mjs --self-test      # 变异验证闸门自身
+ *
+ * 跨平台基线：`scripts/fixtures/ime-render-macos.json` 是 macOS 真浏览器采集的黄金集读数；
+ * CI Linux 用同一份黄金集再量一次后 `--compare`，两端判定一致率必须 100%、判红溢宽 0，
+ * 不一致或任意一端有判红溢宽即退出码 1。重新采集（在 macOS 上）：
+ *   node scripts/verify-ime-render.mjs --json scripts/fixtures/ime-render-macos.json
  *
  * 判据（`renderHealthPass`，全绿才放行）：
  *   - 对黄金集每个合法谱字，先按渲染决策判走字体（Font）还是 SVG 降级（Svg）；
@@ -24,9 +29,9 @@
  *   - 环境不可用（无浏览器、无 WASM、无字体）→ 退出码 2，不与「谱有问题」混淆；
  *   - 两端（macOS / CI Linux）分别输出 JSON，再比对 surface / overflow / verdict。
  *
- * 决策来源：优先读核心 `ime_render_plan`（WASM）。仅当那份 WASM 还没导出它时，
- * 退回前端 `JianziBlock` 的 `needsSvg` 规则副本并在输出里标 `decisionSource`——
- * 副本会漂移，所以退回这件事必须打印出来而不是静默发生。
+ * 决策来源：只读核心 `ime_render_plan`（WASM），判据单一来源在
+ * `crates/taiyin-core/src/ime/render.rs`。WASM 缺这个导出即退出码 2（环境问题，
+ * 不是绿），脚本里不保留 `needsSvg` 规则副本。
  */
 import { createRequire } from "node:module";
 import {
@@ -92,8 +97,8 @@ const FONT_SIZE = 100;
 const RENDER_FONT =
   '"WangJiJianZiPuKaiTi", "KaiTi", "STKaiti", "Ma Shan Zheng", "Noto Serif SC", serif';
 
-/** 前端 `JianziBlock.needsSvg` 的现行两类降级判据（M0 基线副本，M3 后由核心计划替代）。 */
-export function decideSurface(state) {
+/** 仅自测夹具：给 evaluateRender 喂受控输入用，不是生产判据（生产只认核心 `ime_render_plan`）。 */
+function fixtureDecide(state) {
   const ra = state.rightAction ?? "";
   const hui = state.hui ?? "";
   if (hui === "十三" && state.fen !== null && state.fen !== undefined) {
@@ -324,6 +329,43 @@ export function compareRuns(a, b) {
   };
 }
 
+/**
+ * 跨平台闸门：两端不仅要逐条判定一致，还各自必须是健康读数——
+ * 核心计划来源、字体加载成功、评全、零占位、零度量失败、零判红溢宽。
+ * 只比 `compareRuns` 会放过「两端一样坏」和「两端都空」的假绿。
+ */
+export function compareGate(a, b) {
+  const result = compareRuns(a, b);
+  const problems = [];
+  if (!Array.isArray(a?.entries) || !Array.isArray(b?.entries)) {
+    problems.push("比对输入缺少 entries");
+  }
+  if (result.total === 0) problems.push("比对样本为空（0 条）");
+  for (const m of result.mismatches) problems.push(`${m.id} ${m.reason}`);
+  for (const [label, run] of [["A", a], ["B", b]]) {
+    if (run?.decisionSource !== "core-render-plan") {
+      problems.push(`${label} 端判定来源不是 core-render-plan（${run?.decisionSource ?? "缺失"}）`);
+    }
+    if (run?.fontLoaded !== true) problems.push(`${label} 端字体未加载成功`);
+    if (run?.blockingOverflowCount !== 0) {
+      problems.push(`${label} 端判红溢宽不是 0（${run?.blockingOverflowCount ?? "缺失"}）`);
+    }
+    if (run?.measureFailedCount !== 0) {
+      problems.push(`${label} 端度量失败不是 0（${run?.measureFailedCount ?? "缺失"}）`);
+    }
+    if (run?.placeholderCount !== 0) {
+      problems.push(`${label} 端占位字形不是 0（${run?.placeholderCount ?? "缺失"}）`);
+    }
+    if (Array.isArray(run?.failures) && run.failures.length > 0) {
+      problems.push(`${label} 端决策/度量失败 ${run.failures.length} 条`);
+    }
+    if (run?.evaluated !== run?.total) {
+      problems.push(`${label} 端未评全：${run?.evaluated ?? "缺失"}/${run?.total ?? "缺失"}`);
+    }
+  }
+  return { result, problems };
+}
+
 function selfTest() {
   let bad = 0;
   let ran = 0;
@@ -360,18 +402,18 @@ function selfTest() {
 
   // 1. 规则真值表：两类 Svg、其余 Font（含旧存档 slide=undefined、十三无分位）
   assert(
-    "决策真值表（十三+分位 / 抹+走手 / 其余字体）",
-    decideSurface(fontEntry.state).surface === "Font" &&
-      decideSurface(slideMo.state).reason === "MoWithSlide" &&
-      decideSurface(hui13.state).reason === "Hui13WithFen" &&
-      decideSurface({ ...hui13.state, fen: null }).surface === "Font" &&
-      decideSurface({ ...slideMo.state, slide: undefined }).surface === "Font" &&
-      decideSurface({ ...slideMo.state, rightAction: "勹" }).surface === "Font",
+    "评估器真值表（夹具决策：十三+分位 / 抹+走手 / 其余字体）",
+    fixtureDecide(fontEntry.state).surface === "Font" &&
+      fixtureDecide(slideMo.state).reason === "MoWithSlide" &&
+      fixtureDecide(hui13.state).reason === "Hui13WithFen" &&
+      fixtureDecide({ ...hui13.state, fen: null }).surface === "Font" &&
+      fixtureDecide({ ...slideMo.state, slide: undefined }).surface === "Font" &&
+      fixtureDecide({ ...slideMo.state, rightAction: "勹" }).surface === "Font",
   );
 
   // 2. 全部合格且无溢出 → 不误报
   const ok = evaluateRender([fontEntry, slideMo, hui13], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: (e) => (e.id === "S-001" ? 1 : 1.5),
   });
   assert(
@@ -382,14 +424,14 @@ function selfTest() {
 
   // 3. Font 样本超 1.05em → 必须计入溢出
   const over = evaluateRender([fontEntry], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 1.5,
   });
   assert("字体表面溢宽被计数", over.overflowCount === 1 && over.rows[0].overflow === true);
 
   // 4. Svg 样本字体再宽也不计 overflow（只记 fontOverflow 佐证）
   const svgOnly = evaluateRender([slideMo], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 2.0,
   });
   assert(
@@ -399,7 +441,7 @@ function selfTest() {
 
   // 5. 度量抛错 → 记录失败，不静默通过
   const thrown = evaluateRender([fontEntry], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => {
       throw new Error("font not ready");
     },
@@ -447,7 +489,7 @@ function selfTest() {
   // 8. 字体分支量到 3.8em → 判「占位字形」，不是「溢宽」，且健康判据必须红。
   //    这是 2026-12 之前最缺的一档：替身字形被当成普通超宽，退给了错的人。
   const placeholder = evaluateRender([fontEntry], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 3.8,
   });
   assert(
@@ -464,7 +506,7 @@ function selfTest() {
 
   // 9. 1.05 与 2.0 之间仍是「溢宽」，不许被占位档吞掉。
   const inBetween = evaluateRender([fontEntry], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 1.4,
   });
   assert(
@@ -474,7 +516,7 @@ function selfTest() {
 
   // 10. Svg 分支再宽也不判占位：那条路不靠字体，宽度只是降级佐证。
   const svgWide = evaluateRender([slideMo], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 3.8,
   });
   assert(
@@ -487,7 +529,7 @@ function selfTest() {
 
   // 11. 度量失败要留一行 measure_failed，并让健康判据红。
   const failed = evaluateRender([fontEntry, slideMo], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: (e) => (e.id === "S-001" ? Number.NaN : 1),
   });
   assert(
@@ -501,7 +543,7 @@ function selfTest() {
 
   // 12. 全合格才放行；字体没加载成功一律不放行。
   const healthy = evaluateRender([fontEntry, slideMo], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: (e) => (e.id === "S-001" ? 1 : 3.8),
   });
   assert(
@@ -531,11 +573,11 @@ function selfTest() {
     },
   };
   const tailWide = evaluateRender([tailSlide], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 1.25,
   });
   const inlineWide = evaluateRender([{ ...tailSlide, state: { ...tailSlide.state, slide: "绰" } }], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 1.25,
   });
   assert(
@@ -552,7 +594,7 @@ function selfTest() {
 
   // 15. 超出上限（>1.3em）说明不是这一类，豁免必须失效。
   const tailTooWide = evaluateRender([tailSlide], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 1.5,
   });
   assert(
@@ -563,7 +605,7 @@ function selfTest() {
 
   // 16. 豁免只吃「溢宽」一档：字尾记号量到 3.8em 是替身字形，照旧红。
   const tailPlaceholder = evaluateRender([tailSlide], {
-    decide: decideSurface,
+    decide: fixtureDecide,
     measure: () => 3.8,
   });
   assert(
@@ -609,6 +651,50 @@ function selfTest() {
     acctProblems.length === 1 &&
       acctProblems[0].includes("MysteryDegrade") &&
       renderHealthPass(unaccounted, { fontLoaded: true }) === false,
+  );
+
+  // 20-23. 跨平台闸门：只比 compareRuns 会放过「两端一样坏」或「两端都空」。
+  const goodRun = {
+    decisionSource: "core-render-plan",
+    fontLoaded: true,
+    total: 1,
+    evaluated: 1,
+    blockingOverflowCount: 0,
+    measureFailedCount: 0,
+    placeholderCount: 0,
+    failures: [],
+    entries: [
+      { id: "A", surface: "Font", overflow: false, em: 1, verdict: "healthy", waived: false },
+    ],
+  };
+  const goodGate = compareGate(goodRun, goodRun);
+  assert(
+    "跨平台闸门：健康双端一致判过",
+    goodGate.problems.length === 0 && goodGate.result.rate === 1,
+  );
+  const overRun = {
+    ...goodRun,
+    blockingOverflowCount: 1,
+    entries: [
+      { id: "A", surface: "Font", overflow: true, em: 1.2, verdict: "overflow", waived: false },
+    ],
+  };
+  const overGate = compareGate(overRun, overRun);
+  assert(
+    "跨平台闸门：两端同有判红溢宽仍被拒（溢出须 0）",
+    overGate.problems.some((p) => p.includes("判红溢宽")),
+  );
+  const emptyRun = { ...goodRun, total: 0, evaluated: 0, entries: [] };
+  const emptyGate = compareGate(emptyRun, emptyRun);
+  assert(
+    "跨平台闸门：空样本不假绿",
+    emptyGate.problems.some((p) => p.includes("样本为空")),
+  );
+  const legacyRun = { ...goodRun, decisionSource: "frontend-needsSvg" };
+  const legacyGate = compareGate(legacyRun, legacyRun);
+  assert(
+    "跨平台闸门：非核心判据来源被拒",
+    legacyGate.problems.some((p) => p.includes("判定来源")),
   );
 
   if (bad) {
@@ -779,22 +865,27 @@ async function main() {
     }
     const a = JSON.parse(readFileSync(resolve(process.cwd(), aPath), "utf8"));
     const b = JSON.parse(readFileSync(resolve(process.cwd(), bPath), "utf8"));
-    const result = compareRuns(a, b);
+    const { result, problems } = compareGate(a, b);
     console.log(`比对：${aPath} ↔ ${bPath}`);
+    console.log(
+      `平台：${a.platform ?? "?"}/${a.arch ?? "?"} ↔ ${b.platform ?? "?"}/${b.arch ?? "?"}`,
+    );
+    console.log(
+      `判定来源：${a.decisionSource ?? "缺失"} ↔ ${b.decisionSource ?? "缺失"}`,
+    );
     console.log(`两端判定一致率：${(result.rate * 100).toFixed(1)}% (${result.consistent}/${result.total})`);
-    if (result.mismatches.length > 0) {
-      console.log(`\n不一致明细（前 20 条，共 ${result.mismatches.length} 条）：`);
-      for (const m of result.mismatches.slice(0, 20)) {
-        console.log(`  ${m.id} ${m.reason}`);
-      }
-    }
-    if (result.mismatches.length === 0) {
-      console.log("\n✓ 两端判定一致");
+    console.log(
+      `判红溢宽：A ${a.blockingOverflowCount ?? "缺失"} / B ${b.blockingOverflowCount ?? "缺失"}`,
+    );
+    if (problems.length === 0) {
+      console.log("\n✓ 两端判定一致、判红溢宽为 0");
       return 0;
     }
+    console.log(`\n闸门问题（共 ${problems.length} 条，前 20 条）：`);
+    for (const p of problems.slice(0, 20)) console.log(`  ${p}`);
     // 一致率不判红的话，`compareRuns` 里那条 verdict 比对就是摆设：
     // 两端都报「超宽」但一端其实是替身字形，正是最需要红的一次。
-    console.error("\n✗ 两端判定不一致（同一条谱字在两端走的路或读出的状态不同）");
+    console.error("\n✗ 跨平台比对不通过（判定不一致，或任一端不是健康的核心计划读数）");
     if (args.strict) console.error("  （--strict 为显式同义写法，默认即硬判红）");
     return 1;
   }
@@ -805,7 +896,10 @@ async function main() {
   }
   const golden = JSON.parse(readFileSync(GOLDEN_PATH, "utf8"));
   const mod = await loadWasm();
-  const hasPlan = typeof mod.ime_render_plan === "function";
+  if (typeof mod.ime_render_plan !== "function") {
+    console.error("✗ 核心未导出 ime_render_plan：渲染判据只认核心，先跑 just build-wasm");
+    return 2;
+  }
   const decode = (raw) => JSON.parse(raw);
   const fontTexts = golden.valid.map((entry) => {
     const state = entry.state.toneType === "泛" ? { ...entry.state, toneType: null } : entry.state;
@@ -820,13 +914,11 @@ async function main() {
     return 2;
   }
 
-  const decide = hasPlan
-    ? (state) => {
-        const out = decode(mod.ime_render_plan(JSON.stringify({ state })));
-        if (!out.ok) throw new Error(`ime_render_plan 被拒：${out.error?.code} ${out.error?.message}`);
-        return out.plan;
-      }
-    : decideSurface;
+  const decide = (state) => {
+    const out = decode(mod.ime_render_plan(JSON.stringify({ state })));
+    if (!out.ok) throw new Error(`ime_render_plan 被拒：${out.error?.code} ${out.error?.message}`);
+    return out.plan;
+  };
 
   const byId = new Map(golden.valid.map((entry, i) => [entry.id, measured.widths[i]]));
   const result = evaluateRender(golden.valid, {
@@ -838,10 +930,7 @@ async function main() {
     },
   });
 
-  const modeLabel = hasPlan
-    ? "核心 render_plan"
-    : "前端 needsSvg 规则副本（核心未导出 ime_render_plan）";
-  console.log(`模式：${modeLabel}`);
+  console.log("模式：核心 render_plan");
   console.log(`字体：${FONT_PATH}`);
   console.log(`页面：${args.url ?? "离线真 DOM（与 JianziBlock 同结构同字体）"}`);
   console.log(`字体加载：${measured.fontLoaded ? "成功" : "失败"}`);
@@ -901,7 +990,7 @@ async function main() {
       generatedAt: new Date().toISOString(),
       platform: platform(),
       arch: arch(),
-      decisionSource: hasPlan ? "core-render-plan" : "frontend-needsSvg",
+      decisionSource: "core-render-plan",
       fontLoaded: measured.fontLoaded,
       overflowEm: result.overflowEm,
       placeholderEm: result.placeholderEm ?? PLACEHOLDER_EM,

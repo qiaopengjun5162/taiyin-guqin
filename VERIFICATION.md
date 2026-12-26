@@ -121,7 +121,7 @@
 | AC-1 三路径往返 | **100.0% (111/111)**（2026-12-24 黄金集扩真实曲后复测，见 §3.5） | `node scripts/verify-ime.mjs`（严格闸门） |
 | AC-2 误输拒绝 | **100.0% (9/9)** | 同上（非法集全部命中 `expectedBlock`） |
 | HTTP 契约夹具 | **4 passed** | `cargo test -p taiyin-core --test ime_http_contract_fixture` |
-| 跨平台字形（核心计划模式） | Font 109 / Svg 2；溢宽 1（V-051「大九勾四吟」1.25em；2026-12-24 起按「字尾吟猱 ≤1.3em」豁免并逐条打印，见 §3.5） | `node scripts/verify-ime-render.mjs` |
+| 跨平台字形（核心计划模式 + 基线比对） | Font 109 / Svg 2；判红溢宽 0（V-051「大九勾四吟」1.25em 按字尾吟猱 ≤1.3em 豁免并逐条打印，见 §3.5/§3.7）；macOS 基线 ↔ 本机 **100% (111/111)** | `just verify-ime-render` |
 | WASM 导出面 | **75**（新增 6 个 `ime_*`） | `node scripts/verify-wasm-exports.mjs` |
 | WASM 体积 | **768,861 B**；旧基线 651,892 B → **+17.95%** | `node scripts/verify-wasm-budget.mjs` |
 
@@ -171,8 +171,9 @@
 | 减字黄金集（派生数据） | **111 合法 / 9 非法**；来源 = 示例曲谱 27 + 真实琴曲 34 + 字典 59 + 构造 4 | `node scripts/gen-ime-golden.mjs` |
 | 黄金集对账 | 逐字节一致 → **EXIT 0**；手改一条 → 结构化 diff + EXIT 1 | `node scripts/gen-ime-golden.mjs --check` |
 | 黄金集覆盖断言 | 需求集 156 个状态（去重 52 条）**全部 ∈ golden.valid**，缺一条即红 | 同 `gen-ime-golden.mjs`（生成时自证） |
-| 渲染健康自测 | **21 项全过**（含 Svg 降级问责：与 `RenderReason.ts` 同源、未登记 reason 拒收、why/liftWhen 非空） | `node scripts/verify-ime-render.mjs --self-test` |
-| 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs` |
+| 渲染健康自测 | **25 项全过**（含 Svg 降级问责：与 `RenderReason.ts` 同源、未登记 reason 拒收、why/liftWhen 非空；跨平台闸门 4 项：健康双端一致、两端同坏仍拒、空样本不假绿、非核心判据来源被拒） | `node scripts/verify-ime-render.mjs --self-test` |
+| 渲染健康闸门 | Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0 → **EXIT 0**；判定只读核心 `ime_render_plan`，无前端 `needsSvg` 副本 | `node scripts/verify-ime-render.mjs` |
+| 跨平台基线比对 | 同读黄金集逐条比 surface/verdict/豁免（两端都须核心计划、字体加载成功、评全、零占位/零度量失败/零判红溢宽）；macOS 基线实跑 **100% (111/111)**、判红溢宽 0 → **EXIT 0** | `node scripts/verify-ime-render.mjs --json out.json && --compare scripts/fixtures/ime-render-macos.json out.json` |
 | SVG 路径结构（源数据） | 两份共 **106 条**（svg-paths 77 / qiji 29）· **466 子路径**全闭合（286+180）· 最短边 4.00 · 最小面积 2.00 · bbox 最大差 1.71（mod_ji，容差 2）；12 项判据全过，自测 **10/10** | `node scripts/verify-svg-structure.mjs --self-test && node scripts/verify-svg-structure.mjs` |
 | 前端全量 | **1754 passed / 133 文件**；覆盖率 92.04 / 84.94 / 93.54 / 94.84（阈值 91 / 84 / 92 / 94） | `pnpm test:coverage` |
 | 核心行覆盖率 | TOTAL **94.98%**（`musicxml.rs` 95.20%），阈值 75% | `cargo llvm-cov nextest -p taiyin-core --lib --fail-under-lines 75` |
@@ -264,6 +265,37 @@
 确实丢失（id 重建为 `structured-N`、lianmei 不出现），未声明字段不允许漂移。变异验证：删除 lossy
 理由检查 → 自测红「lossy 理由为空白」；删除 lianmei 实际丢失检查 → 自测红（原因为被超集键检查
 顺带拦住，已把自测改为逐条核对失败原因片段，防止「被别的断言拦住也算过」的假绿）；还原 → 18/18 全过、实跑 EXIT 0。
+
+### 3.7 渲染单一来源与跨平台基线（2026-12-26 实测，可复现）
+
+| 指标 | 结果 | 复现命令 |
+| --- | --- | --- |
+| 全量 precommit | Rust **691 passed / 0 skipped**（2 个二进制）；前端 **1893 passed / 142 文件**；tsc / eslint / gen_types 全过 | `just precommit` |
+| 前端覆盖率 | 语句 **92.59%**（5963/6440）/ 分支 **85.43%**（4125/4828）/ 函数 **94.25%**（1477/1567）/ 行 **95.27%**（5400/5668），全部高于阈值（91/84/92/94） | `pnpm --filter web test:coverage` |
+| 契约闸门 | `verify-contracts` 全绿（13 道；`verify-agent-docs` 自测 **10/10**，两条策略锚点绑 `render.rs`；`verify-text-identity` 370 文件无违规） | `just verify-contracts` |
+| 组件读计划测试 | 新增 `jianzi-block-plan.test.tsx` **5/5**；与既有 `jianzi-block.test.tsx` 17 条合计 **22/22**（真 WASM） | `pnpm --filter web exec vitest run src/components/__tests__/jianzi-block.test.tsx src/components/__tests__/jianzi-block-plan.test.tsx` |
+| 跨平台字形度量 | **25 项自测全过**；黄金集 111 条：Font 109 / Svg 2；healthy 110 / placeholder_hit 0 / overflow 1（豁免 V-051）/ measure_failed 0；判红溢宽 0 | `just verify-ime-render` |
+| 跨平台基线比对 | macOS 基线 `scripts/fixtures/ime-render-macos.json`（darwin/arm64，35,513 B）↔ 本机重跑：**100% (111/111)**、判红溢宽 A 0 / B 0 → EXIT 0 | `node scripts/verify-ime-render.mjs --compare scripts/fixtures/ime-render-macos.json /tmp/ime-render-local.json` |
+| 真浏览器回归 | 手机可用性 AC-5 **10/10**（390×844 横溢 0 / 最小可点 44×44 / 录入成功）；IME 三路径 **111/111**、误输 **9/9**、成本预算 5/5 | `just verify-ime` |
+| CI 接线 | web job：`--self-test` → `--json /tmp/ime-render-linux.json` → `--compare scripts/fixtures/ime-render-macos.json …`；Linux 一致率须 100%、判红溢宽 0，否则红 | 见 `.github/workflows/build.yml` |
+
+**M3 改了什么**：`JianziBlock` 删除本地 `needsSvg`，只按 `ime.renderPlan(state)` 选字体 / SVG 分支；
+状态按稳定 key（过滤 null/undefined、字段名排序）记忆化，上限 512；**WASM 未就绪时的字体回退不入缓存**
+（否则就绪后同一状态永远命中旧回退，见台账 L-062）。`verify-ime-render.mjs` 去掉 `needsSvg` 回退副本，
+缺 `ime_render_plan` 导出直接退出码 2；`--compare` 改用 `compareGate`：除逐条一致外，两端还须
+`decisionSource === "core-render-plan"`、字体加载成功、评全、零占位/零度量失败/零判红溢宽，空样本不假绿。
+CLAUDE.md 的两类判据声明与 `verify-agent-docs.mjs` 锚点同改指 `crates/taiyin-core/src/ime/render.rs`。
+`just ci` 保持离线全量（不含浏览器闸门，与 `verify-ime-mobile` 同一惯例）；跨平台闸门在 CI web job 独立运行。
+
+**变异验证（改坏→红→还原→绿，均已恢复）**：
+
+| 变异 | 触发的测试 / 闸门 |
+| --- | --- |
+| `JianziBlock` 的 SVG 分支短路（`if (false && renderPlanFor(state)…)`） | 两文件 **7 failed / 15 passed**：计划覆盖 4 条 + 真 SVG 3 条红；还原 22/22 绿 |
+| `renderPlanFor` 去掉未就绪守卫（回退 Font 写入缓存） | `未就绪时的字体回退不入缓存` 红：`expected vi.fn() to be called 2 times, but got 1 times`；还原 22/22 绿 |
+| 核心删除「十三徽 + 分位」条件 | `truth_table_matches_two_conditions` 红（`left: (Font, Default) right: (Svg, Hui13WithFen)`）；`verify-agent-docs` 红 1 条（策略锚点在源码中缺失） |
+| 核心删除「抹 / 木 + 走手音」条件 | `truth_table_matches_two_conditions` 红（`left: (Font, Default) right: (Svg, MoWithSlide)`）；`verify-agent-docs` 红 1 条 |
+| 核心新增第三类（泛音走 Svg，复用 `MoWithSlide` 原因） | Rust 单测仍绿；重建 WASM 后渲染健康闸门本身绿（Font 89 / Svg 22），但跨平台基线比对红：**82.0% (91/111)**，20 条 `surface 不一致：Font vs Svg`（V-092…）；还原重建后产物 sha256 与变异前一致、闸门复绿 111/111 |
 
 ## 4. 快速确认协议（Quick-Confirm Protocol）
 

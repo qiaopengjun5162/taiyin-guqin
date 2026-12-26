@@ -133,8 +133,9 @@ function GlyphSVG({ d, bbox, stretch = false }: { d: string; bbox: BBox; stretch
  *
  * 完全绕过字体 GSUB，用积木式 SVG path 手动装配减字布局。
  *
- * 降级条件（由 JianziBlock 父组件判定）：
- *   toneType === "泛" || ["打", "摘"].includes(rightAction)
+ * 降级条件（唯一来源是核心 `ime::render::render_plan`，`JianziBlock` 只按计划选分支）：
+ *   仅两类——十三徽接分位（Hui13WithFen）；「抹 / 木」+ 走手音（MoWithSlide）。
+ *   其余（含泛音、打/摘/擘、十一十二徽）都走字体整字。
  */
 export function SvgJianziBlock({
   state,

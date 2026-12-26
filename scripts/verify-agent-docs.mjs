@@ -135,7 +135,7 @@ export function check(files, sources = null) {
   // 可核验策略锚点（吸收自 assay 的 check-invariants：声明必须有活凭据）。
   // CLAUDE.md 里「SVG 降级条件」这条策略曾 drift 成旧版「泛音或打摘丁倽」，
   // 而真实实现早已收窄到「十三徽+分位 / 抹+走手音」——散文写错没有任何信号。
-  // 这里把该声明绑到 jianzi-block.tsx 的 needsSvg 源码分支，声明或实现任一漂移即红。
+  // M3 起判据单一来源在核心 render.rs；锚点绑到核心判据分支，声明或实现任一漂移即红。
   addPolicyAnchors(truth, add, sources);
 
   return { checks, failures: checks.filter((c) => !c.ok) };
@@ -146,18 +146,19 @@ export function check(files, sources = null) {
  * 只放「会漂移且漂移代价高」的少量策略，不追求覆盖 CLAUDE.md 全部散文——
  * 全覆盖会变成新的维护负担，违背这道闸门「小而准」的定位。
  */
+const CORE_RENDER = "crates/taiyin-core/src/ime/render.rs";
 const POLICY_ANCHORS = [
   {
     name: "SVG 降级条件：十三徽+分位",
-    docToken: 'hui === "十三" && fen !== null',
-    source: "apps/web/src/components/jianzi-block.tsx",
-    sourceToken: 'hui === "十三" && state.fen !== null',
+    docToken: 'hui == Some("十三") && state.fen.is_some()',
+    source: CORE_RENDER,
+    sourceToken: 'hui == Some("十三") && state.fen.is_some()',
   },
   {
     name: "SVG 降级条件：抹/木+走手音",
-    docToken: 'Boolean(slide) && rightAction in ["抹", "木"]',
-    source: "apps/web/src/components/jianzi-block.tsx",
-    sourceToken: '(Boolean(state.slide) && (ra === "抹" || ra === "木"))',
+    docToken: 'state.slide.is_some() && matches!(right_action, "抹" | "木")',
+    source: CORE_RENDER,
+    sourceToken: 'state.slide.is_some() && matches!(right_action, "抹" | "木")',
   },
 ];
 
@@ -238,18 +239,29 @@ function selfTest() {
       files: {
         ...base,
         truth: base.truth.replace(
-          '触发条件**只有两类**：① 两字徽位「十三」接分位（`hui === "十三" && fen !== null`）；②「抹 / 木」+ 走手音（`Boolean(slide) && rightAction in ["抹", "木"]`）',
+          '触发条件**只有两类**：① 两字徽位「十三」接分位（`hui == Some("十三") && state.fen.is_some()`）；②「抹 / 木」+ 走手音（`state.slide.is_some() && matches!(right_action, "抹" | "木")`）',
           '触发条件为 `toneType === "泛"` 或 `rightAction in ["打", "摘", "丁", "倽"]`',
         ),
       },
     },
     {
-      name: "needsSvg 源码分支被改（十三徽条件丢失）",
+      name: "核心 render.rs 判据分支被改（十三徽条件丢失）",
       files: base,
       sources: {
         ...baseSources,
-        "apps/web/src/components/jianzi-block.tsx": baseSources["apps/web/src/components/jianzi-block.tsx"].replace(
-          'hui === "十三" && state.fen !== null',
+        [CORE_RENDER]: baseSources[CORE_RENDER].replace(
+          'hui == Some("十三") && state.fen.is_some()',
+          'false /* 变异：条件被删 */',
+        ),
+      },
+    },
+    {
+      name: "核心 render.rs 判据分支被改（抹/木+走手条件丢失）",
+      files: base,
+      sources: {
+        ...baseSources,
+        [CORE_RENDER]: baseSources[CORE_RENDER].replace(
+          'state.slide.is_some() && matches!(right_action, "抹" | "木")',
           'false /* 变异：条件被删 */',
         ),
       },
