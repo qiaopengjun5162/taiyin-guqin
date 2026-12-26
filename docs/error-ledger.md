@@ -1646,7 +1646,7 @@ const summary = useMemo(
 自动聚焦的语义是「我要立刻往这里打字」，代价是**把滚动位置交给浏览器**——
 用户还没读完第一屏就被送走了。需要键盘快的场景，让用户点一下（或 Tab 一次）更便宜。
 
-**已落地**：`jianzipu-keyboard.tsx` 去掉 `autoFocus`，并在原位写了原因。
+**已落地**：`jianzipu-keyboard.tsx` 去掉 `autoFocus`，并在原位写了原因。T-M2-07 已删除旧组件；现 `features/input/ime-keyboard.tsx` 同样不设 `autoFocus`，`ime-keyboard.test.tsx` 静态边界断言源码不含该词。
 
 ### L-048 · 第二套视觉语言：装饰层比作品本身更响，减字就成了背景
 

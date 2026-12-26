@@ -586,7 +586,7 @@ main[tabindex="-1"]:focus-visible {
 
 /*
  * 按下反馈。放在 @layer base 里是**故意的**：
- * jianzipu-keyboard / jianzi-dictionary 已经自带 `active:scale-95` 这类
+ * 输入法组件（features/input/*） / jianzi-dictionary 已经自带 `active:scale-95` 这类
  * 工具类，它们属于 utilities 层，一旦本规则不在层里就会盖掉那些组件
  * 自己调过的手感。放 base 层 = 只做「没写过的按钮」的默认值。
  */
