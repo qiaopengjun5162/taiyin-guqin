@@ -586,7 +586,7 @@ main[tabindex="-1"]:focus-visible {
 
 /*
  * 按下反馈。放在 @layer base 里是**故意的**：
- * jianzipu-keyboard / jianzi-dictionary 已经自带 `active:scale-95` 这类
+ * 输入法组件（features/input/*） / jianzi-dictionary 已经自带 `active:scale-95` 这类
  * 工具类，它们属于 utilities 层，一旦本规则不在层里就会盖掉那些组件
  * 自己调过的手感。放 base 层 = 只做「没写过的按钮」的默认值。
  */
@@ -822,7 +822,7 @@ html[data-motion="ready"] .ty-anatomy-badge {
  *
  * 为什么不直接把字的笔画拆开逐个落位：字体 GSUB 渲染路径下
  * 整字是一个文本节点，拆不开；能拆的只有 SVG 降级分支，
- * 而那个分支对「大九六绰挑四」本来就不该走（needsSvg 为 false）。
+ * 而那个分支对「大九六绰挑四」本来就不该走（核心 render_plan 判为 Font）。
  * 为了好看的动画把首屏样本换成一个**降级渲染器**，
  * 等于在首页展示一个与谱面不一样的字形。宁可不动笔画。
  */

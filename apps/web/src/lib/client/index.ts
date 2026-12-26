@@ -46,6 +46,7 @@
 export {
   getWasmLoadState,
   getWasmLoadError,
+  initWasmSync,
   isWasmReady,
   useWasmInit,
   type WasmLoadState,
@@ -127,6 +128,14 @@ export {
   type LianmeiGroup,
   type LianmeiRelation,
 } from "@/lib/lianmei";
+
+// ──────────────────────────────────────────────
+// 指法字形 → 可读名（点选面板按钮双行标注 / aria-label）
+//
+// 面板进程只认门面：右手按钮存字形（勹），读音（勾）由这里提供，
+// 不为了四个字的映射表在 UI 里复制一份领域数据。
+// ──────────────────────────────────────────────
+export { createEmptyState, jianziToText, rightActionName } from "@/lib/jianzi";
 
 // ──────────────────────────────────────────────
 // 连打输入（键盘盲打录谱）

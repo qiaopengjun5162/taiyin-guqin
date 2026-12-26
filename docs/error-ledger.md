@@ -1626,6 +1626,8 @@ const summary = useMemo(
 > 推论：任何「并列的模式开关」都要先回答「为什么不能让同一个入口自己判断」；
 > 答不出来就说明那是**实现的分支**，不是用户的选择。
 
+**2026-12-26 收口（T-M2-09）**：按音四必填槽（左手、徽位、右手、弦序）+ 显式确认 = 5 次交互；原 AC-3「≤4」与「四必填槽 / 显式确认 / 既有行为不退化」三条不变量互斥，不能靠自动提交偷偷改行为凑数。已把 AC-3 / FR-5 / P-3 诚实修订为按音 ≤5（仍较基线 7 下降 2），`verify-ime-cost.mjs` 改为硬判红（超预算退出码 1，自测 14 项）；真实 390×844 验收另见 `verify-ime-mobile.mjs`（13 项判定自测）与素材 `docs/articles/material/2026-12-26-成本与手机验收.md`。
+
 ### L-047 · 常驻输入框 + `autoFocus` = 页面一打开就滑走
 
 **踩坑时间**：2026-12-03，L-046 的改造**自己引入**的。
@@ -1646,7 +1648,7 @@ const summary = useMemo(
 自动聚焦的语义是「我要立刻往这里打字」，代价是**把滚动位置交给浏览器**——
 用户还没读完第一屏就被送走了。需要键盘快的场景，让用户点一下（或 Tab 一次）更便宜。
 
-**已落地**：`jianzipu-keyboard.tsx` 去掉 `autoFocus`，并在原位写了原因。
+**已落地**：`jianzipu-keyboard.tsx` 去掉 `autoFocus`，并在原位写了原因。T-M2-07 已删除旧组件；现 `features/input/ime-keyboard.tsx` 同样不设 `autoFocus`，`ime-keyboard.test.tsx` 静态边界断言源码不含该词。
 
 ### L-048 · 第二套视觉语言：装饰层比作品本身更响，减字就成了背景
 
@@ -2164,6 +2166,59 @@ jianzipu    desktop    2599   179     0            2       1.31       0  FAIL
 token 的 10.44/9.90 是拿 `#1c1b1a` 纯底算的，真实页头还有渐变纹理与 `bg-amber-900/10`
 那层芯片底色——审计脚本按合成后的 `effBg()` 实测为 4.66~5.91，比算式低，仍以实测为准。
 
+### L-062 · 渲染计划在 WASM 就绪前被缓存：回退的 Font 会盖住真实 SVG 判定
+
+| | |
+| --- | --- |
+| **识别时间** | 2026-12-26，M3「渲染单一来源」实现时预防性钉住（未上线） |
+| **症状** | 若首帧 `ime.isImeReady()` 为 false 时把 `ime.renderPlan(state)` 返回的 Font 回退结果写进缓存，就绪后同一状态命中缓存，十三徽+分位、抹/木+走手两类 Svg 降级会永久静默失效；组件本身不报错，只是个别减字退回字体渲染 |
+| **代价** | 无线上事故；真正的代价是若不写这道守卫与测试，未来一次「顺手把这行也缓存起来」就会让单一来源在缓存里固化一份旧真相 |
+
+判据在 `apps/web/src/components/jianzi-block.tsx:33-34`：`renderPlanFor` 在
+`!ime.isImeReady()` 时直接返回 `ime.renderPlan(state)`，**不写缓存**；只有就绪后
+才按 `stateKey(state)` 写入 512 条 FIFO 的 `renderPlanCache`。就绪后同一状态再次
+调用会真正调用核心并渲染 SVG。
+
+| 手段 | 做法 |
+| --- | --- |
+| 单测钉住时序 | `apps/web/src/components/__tests__/jianzi-block-plan.test.tsx:91` 第 4 条：mock 未就绪先渲染一次（Font 回退），再切就绪渲染同一状态，断言核心 `renderPlan` 被调用 2 次、第二次渲染出 SVG、未就绪结果未入缓存 |
+| 变异验证（M2） | 去掉 `!ime.isImeReady()` 守卫（让未就绪也写缓存）→ `未就绪时的字体回退不入缓存：就绪后同一状态能拿到真实 SVG 计划` 红：`expected "vi.fn()" to be called 2 times, but got 1 times`；还原 22/22 绿 |
+| 同批钉住 key 归一 | 第 3 条测试：换对象身份/属性顺序只调用核心一次，证明缓存键按字段排序且过滤空值 |
+
+**通用规则**：
+
+> 就绪前的兜底值和就绪后的真值，不能共用同一个缓存键。写缓存前先问一句：
+> 这个值在状态翻转后会不会被推翻？会，就带状态存，或者干脆不缓存。
+
+诚实边界：单测钉的是「未就绪不写缓存」这一时序，真实 WASM 编译耗时下的首屏
+时序仍以浏览器实测为准（同 L-042 缺口）；另外缓存是组件模块级 Map，测试中需
+自行清空或换 state 区分。
+
+### L-063 · 把页面拆成薄壳后，按路径扫描的闸门不会自己叫
+
+| | |
+| --- | --- |
+| **识别时间** | 2026-12-26，M4「分层收口」拆分 `app/page.tsx` 时自查发现（未上线） |
+| **症状** | `app/page.tsx` 主体迁到 `features/workbench/score-workbench.tsx` 后，`verify-publish.mjs`（对外口径）与 `verify-public-numbers.mjs`（可实测数字）仍只扫原 `page.tsx`。薄壳里没有 UI 文案，于是闸门全绿打印「page.tsx：无数字引用」——**主界面成了监控盲区**。同时 `vitest` 覆盖率 `include: ["src/features/**"]` 把冻结目录里的 `README.md` 当 TS 解析，每次跑 coverage 抛一段 `Failed to parse ... README.md`。 |
+| **代价** | 无线上事故；若未补，后续把「一键打谱」或错数字写进工作台，两道闸门都会安静放行，直到对外物料复核才发现。 |
+
+根因：闸门和口径配置写的是**文件路径**，而重构改变的是路径。路径不会报错，只会让
+检查对象变空（同「测的不是真东西」的 L-017 形状）。
+
+| 手段 | 做法 |
+| --- | --- |
+| 文案闸门补覆盖 | `scripts/verify-publish.mjs` 的 `COPY_FILES` 与 `REQUIRED_COPY_FILES` 同时加入 `features/workbench/score-workbench.tsx`（拆出去的 UI 仍算主界面，删掉即闸门变瞎） |
+| 数字闸门补覆盖 | `scripts/verify-public-numbers.mjs` 的 `DOCS` 加入工作台；实测输出 `workbench：引用的数字与实现一致`（7 与真实 WASM 候选数一致） |
+| 真实文件变异 | 往工作台临时写 `export const __gate_mutation = "一键打谱"` → `❌ 对外口径无超线表述 — apps/web/src/features/workbench/score-workbench.tsx: 一键打谱`（FAIL 1）；把「7 处能弹出它」改回 `134` → `✗ ...仍写旧的 134（实现是 7）`（FAIL 1）；还原均复绿 |
+| 覆盖率口径去噪 | `apps/web/vitest.config.ts` 的 `coverage.exclude` 补 `src/**/*.md`，重跑无 `Failed to parse`，覆盖率口径仍为 142 文件 / 1893 条、四项全过阈值 |
+| 防复发 | `verify-layers.mjs` 守分层与冻结边界（扩展目录新增源文件直接红），`VERIFICATION.md` §3.8 写明「拆分文件先查按路径扫描的闸门」 |
+
+**通用规则**：
+
+> 移动/拆分一个被闸门按路径扫描的文件时，先 grep 所有 `scripts/` 与测试里的旧路径，
+> 再看每道闸门「扫不到东西时是判绿还是判红」。扫不到就绿的那一类，搬完必须补新路径并
+> 做一次真实变异证明它真的会红。
+
 ## 还没被闸门守住的部分（诚实清单）
 
 台账里只有「已落地」的手段才算数。下面这些是**已知缺口**，记下来免得下次以为已经防住了：
@@ -2226,7 +2281,7 @@ token 的 10.44/9.90 是拿 `#1c1b1a` 纯底算的，真实页头还有渐变纹
 | `VERIFICATION.md` §5 | **过程**反模式：假确认、假闸门、没红过的测试 |
 | **本文件** | **领域**坑：规格漏了一片、量不出体感、主题上下文丢失 |
 | `docs/articles/material/*.md` | 单次事件的完整复盘（含原样命令输出） |
-| `scripts/verify-*.mjs`（13 个） | 上面这些坑的**自动化防线** |
+| `scripts/verify-*.mjs`（31 个） | 上面这些坑的**自动化防线** |
 
 **判断归属**：问「这个坑换个功能还会犯吗？」
 换页面还会 → 进本文件；只此一次 → 写素材即可。

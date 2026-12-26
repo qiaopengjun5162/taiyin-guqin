@@ -1,0 +1,494 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  RAPID_CHEATSHEET,
+  createEmptyState,
+  ime,
+  jianziToText,
+} from "@/lib/client";
+import {
+  DEFAULT_DURATIONS,
+  DEFAULT_JIANPU_NUMBERS,
+  type Duration,
+  type JianpuNumber,
+  type JianpuOctave,
+  type JianziState,
+  type NoteColumn,
+} from "@/lib/types";
+import { JianzipuPreview } from "@/components/jianzipu-preview";
+import { JianziExplainPanel } from "@/components/jianzi-explain-panel";
+import { SavedJianziBar } from "@/components/saved-jianzi-bar";
+import { CandidateBar } from "./candidate-bar";
+import { NoteInput } from "./note-input";
+import { SlotPanel } from "./slot-panel";
+import { useImeSession } from "./use-ime-session";
+
+interface NoteMeta {
+  jianpuNumber: JianpuNumber | null;
+  jianpuOctave: JianpuOctave;
+  jianpuDot: boolean;
+  duration: Duration;
+}
+
+const OCTAVE_OPTIONS: { value: JianpuOctave; label: string }[] = [
+  { value: "··", label: "高二" },
+  { value: "·", label: "高" },
+  { value: "", label: "中" },
+  { value: ",", label: "低" },
+  { value: ",,", label: "低二" },
+];
+
+function metaFromNote(note?: NoteColumn): NoteMeta {
+  return {
+    jianpuNumber: note?.jianpuNumber ?? null,
+    jianpuOctave: note?.jianpuOctave ?? "",
+    jianpuDot: note?.jianpuDot ?? false,
+    duration: note?.duration ?? "四分",
+  };
+}
+
+function emptySan(): JianziState {
+  return { ...createEmptyState(), toneType: "散" };
+}
+
+function hasParts(state: JianziState): boolean {
+  return Boolean(
+    state.leftFinger ||
+      state.hui ||
+      state.fen ||
+      state.slide ||
+      state.rightAction ||
+      state.stringNumber ||
+      state.structureMark,
+  );
+}
+
+function wireToDomain(state: ime.WireJianziState): JianziState {
+  const domain: JianziState = {
+    toneType: state.toneType as JianziState["toneType"],
+    rhythmMode: state.rhythmMode as JianziState["rhythmMode"],
+    leftFinger: state.leftFinger,
+    hui: state.hui,
+    fen: state.fen,
+    slide: state.slide as JianziState["slide"],
+    rightAction: state.rightAction,
+    stringNumber: state.stringNumber,
+  };
+  if (state.structureMark != null) {
+    domain.structureMark =
+      state.structureMark as NonNullable<JianziState["structureMark"]>;
+  }
+  return domain;
+}
+
+function domainToWire(state: JianziState): ime.WireJianziState {
+  return {
+    toneType: state.toneType,
+    rhythmMode: state.rhythmMode,
+    leftFinger: state.leftFinger,
+    hui: state.hui,
+    fen: state.fen,
+    slide: state.slide,
+    rightAction: state.rightAction,
+    stringNumber: state.stringNumber,
+    structureMark: state.structureMark ?? null,
+  };
+}
+
+function ChoiceGroup({
+  label,
+  items,
+  active,
+  onSelect,
+}: {
+  label: string;
+  items: readonly string[];
+  active: string | null;
+  onSelect: (value: string) => void;
+}): ReactNode {
+  return (
+    <div>
+      <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
+        {label}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((item) => (
+          <button
+            type="button"
+            key={item}
+            aria-pressed={active === item}
+            aria-label={`${label} · ${item}`}
+            onClick={() => onSelect(item)}
+            className={`px-3 py-1.5 text-sm rounded border transition-all duration-150 active:scale-95 ${
+              active === item
+                ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
+                : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
+            }`}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface ImeKeyboardProps {
+  onAppend?: (note: NoteColumn) => void;
+  defaultNote?: NoteColumn;
+}
+
+/**
+ * 输入法容器（设计 2.2.2 E / T-M2-06）。
+ *
+ * 装配 `useImeSession` 与点选 / 汉字 / 缩写 / 拼音四入口：所有入口改的是
+ * 同一份核心会话，组件只在本地持有与谱字无关的排版字段（简谱/八度/附点/时值）。
+ * 编辑替换用显式 `EditFrom`，不靠 remount；换音时清掉旧的最近入谱与输入文本。
+ */
+export function ImeKeyboard({
+  onAppend,
+  defaultNote,
+}: ImeKeyboardProps): ReactNode {
+  const config = useMemo(() => ime.config(), []);
+  const [initial] = useState(() => {
+    const note = defaultNote;
+    return {
+      note,
+      text: note ? jianziToText(note.jianzi) : "",
+      init: note
+        ? ({
+            editing: domainToWire(note.jianzi),
+            noteId: note.id,
+          } satisfies ime.ImeInit)
+        : undefined,
+    };
+  });
+  const initialNote = initial.note;
+  const initialText = initial.text;
+  const init = initial.init;
+
+  const [meta, setMeta] = useState<NoteMeta>(() => metaFromNote(initialNote));
+  const [lastCommitted, setLastCommitted] = useState<JianziState | null>(null);
+  const [commitCount, setCommitCount] = useState(0);
+  const [inputText, setInputText] = useState(initialText);
+  const [syncText, setSyncText] = useState({ revision: 0, text: initialText });
+
+  const editingId = defaultNote?.id ?? null;
+  const [seenEditingId, setSeenEditingId] = useState<string | null>(editingId);
+  if (seenEditingId !== editingId) {
+    setSeenEditingId(editingId);
+    setLastCommitted(null);
+    const nextMeta = metaFromNote(defaultNote);
+    setMeta(nextMeta);
+    const keepText = defaultNote ? jianziToText(defaultNote.jianzi) : "";
+    setInputText(keepText);
+    setSyncText((prev) => ({ revision: prev.revision + 1, text: keepText }));
+  }
+
+  const defaultNoteRef = useRef(defaultNote);
+  const onAppendRef = useRef(onAppend);
+  const metaRef = useRef(meta);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const prevEditingIdRef = useRef<string | null>(defaultNote?.id ?? null);
+
+  useEffect(() => {
+    defaultNoteRef.current = defaultNote;
+  }, [defaultNote]);
+
+  useEffect(() => {
+    onAppendRef.current = onAppend;
+  }, [onAppend]);
+
+  useEffect(() => {
+    metaRef.current = meta;
+  }, [meta]);
+
+  const syncInput = useCallback((text: string): void => {
+    setInputText(text);
+    setSyncText((prev) => ({ revision: prev.revision + 1, text }));
+  }, []);
+
+  const handleCommit = useCallback((draft: ime.NoteDraft): void => {
+    // 编辑态必须保留原 id；不取 draft.originNoteId，因为 EditFrom 不会清旧 origin，
+    // 离开编辑后它可能还带着上一首音（甚至刚取消编辑的那一个）的 id。
+    const note = defaultNoteRef.current;
+    const metaNow = metaRef.current;
+    const jianzi = wireToDomain(draft.jianzi);
+    const next: NoteColumn = {
+      ...(note ?? {}),
+      id: note?.id ?? crypto.randomUUID(),
+      jianpuNumber: metaNow.jianpuNumber,
+      jianpuOctave: metaNow.jianpuOctave,
+      jianpuDot: metaNow.jianpuDot,
+      duration: metaNow.duration,
+      jianzi,
+    };
+    onAppendRef.current?.(next);
+    setLastCommitted(jianzi);
+    // 提交后的输入框清空由 NoteInput 的 commitCount 路径负责（渲染期改文本，不动焦点）。
+    setCommitCount((count) => count + 1);
+  }, []);
+
+  const { snapshot, dispatch, issues, candidates } = useImeSession({
+    init,
+    onCommit: handleCommit,
+  });
+
+  useEffect(() => {
+    if (prevEditingIdRef.current === editingId) return;
+    prevEditingIdRef.current = editingId;
+    if (defaultNote) {
+      dispatch({
+        type: "EditFrom",
+        state: domainToWire({ ...defaultNote.jianzi }),
+      });
+    } else {
+      dispatch({ type: "EditFrom", state: domainToWire(emptySan()) });
+      // EditFrom 不覆盖已有 origin；Reset 清掉编辑态残留的 noteId。
+      dispatch({ type: "Reset" });
+    }
+    detailsRef.current!.open = Boolean(defaultNote);
+  }, [defaultNote, editingId, dispatch]);
+
+  const viewState = useMemo<JianziState>(() => {
+    if (snapshot) return wireToDomain(snapshot.state);
+    return defaultNote ? { ...defaultNote.jianzi } : emptySan();
+  }, [snapshot, defaultNote]);
+
+  const activeTone = snapshot?.toneType ?? viewState.toneType ?? "散";
+  const activeRhythm = viewState.rhythmMode;
+  const prefix = inputText.trim();
+  const candidateList =
+    snapshot?.rejected === "ime.issue.candidatesOpen" && prefix !== ""
+      ? candidates(prefix)
+      : [];
+  const showMainPreview = prefix !== "" && hasParts(viewState);
+
+  const syncField = (patch: Partial<NoteMeta>): void => {
+    setMeta((prev) => ({ ...prev, ...patch }));
+  };
+
+  const pickCandidate = (candidate: ime.Candidate): void => {
+    dispatch({ type: "SetSlot", slot: candidate.slot, value: candidate.value });
+    syncInput("");
+  };
+
+  const closeCandidates = (): void => {
+    // 不能用 Cancel：它会把已填的槽一起清掉；同音色 SetTone 只清 rejected、保留合法槽。
+    dispatch({ type: "SetTone", toneType: activeTone });
+    syncInput("");
+  };
+
+  const handleReset = (): void => {
+    if (defaultNote) {
+      const jianzi = { ...defaultNote.jianzi };
+      dispatch({ type: "EditFrom", state: domainToWire(jianzi) });
+      const nextMeta = metaFromNote(defaultNote);
+      metaRef.current = nextMeta;
+      setMeta(nextMeta);
+      syncInput(jianziToText(jianzi));
+      return;
+    }
+    dispatch({ type: "EditFrom", state: domainToWire(emptySan()) });
+    dispatch({ type: "Reset" });
+    const nextMeta = metaFromNote(undefined);
+    metaRef.current = nextMeta;
+    setMeta(nextMeta);
+    syncInput("");
+  };
+
+  const confirmDisabled = snapshot !== null && snapshot.phase !== "Ready";
+  const confirmLabel = defaultNote ? "更新" : "确认";
+
+  return (
+    <div className="flex flex-col items-center gap-4 w-full">
+      <div className="flex flex-col gap-4">
+        <ChoiceGroup
+          label="音色"
+          items={config.toneTypes}
+          active={activeTone}
+          onSelect={(value) => dispatch({ type: "SetTone", toneType: value })}
+        />
+
+        <div className="flex w-full flex-col items-center gap-3">
+          {showMainPreview && (
+            <>
+              <JianzipuPreview state={viewState} />
+              <JianziExplainPanel state={viewState} />
+            </>
+          )}
+
+          <NoteInput
+            snapshot={snapshot}
+            issues={issues}
+            onCommand={dispatch}
+            commitCount={commitCount}
+            initialText={initialText}
+            onTextChange={setInputText}
+            syncText={syncText}
+          />
+
+          <CandidateBar
+            candidates={candidateList}
+            onPick={pickCandidate}
+            onClose={closeCandidates}
+          />
+
+          <details className="w-full">
+            <summary className="cursor-pointer select-none text-left text-[11px] leading-relaxed tracking-[0.15em] text-stone-500 underline-offset-4 transition-colors hover:text-stone-700 hover:underline">
+              写法速查（徽位打数字，音色可写 s/f/a）
+            </summary>
+            <ul className="mt-2 rounded bg-stone-700/[0.03] px-3 py-2 space-y-1.5">
+              {RAPID_CHEATSHEET.map((row) => (
+                <li
+                  key={row.title}
+                  className="flex gap-2 text-[11px] leading-relaxed"
+                >
+                  <span className="shrink-0 w-8 text-stone-400">
+                    {row.title}
+                  </span>
+                  <span className="text-stone-600">{row.text}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      </div>
+
+      <details
+        ref={detailsRef}
+        open={Boolean(initialNote)}
+        className="w-full rounded border border-stone-700/15 bg-stone-700/[0.03]"
+      >
+        <summary className="cursor-pointer select-none px-3 py-2.5 text-[11px] tracking-[0.15em] text-stone-500">
+          按部件点选 · 或改这一音的音色 / 徽分 / 时值
+        </summary>
+
+        <div className="flex flex-col gap-3.5 px-3 pb-3">
+          <div className="flex w-full flex-col items-center gap-2 pt-1">
+            <JianzipuPreview state={viewState} />
+            <JianziExplainPanel state={viewState} />
+          </div>
+
+          <div className="w-full space-y-3.5 animate-stamp">
+            <ChoiceGroup
+              label="简谱"
+              items={DEFAULT_JIANPU_NUMBERS}
+              active={meta.jianpuNumber}
+              onSelect={(value) =>
+                syncField({ jianpuNumber: value as JianpuNumber })
+              }
+            />
+            <div className="flex items-end gap-4">
+              <div>
+                <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
+                  八度
+                </p>
+                <div className="flex gap-1.5">
+                  {OCTAVE_OPTIONS.map((option) => (
+                    <button
+                      type="button"
+                      key={option.value || "mid"}
+                      aria-pressed={meta.jianpuOctave === option.value}
+                      onClick={() =>
+                        syncField({
+                          jianpuOctave:
+                            meta.jianpuOctave === option.value
+                              ? ""
+                              : option.value,
+                        })
+                      }
+                      className={`px-2.5 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                        meta.jianpuOctave === option.value
+                          ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
+                          : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] tracking-[0.15em] text-stone-500 mb-1.5">
+                  附点
+                </p>
+                <button
+                  type="button"
+                  aria-pressed={meta.jianpuDot}
+                  onClick={() => syncField({ jianpuDot: !meta.jianpuDot })}
+                  className={`px-3 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                    meta.jianpuDot
+                      ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
+                      : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
+                  }`}
+                >
+                  {meta.jianpuDot ? "· 开启" : "— 关闭"}
+                </button>
+              </div>
+            </div>
+            <ChoiceGroup
+              label="时值"
+              items={DEFAULT_DURATIONS}
+              active={meta.duration}
+              onSelect={(value) => syncField({ duration: value as Duration })}
+            />
+          </div>
+
+          <div className="w-full space-y-3.5 animate-stamp">
+            <ChoiceGroup
+              label="节奏"
+              items={config.rhythmModes}
+              active={activeRhythm}
+              onSelect={(value) =>
+                dispatch({ type: "SetRhythm", rhythmMode: value })
+              }
+            />
+            <SlotPanel
+              snapshot={snapshot}
+              issues={issues}
+              toneType={activeTone}
+              onCommand={dispatch}
+            />
+          </div>
+
+          <div className="flex gap-3 w-full">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="flex-1 px-4 py-2.5 text-sm rounded border border-amber-700/30 text-stone-600 hover:bg-amber-700/10 hover:text-stone-800 transition-all duration-200 active:scale-[0.98]"
+            >
+              重置
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "Confirm" })}
+              disabled={confirmDisabled}
+              title={
+                confirmDisabled
+                  ? "还缺部件：把音色、左手指法、右手指法、弦序选齐才能确认"
+                  : "把这个减字放进乐谱"
+              }
+              className="flex-1 px-4 py-2.5 text-sm rounded bg-stone-800 text-amber-50 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-stone-700 active:scale-[0.98] transition-all duration-200"
+            >
+              {confirmLabel}
+            </button>
+          </div>
+
+          <SavedJianziBar
+            current={
+              snapshot?.phase === "Ready"
+                ? viewState
+                : (lastCommitted ?? viewState)
+            }
+            onPick={(picked) => {
+              dispatch({ type: "EditFrom", state: domainToWire(picked) });
+              syncInput(jianziToText(picked));
+            }}
+          />
+        </div>
+      </details>
+    </div>
+  );
+}

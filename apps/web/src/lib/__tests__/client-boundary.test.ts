@@ -16,8 +16,6 @@
  *
  * - `lib/client/**` 自身：它就是门面。
  * - `lib/taiyin-wasm.ts` / `lib/api.ts`：绑定层本体。
- * - `components/wasm-bootstrap.tsx`：引擎启动器，职责就是驱动 WASM 加载状态机，
- *   走门面反而绕一圈且拿不到 initSync 等底层入口。
  * - 测试文件：需要 mock 具体模块路径。
  *
  * 注意本文件只做**静态文本扫描**，不执行任何被检代码。
@@ -29,7 +27,7 @@ import { join, relative, resolve } from "node:path";
 
 const SRC = resolve(__dirname, "../..");
 
-/** 递归收集 UI 层源码（组件 + 页面）。 */
+/** 递归收集 UI 层源码（组件 + 页面 + features）。 */
 function collectUiFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === "__tests__") continue;
@@ -49,9 +47,7 @@ const BINDING_MODULES = ["@/lib/taiyin-wasm", "@/lib/api"];
 /** 门面再导出的领域模块：UI 也应经门面拿，便于统一加降级。 */
 const FACADE_COVERED = ["@/lib/lianmei", "@/lib/jianzi-rapid", "@/lib/ime"];
 
-const ALLOWED = new Set([
-  normalize("components/wasm-bootstrap.tsx"),
-]);
+const ALLOWED = new Set<string>([]);
 
 function normalize(rel: string): string {
   return rel.split("\\").join("/");
@@ -70,6 +66,7 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
   const uiFiles = [
     ...collectUiFiles(join(SRC, "components")),
     ...collectUiFiles(join(SRC, "app")),
+    ...collectUiFiles(join(SRC, "features")),
   ];
 
   it("UI 不直接 import 绑定层（taiyin-wasm / api）", () => {
@@ -107,6 +104,7 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
     const client = await import("@/lib/client");
     for (const name of [
       "useWasmInit",
+      "initWasmSync",
       "isWasmReady",
       "encodeJianziBatch",
       "decodeJianziBatch",
@@ -114,6 +112,9 @@ describe("分层守卫 · UI 不绕过 @/lib/client", () => {
       "getJianziDictionary",
       "normalizeLianmei",
       "parseRapidInput",
+      "createEmptyState",
+      "jianziToText",
+      "rightActionName",
       "api",
       "ime",
     ]) {

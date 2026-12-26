@@ -87,6 +87,9 @@ const COPY_FILES = [
   // 和两个识别组件，首屏与顶栏/页脚完全没被扫——「一键打谱」写进页面也绿。
   // 把它俩纳入后，bannedCopyIn 会跳过 * // /* 开头的注释行，历史复盘不会误伤。
   "apps/web/src/app/page.tsx",
+  // 2026-12-26：首屏主体已从 page.tsx 拆到 features/workbench，文案跟着搬走；
+  // 不补这一行，主界面的超线表述就只剩一层薄壳在挨查（同「测的不是真东西」）。
+  "apps/web/src/features/workbench/score-workbench.tsx",
   "apps/web/src/components/page-chrome.tsx",
   // 2026-12-01 续：三个子页也是用户真看到的对外文案，此前同样裸奔。
   // 覆盖面按「用户能看到什么」对账，不按「我们想得到的有哪些文件」。
@@ -97,6 +100,7 @@ const COPY_FILES = [
 // 用户可见页面必须始终在白名单里，删掉就是让闸门静默变瞎。
 const REQUIRED_COPY_FILES = [
   "apps/web/src/app/page.tsx",
+  "apps/web/src/features/workbench/score-workbench.tsx",
   "apps/web/src/components/page-chrome.tsx",
   "apps/web/src/app/jianzipu/page.tsx",
   "apps/web/src/app/zidian/page.tsx",

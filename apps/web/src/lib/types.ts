@@ -116,7 +116,7 @@ export const DEFAULT_KEYBOARD: KeyboardConfig = {
   ],
   // 装饰记号 21 个：内折 3 个（绰/注/急，字体压在分数后右手法前）
   // + 吟猱族 18 个（字体挂在字尾）。三选一 → 二十一选一，仍互斥。
-  // 键盘按读法分「走手音 / 弹法 / 吟猱」三组摆（见 jianzipu-keyboard.tsx）。
+  // 键盘按读法分「走手音 / 弹法 / 吟猱」三组摆（见 features/input/slot-panel.tsx）。
   slides: [
     "绰", "注", "急",
     "吟", "猱",

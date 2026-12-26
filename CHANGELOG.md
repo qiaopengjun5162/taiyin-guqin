@@ -2,6 +2,50 @@
 
 ## [Unreleased]
 
+### 分层收口：目录有归属，边界有闸门，扩展层冻结（2026-12-26）
+
+M4 把 `core-jianzi-input` 的「分层收口」落到机器可查的边界上，不改任何功能口径。
+
+**一、层归属与依赖规则有了唯一来源。** 新增 `scripts/layers.json`：按 first-match
+把 `apps/web/src`、`crates/taiyin-core/src`、`crates/taiyin-server/src` 归到
+`core.ime` / `core.domain` / `web.input` / `web.workbench` / `web.extension` /
+`web.ui` / `web.facade` / … 等层；新文件不匹配任何层由 R-0 判红，必须先登记归属。
+`scripts/verify-layers.mjs` 守 R-1~R-9：UI / 输入 / 工作台不绕过 `@/lib/client`
+直连绑定层；`web.ui` 与领域薄壳不反向引用 `features/**` / `app/**`；输入法层不依赖
+工作台与扩展；工作台不依赖扩展；领域薄壳无 `useState`/`useEffect`/网络调用；
+`core.ime` 无 `wasm_bindgen`/环境变量/IO；`core.domain` 不反向依赖 `core.ime`；
+生成物带生成头且 TS 无显式 `any`；冻结路径不得新增。`--self-test` 16 条（每条规则
+至少一例吃红 + 合法样本不误报 + 白名单上限只降不升），实跑扫描 **373 个文件、违规
+0 条**；白名单 `allowlistLimit = 0`、`allowlist = []`，从此新增豁免会被闸门直接拦下。
+
+**二、主工作台从路由页拆出。** `apps/web/src/app/page.tsx` 从约 2600 行收成 8 行装配
+（只挂 `<ScoreWorkbench />`）；主体移入 `src/features/workbench/score-workbench.tsx`，
+文档/编辑状态抽成 `use-score-document.ts`（`useScoreHistory` + 定弦 store 订阅）与
+`use-score-editing.ts`（编辑索引、增删改、联袂、分段、`jumpToKeyboard`）；
+`useScorePhrases` 移到 `lib/use-score-phrases.ts`（`score-phrases.ts` 只留纯函数）；
+`wasm-bootstrap.tsx` 改从 `@/lib/client` 拿 `initWasmSync`，门面新增该导出，
+`client-boundary.test.ts` 白名单清零。行为、DOM 与交互未变：前端 **142 文件 / 1893
+条**全绿，静态导出 16/16 页、真浏览器冒烟 51 条、版面密度 / 几何 / 视觉同步全过、
+`just ci` 全绿（Rust **796 passed**、25 项渲染自测与 111/111 跨平台一致）。
+
+**三、扩展层冻结落盘。** `apps/web/src/features/extension/README.md` 写明冻结范围与
+解冻条件（另立规格、只降基线），`scripts/frozen-features.json` 的 `frozenDirs` 登记
+该目录（只许改既有文件）；`verify-frozen-features.mjs` 实跑
+`pages=12/12 routes=36/36 navTop=3/3`。
+
+**四、闸门跟着代码搬家。** 拆分后 `verify-publish.mjs` 的文案白名单与
+`verify-public-numbers.mjs` 的数字扫描原本只看 `page.tsx`，薄壳化后会让主界面的
+超线表述与错误数字失去监控——两处都把 `features/workbench/score-workbench.tsx` 加回
+（`REQUIRED_COPY_FILES` 也含它），并做真实文件变异：工作台写入「一键打谱」→ 文案闸门
+红并指出文件、改回旧数字 134 → 数字闸门红并指出「实现是 7」，还原即绿。另修掉
+`vitest` 覆盖率把 `features/extension/README.md` 当 TS 解析的噪声（`exclude` 补
+`src/**/*.md`）。教训记为台账 L-063。
+
+**五、接线与文档。** `just verify-layers` 接入 `just verify-contracts`，CI web job 在
+`Build WASM` 前独立跑 `--self-test` + 实跑；`verify-gate-coverage.mjs` 登记覆盖方式
+（selftest）；`CLAUDE.md` 增「目录分层与扩展冻结」策略并同步工作台归属，
+`docs/commitments.md` 增承诺 9，`VERIFICATION.md` 增 §3.8 实测与变异表。
+
 ### 加固：unsafe 例外必须写安全前提 + WASM 指纹纳入依赖锁（2026-12-10）
 
 这轮没有新功能，只把两处「看着绿、其实没守」的地方补上。

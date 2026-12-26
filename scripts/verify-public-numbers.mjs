@@ -43,13 +43,15 @@ const DOCS = [
   "docs/competitive-analysis.md",
   "docs/preview/project-ppt.html",
   "apps/web/src/app/page.tsx",
+  "apps/web/src/features/workbench/score-workbench.tsx",
 ];
 
 /**
  * 哪些文件**允许**出现这个数字。
  *
- * `page.tsx` 必须出现——首屏文案要用它；其余文档也有正当引用。
- * 这里列出来是为了在有人写错新数字时能指出「你写的是 134，实现是 34」。
+ * 首屏文案 2026-12-26 起在 `features/workbench/score-workbench.tsx`（page.tsx 只剩装配），
+ * 所以两处都扫；其余文档也有正当引用。这里列出来是为了在有人写错新数字时能指出
+ * 「你写的是 134，实现是 34」。
  */
 const KNOWN_STALE = 134;
 

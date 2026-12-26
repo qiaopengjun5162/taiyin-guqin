@@ -147,16 +147,28 @@ verify-wasm-budget:
     node scripts/verify-wasm-budget.mjs --self-test
     node scripts/verify-wasm-budget.mjs
 
-# 核心输入法三路径一致 + 误输闸门（读真实 WASM 与黄金集；M0 为基线报告）。
-# --self-test 先用 7 条变异证明闸门自己不会假绿。
+# 核心输入法验收总闸门：三路径一致/误输 + 操作成本 + 390×844 手机可用性（AC-5）。
+# 手机度量需先 `pnpm --filter web build` 与 `pnpm exec playwright install chromium`；
+# 默认自起静态服务读 apps/web/dist，也可用 `--url` / IME_MOBILE_URL 指向已启动地址。
 verify-ime:
     node scripts/verify-ime.mjs --self-test
     node scripts/verify-ime.mjs
+    node scripts/verify-ime-cost.mjs --self-test
+    node scripts/verify-ime-cost.mjs
+    node scripts/verify-ime-mobile.mjs --self-test
+    node scripts/verify-ime-mobile.mjs
 
-# 核心输入法操作成本计费（点击/串输入/回车各计 1；M0 记录基线，M2 起硬判红）。
+# 核心输入法操作成本计费（点击/串输入/回车各计 1；M0 记录基线，M2 已硬判红）。
+# 按音四必填槽 + 显式确认 = 5，预算 5（原 AC-3 写 ≤4 与不变量互斥，已修订，见脚本注释）。
 verify-ime-cost:
     node scripts/verify-ime-cost.mjs --self-test
     node scripts/verify-ime-cost.mjs
+
+# 核心输入法手机可用性（AC-5：390×844 无横向溢出 / 可点区 ≥44 / 无自动聚焦 / 滚动 ≤1）。
+# 真浏览器走完整录入路径；默认自起静态服务读 apps/web/dist（需先 pnpm --filter web build）。
+verify-ime-mobile:
+    node scripts/verify-ime-mobile.mjs --self-test
+    node scripts/verify-ime-mobile.mjs
 
 # SVG 降级路径结构自检（碎屑 / 断笔 / 空笔画 / bbox 对账 / 量纲；纯 Node、不碰浏览器）。
 verify-svg-structure:
@@ -164,16 +176,25 @@ verify-svg-structure:
     node scripts/verify-svg-structure.mjs
 
 # 跨平台字形度量闸门（真浏览器 + 真字体；需先 pnpm exec playwright install chromium）。
-# 默认硬判红：字体没加载 / 度量失败 / 溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
-# 双端各跑一次并 `--json out.json`，再用 `--compare a.json b.json` 比对 surface/verdict/豁免。
+# 默认硬判红：字体没加载 / 度量失败 / 判红溢宽 / ≥2em 替身字形任一即退出码 1（--strict 为同义显式）。
+# 判据单一来源：核心 render_plan（WASM）；脚本不保留 needsSvg 副本，缺导出即退出码 2。
+# 量完写 JSON 再与 macOS 基线 scripts/fixtures/ime-render-macos.json 逐条比对：
+# 判定一致率必须 100%、判红溢宽 0，不一致即退出码 1（CI Linux 跑同一条守跨平台一致）。
+# 重新采集 macOS 基线：node scripts/verify-ime-render.mjs --json scripts/fixtures/ime-render-macos.json
 verify-ime-render:
     node scripts/verify-ime-render.mjs --self-test
-    node scripts/verify-ime-render.mjs
+    node scripts/verify-ime-render.mjs --json /tmp/ime-render-local.json
+    node scripts/verify-ime-render.mjs --compare scripts/fixtures/ime-render-macos.json /tmp/ime-render-local.json
 
 # 扩展层冻结闸门：页面/生产路由/首层导航入口不得增长，扩展目录不得越界。
 verify-frozen:
     node scripts/verify-frozen-features.mjs --self-test
     node scripts/verify-frozen-features.mjs
+
+# 分层架构闸门：目录归属（scripts/layers.json）+ R-1~R-9 依赖规则，白名单只降不升（硬上限 0）。
+verify-layers:
+    node scripts/verify-layers.mjs --self-test
+    node scripts/verify-layers.mjs
 
 # MusicXML 端到端闸门：真实 WASM 跑 3 首金标准 import→place→arrange（fail-closed）。
 verify-musicxml:
@@ -288,7 +309,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-gate-coverage verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry
@@ -348,7 +369,9 @@ run-local: docker-up
 
 # 全量检查和测试（CI 用，需要数据库；见 .github/workflows/build.yml 的 postgres 服务）
 # audit 与 build.yml 的 rustsec/audit-check 保持一致：本地全量检查也跑依赖安全审计。
-ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit
+# verify-ime-render 于 2026-12-26 先由 CI Linux 实跑 100% 通过后接入；本地需
+# `pnpm exec playwright install chromium`（或复用系统 Chromium），且先 `just build-wasm`。
+ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit verify-ime-render
 
 # 单元测试（不含需要 DATABASE_URL 的集成测试，本地无需起库）
 test-lib *args="":
