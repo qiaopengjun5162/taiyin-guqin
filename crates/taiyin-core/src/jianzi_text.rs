@@ -33,6 +33,7 @@ use ts_rs::TS;
 /// 减字状态（与前端 `JianziState` 同形）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export_to = "JianziState.ts")]
+#[serde(deny_unknown_fields)]
 pub struct JianziState {
     #[serde(rename = "toneType", default)]
     pub tone_type: Option<String>,

@@ -22,6 +22,13 @@
  *   2. 真的丢了——源里给了 `id` / `lianmei` 时，读回不得原样端回来；
  *   3. 未声明的字段不允许漂移或凭空长出来（parsed 的键集固定）。
  *
+ * # 未声明字段：读回必须拒绝，不是忽略
+ *
+ * 导出的文档往任一层（顶层 / meta / lossy / sections / bars / note / section /
+ * pitch / fingering）插一个不存在的键，真实 WASM 读回必须抛错并点名该字段。
+ * 这是「声明参与执行」：只有校验通过，`lossy` 里的「读回不允许未声明字段漂移」
+ * 才不只是导出一侧的自说自话。
+ *
  * 无 WASM 时 fail-closed（缺产物提示重建，EXIT 2），不静默跳过。
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -65,6 +72,54 @@ const JIANZI_KEYS = [
   "structureMark",
 ];
 const NUMERALS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+
+/**
+ * 未声明字段探针：每层插一个不存在的键，读回必须拒绝并点名。
+ * 与 Rust 侧各结构体的 `deny_unknown_fields` 对账；真跑与 --self-test 共用此表。
+ */
+export const UNKNOWN_FIELD_CASES = [
+  { label: "顶层", path: [], key: "mysteryTop" },
+  { label: "meta", path: ["meta"], key: "composer" },
+  { label: "lossy", path: ["lossy", 0], key: "mysteryLossy" },
+  { label: "sections", path: ["sections", 0], key: "mysterySection" },
+  { label: "bars", path: ["bars", 0], key: "mysteryBar" },
+  { label: "note", path: ["notes", 0], key: "mysteryNote" },
+  { label: "note.section", path: ["notes", 1, "section"], key: "mysterySectionOut" },
+  { label: "note.pitch", path: ["notes", 0, "pitch"], key: "spelling" },
+  { label: "note.fingering", path: ["notes", 0, "fingering"], key: "mysteryFinger" },
+];
+
+/**
+ * 纯检查：给导出文档逐层插入未声明字段后调用 parse（真实 WASM 读回），
+ * 必须抛错且信息同时点名 `unknown field` 与该字段名，否则记失败。
+ */
+export function checkUnknownFieldRejection(baseDoc, cases, parse) {
+  const failures = [];
+  for (const { label, path, key } of cases) {
+    const mutated = structuredClone(baseDoc);
+    let target = mutated;
+    for (const step of path) target = target?.[step];
+    if (!target || typeof target !== "object") {
+      failures.push(`${label}：夹具路径 ${path.join(".") || "<root>"} 不存在`);
+      continue;
+    }
+    target[key] = "未声明字段探针";
+    let rejected = false;
+    let message = "";
+    try {
+      parse(JSON.stringify(mutated));
+    } catch (err) {
+      rejected = true;
+      message = String(err?.message ?? err);
+    }
+    if (!rejected) {
+      failures.push(`${label}：带未声明字段 ${key} 仍被接受（静默忽略）`);
+    } else if (!message.includes("unknown field") || !message.includes(key)) {
+      failures.push(`${label}：报错未点名未声明字段 ${key}（${message}）`);
+    }
+  }
+  return failures;
+}
 
 function normalizeFingering(jianzi = {}) {
   const out = {};
@@ -706,7 +761,60 @@ export function runSelfTest() {
     }
   }
 
-  const total = cases.length + 1;
+  // 未声明字段严格性辅助函数自测：正常拒绝不误报 / 全接受 / 报错不点名 分别被识破。
+  const strictBase = selftestFixture().doc;
+  const injectedKeys = new Set(UNKNOWN_FIELD_CASES.map((entry) => entry.key));
+  const fakeStrictParse = (json) => {
+    const walk = (value) => {
+      if (value && typeof value === "object") {
+        for (const [key, nested] of Object.entries(value)) {
+          if (injectedKeys.has(key)) {
+            throw new Error(`结构化曲谱解析失败：unknown field \`${key}\``);
+          }
+          walk(nested);
+        }
+      }
+    };
+    walk(JSON.parse(json));
+    return "{}";
+  };
+  const strictClean = checkUnknownFieldRejection(strictBase, UNKNOWN_FIELD_CASES, fakeStrictParse);
+  if (strictClean.length > 0) {
+    failures++;
+    console.error(`FAIL self-test 未声明字段严格性：正常拒绝被误报：${strictClean.join("；")}`);
+  } else {
+    console.log("ok   self-test 未声明字段严格性：正常拒绝不误报");
+  }
+
+  const strictAcceptAll = checkUnknownFieldRejection(strictBase, UNKNOWN_FIELD_CASES, () => "{}");
+  if (
+    strictAcceptAll.length !== UNKNOWN_FIELD_CASES.length ||
+    !strictAcceptAll.every((msg) => msg.includes("仍被接受"))
+  ) {
+    failures++;
+    console.error(
+      `FAIL self-test 未声明字段严格性：全接受假闸门未被识破：${strictAcceptAll.join("；")}`,
+    );
+  } else {
+    console.log("ok   self-test 未声明字段严格性：全接受假闸门被识破");
+  }
+
+  const strictWrongError = checkUnknownFieldRejection(strictBase, UNKNOWN_FIELD_CASES, () => {
+    throw new Error("boom");
+  });
+  if (
+    strictWrongError.length !== UNKNOWN_FIELD_CASES.length ||
+    !strictWrongError.every((msg) => msg.includes("报错未点名未声明字段"))
+  ) {
+    failures++;
+    console.error(
+      `FAIL self-test 未声明字段严格性：报错不点名未被识破：${strictWrongError.join("；")}`,
+    );
+  } else {
+    console.log("ok   self-test 未声明字段严格性：报错不点名被识破");
+  }
+
+  const total = cases.length + 1 + 3;
   if (failures > 0) {
     console.error(`\n✗ self-test 未通过（${failures}/${total} 条失败）`);
     return 1;
@@ -748,6 +856,15 @@ async function runReal() {
     failures.push("夹具没有可对照的源 id，测不到 id 的重建");
   }
 
+  const unknownFieldFailures = checkUnknownFieldRejection(
+    doc,
+    UNKNOWN_FIELD_CASES,
+    (json) => mod.parse_structured_json(json),
+  );
+  for (const msg of unknownFieldFailures) {
+    failures.push(`未声明字段严格性：${msg}`);
+  }
+
   if (failures.length) {
     for (const msg of failures) console.error(`FAIL ${msg}`);
     console.error("\n✗ 结构化中间层往返不一致");
@@ -756,6 +873,9 @@ async function runReal() {
 
   console.log(
     `ok   结构化往返一致：${doc.notes.length} 音 / ${doc.sections.length} 段 / ${doc.bars.length} 小节 / ${doc.lossy.length} 项有损显式声明`,
+  );
+  console.log(
+    `ok   未声明字段逐层拒绝：${UNKNOWN_FIELD_CASES.length} 层探针全部报错并点名字段`,
   );
   return 0;
 }

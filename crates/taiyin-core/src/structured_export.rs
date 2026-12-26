@@ -18,6 +18,14 @@
 //! 读回不能恢复 `id`（界面身份，按下标重建）与 `lianmei`（编辑期联袂成组关系）。
 //! 它们不藏在字段里消失，而是写进 `lossy` 数组、逐项带理由——
 //! 对齐 L-034 的往返不变量：有损可以，但不能无声。
+//!
+//! # 未声明字段是拒绝的
+//!
+//! 读回是外部 JSON 进入曲谱的入口。记谱数据是用户意图的载体，不是日志：
+//! 顶层、题跋、分段、小节、音符、指法任一层出现未声明字段都 `Err`，
+//! 不静默丢弃——否则一个拼错的 `hui`/一个消失的字段会让谱子「看起来读成功了」，
+//! 实际已经少了音或换了音（`docs/architecture/borrowings.md` 的
+//! 「余量区不能搬进记谱数据」）。
 
 use serde::{Deserialize, Serialize};
 
@@ -44,7 +52,7 @@ const LOSSY_FIELDS: [(&str, &str); 2] = [
 
 /// 分段标记（挂在音上）。`{}` = 有段无题，不能与「不分段」（缺省）混为一谈。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct SectionOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -52,7 +60,7 @@ pub struct SectionOut {
 
 /// 谱面题跋与小节参数。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Meta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -82,7 +90,7 @@ impl Default for Meta {
 
 /// 音高与节奏（简谱口径）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Pitch {
     #[serde(default)]
     pub number: Option<String>,
@@ -95,7 +103,7 @@ pub struct Pitch {
 
 /// 中间层里的一个音。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StructuredNote {
     /// 与 notes 数组下标一致（读回时校验，跳号即拒）。
     pub index: usize,
@@ -112,7 +120,7 @@ pub struct StructuredNote {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SectionSummary {
     pub ordinal: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,7 +131,7 @@ pub struct SectionSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BarSummary {
     pub section_ordinal: usize,
     pub bar: usize,
@@ -132,6 +140,7 @@ pub struct BarSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LossyField {
     pub field: String,
     pub reason: String,
@@ -139,7 +148,7 @@ pub struct LossyField {
 
 /// 结构化中间层文档。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StructuredDocument {
     pub schema_version: u32,
     pub meta: Meta,
@@ -303,6 +312,8 @@ pub fn format_json(input_json: &str) -> Result<String, String> {
 }
 
 /// 读回：结构化 JSON 进、`{meta, notes}` 出（notes 与前端 `NoteColumn` 同形）。
+///
+/// 未声明字段在任一层出现都报错（各结构体 `deny_unknown_fields`），不静默忽略。
 pub fn parse_json(input_json: &str) -> Result<String, String> {
     let doc: StructuredDocument =
         serde_json::from_str(input_json).map_err(|e| format!("结构化曲谱解析失败：{e}"))?;
@@ -558,6 +569,55 @@ mod tests {
         doc["notes"][1]["index"] = json!(9);
         let err = parse_json(&doc.to_string()).unwrap_err();
         assert!(err.contains("第 2 个音的 index 字段是 9"), "{err}");
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected_at_every_level() {
+        let cases: [(&str, &[&str], &str); 9] = [
+            ("顶层", &[], "mysteryTop"),
+            ("meta", &["meta"], "composer"),
+            ("lossy", &["lossy", "0"], "mysteryLossy"),
+            ("sections", &["sections", "0"], "mysterySection"),
+            ("bars", &["bars", "0"], "mysteryBar"),
+            ("note", &["notes", "0"], "mysteryNote"),
+            (
+                "note.section",
+                &["notes", "1", "section"],
+                "mysterySectionOut",
+            ),
+            ("note.pitch", &["notes", "0", "pitch"], "spelling"),
+            (
+                "note.fingering",
+                &["notes", "0", "fingering"],
+                "mysteryFinger",
+            ),
+        ];
+        let base: Value =
+            serde_json::from_str(&format_json(&sample_request().to_string()).unwrap()).unwrap();
+        for (label, path, key) in cases {
+            let mut doc = base.clone();
+            let mut target = &mut doc;
+            for segment in path {
+                target = match segment.parse::<usize>() {
+                    Ok(index) => &mut target[index],
+                    Err(_) => &mut target[*segment],
+                };
+            }
+            target
+                .as_object_mut()
+                .unwrap()
+                .insert(key.to_string(), json!("未声明"));
+            let err = match parse_json(&doc.to_string()) {
+                Ok(_) => panic!("{label} 带未声明字段 {key} 应当被拒绝，实际读回成功"),
+                Err(err) => err,
+            };
+            assert!(
+                err.starts_with("结构化曲谱解析失败：")
+                    && err.contains("unknown field")
+                    && err.contains(key),
+                "{label} 带未声明字段 {key} 应当被拒绝，实际：{err}"
+            );
+        }
     }
 
     #[test]
