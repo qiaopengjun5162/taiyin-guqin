@@ -278,6 +278,7 @@
 | 跨平台基线比对 | macOS 基线 `scripts/fixtures/ime-render-macos.json`（darwin/arm64，35,513 B）↔ 本机重跑：**100% (111/111)**、判红溢宽 A 0 / B 0 → EXIT 0 | `node scripts/verify-ime-render.mjs --compare scripts/fixtures/ime-render-macos.json /tmp/ime-render-local.json` |
 | 真浏览器回归 | 手机可用性 AC-5 **10/10**（390×844 横溢 0 / 最小可点 44×44 / 录入成功）；IME 三路径 **111/111**、误输 **9/9**、成本预算 5/5 | `just verify-ime` |
 | CI 接线 | web job：`--self-test` → `--json /tmp/ime-render-linux.json` → `--compare scripts/fixtures/ime-render-macos.json …`；Linux 一致率须 100%、判红溢宽 0，否则红 | 见 `.github/workflows/build.yml` |
+| CI Linux 实跑 | PR #25 `web` job（6m21s）：平台 `darwin/arm64 ↔ linux/x64`，两端判据来源均 `core-render-plan`，一致率 **100.0% (111/111)**，判红溢宽 A 0 / B 0；随后按 T-M3-04 要求接入 `just ci` | CI 日志 `Verify cross-platform glyph rendering (IME golden set)` |
 
 **M3 改了什么**：`JianziBlock` 删除本地 `needsSvg`，只按 `ime.renderPlan(state)` 选字体 / SVG 分支；
 状态按稳定 key（过滤 null/undefined、字段名排序）记忆化，上限 512；**WASM 未就绪时的字体回退不入缓存**
@@ -285,7 +286,8 @@
 缺 `ime_render_plan` 导出直接退出码 2；`--compare` 改用 `compareGate`：除逐条一致外，两端还须
 `decisionSource === "core-render-plan"`、字体加载成功、评全、零占位/零度量失败/零判红溢宽，空样本不假绿。
 CLAUDE.md 的两类判据声明与 `verify-agent-docs.mjs` 锚点同改指 `crates/taiyin-core/src/ime/render.rs`。
-`just ci` 保持离线全量（不含浏览器闸门，与 `verify-ime-mobile` 同一惯例）；跨平台闸门在 CI web job 独立运行。
+`just ci` 已接入 `verify-ime-render`（按 T-M3-04 要求，先在本轮 PR 的 CI Linux 实跑 100% 通过后接入；
+本地需 `pnpm exec playwright install chromium` 且先 `just build-wasm`）；CI web job 亦独立运行同一组三步。
 
 **变异验证（改坏→红→还原→绿，均已恢复）**：
 

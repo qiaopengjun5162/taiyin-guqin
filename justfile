@@ -364,7 +364,9 @@ run-local: docker-up
 
 # 全量检查和测试（CI 用，需要数据库；见 .github/workflows/build.yml 的 postgres 服务）
 # audit 与 build.yml 的 rustsec/audit-check 保持一致：本地全量检查也跑依赖安全审计。
-ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit
+# verify-ime-render 于 2026-12-26 先由 CI Linux 实跑 100% 通过后接入；本地需
+# `pnpm exec playwright install chromium`（或复用系统 Chromium），且先 `just build-wasm`。
+ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit verify-ime-render
 
 # 单元测试（不含需要 DATABASE_URL 的集成测试，本地无需起库）
 test-lib *args="":

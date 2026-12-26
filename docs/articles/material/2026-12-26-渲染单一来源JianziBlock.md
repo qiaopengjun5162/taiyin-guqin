@@ -223,13 +223,42 @@ $ env -C /Users/qiaopengjun/Code/Rust/taiyin-guqin just verify-ime
   只有跨平台基线比对把它拦下（82.0%，20 条 surface 不一致）——这正是「唯一判据 +
   逐条对账」比「各自健康」多出来的那一道。
 
-## 6. 诚实边界（待补）
+## 6. 追补：CI Linux 实跑与 `just ci` 接线（2026-12-26）
 
-- 本机只有 macOS：跨平台比对本轮两端同为 `darwin/arm64`；**CI Linux Chromium 对
-  macOS 基线的首次真比对以本轮 PR 的 `web` job 为准**，若 Linux 字宽/verdict 有
-  差异，需要在 §6 追补里记录实际结果与修正。
-- T-M3-04 写的「接入 `just ci` 前先在 CI 跑通」：当前 `just ci` 仍是离线全量，
-  浏览器闸门由 CI `web` job 独立执行；待本轮 CI 绿后再按任务要求把
-  `verify-ime-render` 接入 `just ci`，并同步更新这里的表述。
+PR #25 的 CI 全绿（`web` 6m21s、`rust` 5m50s、`coverage` 1m40s、`MSRV` 51s）。CI `web` job
+的跨平台字形 step 逐字输出（截取关键段）：
+
+```
+✓ self-test 25 项全过
+模式：核心 render_plan
+黄金集合法样本：111 条
+判定：Font 109 条 / Svg 2 条
+健康度：healthy 110 / placeholder_hit 0 / overflow 1（其中豁免 1） / measure_failed 0
+字体表面溢宽（>1.05em，含占位 1 条）；判红口径 0 条
+已写出：/tmp/ime-render-linux.json
+✓ 跨平台字形度量通过：字体加载成功、全部量到宽度、无判红溢宽、无替身字形（另有 1 条字尾吟猱溢宽已豁免并列出）
+比对：scripts/fixtures/ime-render-macos.json ↔ /tmp/ime-render-linux.json
+平台：darwin/arm64 ↔ linux/x64
+判定来源：core-render-plan ↔ core-render-plan
+两端判定一致率：100.0% (111/111)
+判红溢宽：A 0 / B 0
+
+✓ 两端判定一致、判红溢宽为 0
+```
+
+Linux 上三条宽样本实测：`V-050「大九六绰抹四」1.51em surface=Svg(MoWithSlide) verdict=healthy`、
+`V-051「大九勾四吟」1.25em surface=Font(Default) verdict=overflow`、
+`V-064「大十三六勾四」1.99em surface=Svg(Hui13WithFen) verdict=healthy`——与 macOS 的
+1.5em / 1.25em / 2em 小数位略有差异，但 surface 与 verdict 完全一致，111 条逐条一致。
+
+按 T-M3-04「接入 `just ci` 前先在 CI 跑通」：CI Linux 实测通过后，把 `verify-ime-render`
+接入 `just ci`（`ci: fmt-check clippy test test-web ts-check lint-web check-types-fresh audit verify-ime-render`），
+并在 justfile 注释写明本地需 `pnpm exec playwright install chromium` 且先 `just build-wasm`。
+`VERIFICATION.md` §3.7 已同步「CI Linux 实跑」行与 `just ci` 接线说明。
+
+诚实边界：
+
 - M5 变异里「还原后产物 sha256 一致」是在 macOS 本机同工具链下核对的；CI 工具链
   产物字节不保证相同。
+- `just ci` 新增的 `verify-ime-render` 需要本机已装 Playwright Chromium；它不替代
+  CI web job，两边各自独立跑同一组三步。
