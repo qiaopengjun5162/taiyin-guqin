@@ -39,7 +39,7 @@
   - 候选栏：`candidateList = snapshot?.rejected === "ime.issue.candidatesOpen" && prefix !== "" ? candidates(prefix) : []`；`pickCandidate` 发 `SetSlot` 并清输入文本；`closeCandidates` 发同音色 `SetTone` 并清文本；
   - 重置：编辑态恢复 `defaultNote` 的 `jianzi` / `meta` / 预填文本；新增态清「散」音与默认 meta、空输入；
   - 界面结构：音色选择器 → 主预览（有前缀且有部件时）+ 释义 → `NoteInput` → `CandidateBar` → 写法速查（`RAPID_CHEATSHEET`）→ 部件面板 `details`（编辑时自动展开；含简谱 / 八度 / 附点 / 时值、节奏、`SlotPanel`、重置 / 确认按钮、`SavedJianziBar`）。
-- 改动 `apps/web/src/features/input/note-input.tsx`：新增 `onTextChange` / `syncText` props 与对应 effect / 渲染期同步；原有 `commitCount`、`initialText`、胶囊与提示优先级不变；未触碰静态禁词。
+- 改动 `apps/web/src/features/input/note-input.tsx`：新增 `onTextChange` / `syncText` props 与对应 effect / 渲染期同步；原有 `commitCount`、`initialText`、胶囊与提示优先级不变；未触碰静态禁词；胶囊分隔点 `·` 颜色由 `text-stone-300` 改为 `text-stone-500`（让全局可读性覆盖层按底色纠正，见 §4）。
 - 改动 `apps/web/src/lib/client/index.ts`：补充门面导出 `createEmptyState`、`jianziToText`。
 - 改动 `apps/web/src/app/page.tsx`：import 换 `ImeKeyboard`；装配移除 `key={editingIndex ?? "default"}` 与旧注释；数据流注释同步为 `ImeKeyboard（编辑）`。
 - 新增 `apps/web/src/features/input/__tests__/ime-keyboard.test.tsx` 15 条：
@@ -114,6 +114,10 @@ cargo run -p taiyin-core --bin gen_types
      Running `target/debug/gen_types`
 ✓ generated /Users/qiaopengjun/Code/Rust/taiyin-guqin/crates/taiyin-core/../../apps/web/src/lib/generated/taiyin.ts
 git diff --exit-code -- apps/web/src/lib/generated
+
+# 修复分隔点颜色后：本地静态构建 + 可读性审查（首页）
+home        desktop    1330   238     0            0       4.85       0  PASS
+home        mobile     1584   237     0            0       4.85       0  PASS
 ```
 
 **变异验证**（脚本 `/tmp/mutate_ime_keyboard.mjs`：对目标文件原文字节做唯一匹配替换（`assert old in s` 且 `count == 1`）→ 跑定向测试 → `finally` 写回原文并核对 sha256；每条变异同时断言失败用例名与报错片段，避免「被别的断言顺带拦住」）：
@@ -157,6 +161,9 @@ final baseline exit=0 sha256=0b4a2e2f46f1bc3351fc1000e0b63b479903876cd086a55d8e9
   - 面板折叠时 DOM 仍在，初版测试只查 `.w-28` 文本，主预览被删掉也照样绿。补断言「存在不属于任何 `details` 的 `.w-28`」，M9 才真正吃红。
 - **未就绪且旧音缺音色。**
   - `JianziState.toneType` 类型允许 `null`（旧存档），快照未就绪时 `viewState.toneType` 可能为空；`activeTone` 需保留 `?? "散"` 回退，并补一条未就绪旧音用例覆盖该分支，否则单文件分支覆盖率卡 97.5%。
+- **CI 首页可读性审查抓到 1.14:1 的中间点。**
+  - 新容器把 `NoteInput` 摆上首页后，`snapshot.state.toneType = "散"` 让 `音色 · 散` 胶囊从首屏就可见；胶囊里分隔点用 `text-stone-300`，而全局 P0 可读性兜底层只纠正 `text-stone-400` / `text-stone-500`，`text-stone-300` 落在浅色卡片上只有 1.14:1，被 `audit-readability` 判 FAIL。
+  - 改为 `text-stone-500`（兜底层在浅底翻成深色 `--ty-aux`、深底保持亮色）。本地静态构建后单独复核首页：桌面/手机均 `PASS`，最低对比度 **4.85:1**（见下方输出）；其余页面的可见性差异来自本地临时 `python -m http.server` 不认 Next 的 basePath 回退，不是本次改动，以 CI 全量为准。
 - **Enter 后 `rejected` 会被核心清掉。**
   - 核心 `Confirm` 先产 Commit 再清 `history/origin/rejected`，所以残缺汉字按回车后 `inputUnparsed` 提示会消失，不能再断言 alert 仍在；测试改为输入后先断言 alert 与不提交，再按回车断言仍不提交且输入保留，最后 Esc 清空。
 
@@ -173,7 +180,7 @@ final baseline exit=0 sha256=0b4a2e2f46f1bc3351fc1000e0b63b479903876cd086a55d8e9
 - 分支：`feat/ime-m2-ime-keyboard`（基于 `main` `5b8948c`）
 - 新增：`apps/web/src/features/input/ime-keyboard.tsx`（sha256 `0b4a2e2f46f1bc3351fc1000e0b63b479903876cd086a55d8e930a364512b256`）、`apps/web/src/features/input/__tests__/ime-keyboard.test.tsx`（sha256 `ab45d4d157ed516c6a9d647497511687f225a451ecf79f8dcd6e5d7c59afecd7`）
 - 改动：`apps/web/src/features/input/note-input.tsx`、`apps/web/src/lib/client/index.ts`、`apps/web/src/app/page.tsx`、`apps/web/src/lib/__tests__/client-boundary.test.ts`
-  - `note-input.tsx`：`2fb2ba48c6e178dbbf37a7f2bf3a35572381d3851683e883ebf35778119e2d2e`
+  - `note-input.tsx`：`c7a97a258c5355fdf9b2c037e2d0bfc5c474a05dc33d90cae04a9fed35996b19`
   - `client/index.ts`：`041fd0b10923036c42e05491fb477597b9408131a5cbc8da5a43e14419030d9e`
   - `page.tsx`：`78d803a2d5af0f90a09497d4ffa2184330f6de24473ce24838b46a3494845349`
   - `client-boundary.test.ts`：`95e0172607442e7699bd12903fa47cf866706095c676346e4396debc591d6608`

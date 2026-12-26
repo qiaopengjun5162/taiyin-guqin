@@ -203,7 +203,7 @@ export function NoteInput({
               className="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 bg-amber-700/10 text-stone-700"
             >
               <span className="text-stone-400">{config.labels[slot]}</span>
-              <span className="mx-1 text-stone-300">·</span>
+              <span className="mx-1 text-stone-500">·</span>
               {value}
             </span>
           ))}
