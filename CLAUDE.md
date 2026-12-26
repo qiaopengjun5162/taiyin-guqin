@@ -114,7 +114,7 @@ just ci
 - **`jianziToText` 翻译层**（实现已迁 Rust：`crates/taiyin-core/src/jianzi_text.rs`；前端 `src/lib/jianzi.ts` 只是薄壳）: 键盘偏旁（勹/木/乚/乇/丁/尸/倽）需映射为字体 GSUB 可识别的全字符（勾/抹/挑/托/打/擘/摘），否则字体 cmap 找不到对应字形。序列化顺序 = 字体连字规则（分数在右手指法前、吟猱族挂字尾），每条都对应一次真渲染实测，改顺序前先读 Rust 侧注释。
 - **泛音空格阻断**: 泛音在 "泛" 后加空格（"泛 名十勾三"）断开 GSUB 上下文链，防止字体把音色标记和后续指法吞入同一条连字规则。
 - **连续同音省略（compact）**: 所有音色（散/泛/按）都参与 compact。连续两条 `toneType` 相同（且非 null）时隐藏音色标记。验证方法：读取 `ScoreView.map` 中的 `sameTone` 条件。
-- **状态保留（方案 B）**: `handleConfirm` 中提交后只保留 `toneType` 和 `rhythmMode`，清空 `leftFinger/hui/fen/rightAction/stringNumber`。验证方法：读取 `JianzipuKeyboard.handleConfirm` 中的 `setState` 调用。
+- **状态保留（方案 B）**: 核心 `ime::session::commit` 成字后只保留 `toneType` 和 `rhythmMode`，清空 `leftFinger/hui/fen/slide/rightAction/stringNumber` 与历史/拒绝态。验证方法：读取 `crates/taiyin-core/src/ime/session.rs` 的 `commit` 中重建 `snapshot.state` 的调用（前端 `ImeKeyboard` 不本地清槽）。
 - **SVG 降级条件**: `needsSvg()` 返回 true 时使用 `SvgJianziBlock`。触发条件**只有两类**：① 两字徽位「十三」接分位（`hui === "十三" && fen !== null`）；②「抹 / 木」+ 走手音（`Boolean(slide) && rightAction in ["抹", "木"]`）。泛音、打/摘/丁/倽、十一十二徽都已回到字体整字——别按旧版「泛音或打摘丁倽降级」改回去（那是测错映射前字符导致的误判）。此声明由 `verify-agent-docs.mjs` 的「策略锚点」检查机核：与 `jianzi-block.tsx` 的 `needsSvg` 源码分支不符即红。
 - **GlyphSVG 坐标系**: `svg-jianzi-block.tsx` 的 `GlyphSVG` 组件必须做 `scale(1, -1)` y 翻转，因为字体提取的 path 使用 font coordinate space（y 向上），而 SVG viewBox 原点在左上（y 向下）。
 
@@ -185,7 +185,7 @@ just ci
 数据流拓扑：
 
 ```
-ScoreView（展示）              JianzipuKeyboard（编辑）
+ScoreView（展示）              ImeKeyboard（编辑）
     │  onEdit(index)                ↑ defaultNote (回填)
     │  onRemove(id)                 │ onAppend (追加/替换)
     └────→  page.tsx ──────────────┘
@@ -195,16 +195,17 @@ ScoreView（展示）              JianzipuKeyboard（编辑）
 
 ### 编辑模式规则
 
-1. **进入编辑**: 点击音符列 → `editingIndex = index` → `key` 变化强制键盘 remount → `defaultNote` 填充键盘所有 `useState`。验证方法：`page.tsx` 的 `handleEdit + key={editingIndex ?? "default"} + defaultNote` 三者配合。
-2. **确认编辑**: `editingIndex !== null` 时 `handleAppend` 替换 `score[editingIndex]` 而非追加。同时保留原始 NoteColumn 的 `id`（`defaultNote?.id ?? crypto.randomUUID()`），避免 `key={note.id}` 变化导致 React 卸载/重挂。验证方法：`setScore` 中的 `if (editingIndex !== null)` 分支 + `handleConfirm`/pinyin `onSubmit` 中的 `defaultNote?.id`。
+1. **进入编辑**: 点击音符列 → `editingIndex = index` → 页面把新 `defaultNote` 传给 `ImeKeyboard`（不再用 `key` 强制 remount）；容器在渲染期比对 `defaultNote.id` 同步排版字段与输入框文本，并用显式 `EditFrom` 命令回填核心会话，退出编辑补 `Reset` 清残留 origin。验证方法：`page.tsx` 传 `defaultNote`（无 `key={editingIndex}`）+ `ImeKeyboard` 的 `seenEditingId` 同步与 `EditFrom` effect。
+2. **确认编辑**: `editingIndex !== null` 时 `handleAppend` 替换 `score[editingIndex]` 而非追加。同时保留原始 NoteColumn 的 `id`（容器 `handleCommit` 用 `defaultNote?.id ?? crypto.randomUUID()`，不取可能残留的 `draft.originNoteId`），避免 `key={note.id}` 变化导致 React 卸载/重挂。验证方法：`setScore` 中的 `if (editingIndex !== null)` 分支 + `ImeKeyboard.handleCommit` 中的 `note?.id`。
 3. **取消编辑**: 编辑模式下必须提供"取消编辑"按钮，退出编辑且不清除音符。验证方法：`page.tsx` 中有 `onClick={() => setEditingIndex(null)}`。
 4. **删除冲突**: 删除正在编辑的音符时必须清除 `editingIndex`。验证方法：`handleRemove` 中 `removedIdx === editingIndex` 条件。
-5. **重置按钮**: `handleReset` 在编辑模式（有 `defaultNote`）时恢复原始音符值，追加模式时清空为默认值。同时重置 `activeTab` 到 `"finger"`、`pinyinText` 到对应 jianzi 文本（编辑模式）或空字符串（追加模式）。验证方法：`handleReset` 中的 `defaultNote ? ... : ...` 三元分支 + `setActiveTab("finger")` + `setPinyinText(...)`。
+5. **重置按钮**: `ImeKeyboard.handleReset` 在编辑模式（有 `defaultNote`）时发 `EditFrom` 恢复原始减字与排版字段，追加模式时清空为默认值；输入框文本同步由 `syncText` 桥接。验证方法：读取 `ImeKeyboard.handleReset` 中的 `defaultNote ? ... : ...` 分支 + `syncInput(...)`。
 6. **高亮反馈**: `editingIndex` 必须传入 `ScoreView`，编辑中的音符列显示 `ring-1 ring-amber-500/40 bg-amber-50`。验证方法：`ScoreView` 的 `props` 和 `NoteColumnView` 的 `isEditing` 条件渲染。
 
 ### 键盘状态管理
 
-- 键盘所有 `useState` 使用 init function（`useState(() => ...)`），不是直接初始值。原因：依靠父组件 `key` 属性变化触发 remount 来重新初始化。
+- 减字会话状态只在 Rust 核心快照（`useImeSession` 持有），容器不本地解析/判完整/清槽；组件只持有与谱字无关的排版字段（简谱/八度/附点/时值）与输入框文本桥接。
+- 初始 props 用 `useState(() => ...)` 捕获一次；编辑对象切换靠渲染期 `seenEditingId` 比对 + `EditFrom` 命令，不依赖父组件 `key` remount。
 - `defaultNote` 为 `undefined` 时键盘表现正常（追加模式），不依赖 `useEffect` 做数据同步。
 
 ## 后端数据持久化（v0.2.0）

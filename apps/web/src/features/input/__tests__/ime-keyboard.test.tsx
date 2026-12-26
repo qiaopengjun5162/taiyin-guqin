@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { loadRealWasm } from "@/lib/__tests__/load-wasm";
 import { setLocale } from "@/lib/i18n/locale";
@@ -172,6 +172,26 @@ describe("ImeKeyboard · 静态边界（T-M2-06 不做什么）", () => {
     );
     expect(page).not.toContain("JianzipuKeyboard");
     expect(page).not.toContain('key={editingIndex ?? "default"}');
+  });
+
+  it("旧键盘 jianzipu-keyboard.tsx 已删除，生产源码无残留引用（T-M2-07）", () => {
+    const legacyFile = join(process.cwd(), "src/components/jianzipu-keyboard.tsx");
+    expect(existsSync(legacyFile), "旧键盘组件文件应已删除").toBe(false);
+
+    const srcRoot = join(process.cwd(), "src");
+    const files = readdirSync(srcRoot, { recursive: true })
+      .map((entry) => String(entry))
+      .filter(
+        (rel) =>
+          /\.(ts|tsx)$/.test(rel) &&
+          !rel.includes("__tests__") &&
+          !rel.includes(".test."),
+      );
+    const offenders = files.filter((rel) => {
+      const text = readFileSync(join(srcRoot, rel), "utf8");
+      return text.includes("jianzipu-keyboard") || text.includes("JianzipuKeyboard");
+    });
+    expect(offenders, `生产源码仍引用旧键盘：${offenders.join(", ")}`).toEqual([]);
   });
 });
 

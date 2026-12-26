@@ -1,11 +1,12 @@
 /**
  * @vitest-environment jsdom
  *
- * 减字键盘交互测试。
+ * `ImeKeyboard` 迁移回归（T-M2-07）—— 旧 `JianzipuKeyboard` 641 行行为断言迁到统一会话。
  *
- * 这块之前覆盖率只有 24%，因为它是"纯交互壳"：逻辑分散在 useState + 点击回调里，
- * 单测只能靠模拟真实点击路径。这里按用户实际成谱的顺序走：
- * 选音色 → 选指法/徽位/弦序 → 确认 → 校验吐出的 NoteColumn。
+ * 点选分区（`section` / `option` / `pick`）的定位方式沿用旧测试，断言落到新容器：
+ * 清理规则只在核心（`SetTone` / `SetSlot` / `Confirm`），容器不本地清理；
+ * 文案与交互按 T-M2-03 受控输入框的新契约（`ime.input.*` / `ime.issue.*`）调整，
+ * 行为意图不降级。
  */
 import {
   describe,
@@ -16,38 +17,33 @@ import {
   afterEach,
   beforeAll,
 } from "vitest";
-import { render, fireEvent, screen, act } from "@testing-library/react";
+import { render, fireEvent, screen, act, cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { JianzipuKeyboard } from "../jianzipu-keyboard";
+import { loadRealWasm } from "@/lib/__tests__/load-wasm";
+import { setLocale } from "@/lib/i18n/locale";
 import { __resetCustomJianziForTests } from "@/lib/custom-jianzi";
 import type { NoteColumn } from "@/lib/types";
+import { ImeKeyboard } from "../ime-keyboard";
 
-/**
- * 连打文法已迁进 Rust（WASM），组件测试必须装载**真实产物**，
- * 否则连打路径测到的只是「引擎未就绪」的降级分支。这里把 fetch 指向仓库里的
- * `wasm/taiyin_core_bg.wasm`，与生产走同一条加载路径。
- */
 beforeAll(async () => {
-  const bytes = readFileSync(
-    resolve(__dirname, "../../../wasm/taiyin_core_bg.wasm"),
-  );
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("taiyin_core_bg.wasm")) {
-        return new Response(bytes, {
-          status: 200,
-          headers: { "Content-Type": "application/wasm" },
-        });
-      }
-      throw new Error(`unexpected fetch: ${url}`);
-    }),
-  );
-  const { initWasmSync } = await import("@/lib/taiyin-wasm");
-  await initWasmSync();
+  await loadRealWasm();
+});
+
+beforeEach(() => {
+  act(() => setLocale("zh"));
+  act(() => {
+    window.localStorage.clear();
+    __resetCustomJianziForTests();
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => setLocale("zh"));
+  act(() => {
+    window.localStorage.clear();
+    __resetCustomJianziForTests();
+  });
 });
 
 /** 按分区标题定位按键组（同名文案如"散"在音色/节奏里各有一个，不能全局找）。 */
@@ -67,9 +63,6 @@ function section(container: HTMLElement, label: string): HTMLElement {
  * 2. 找不到再退回 `startsWith`：右手一组的按钮现在显示「字形 + 读音」两行
  *    （勹 / 勾），`textContent` 拼起来是「勹勾」。行为没变，按钮的取值仍是字形，
  *    多出来的只是给人看的读音（2026-11-18 加的，因为「勹」这种偏旁没人认得出）。
- *
- * 不能只用 startsWith：八度分区的「高」（含读音「··」）会先被更长的「··」抢走，
- * 造成「点高音却选中了别的」这种假失败。
  */
 function option(
   container: HTMLElement,
@@ -94,12 +87,16 @@ function pick(container: HTMLElement, label: string, name: string) {
 const confirmBtn = () =>
   screen.getByRole("button", { name: /^(确认|更新)$/ }) as HTMLButtonElement;
 
-describe("JianzipuKeyboard", () => {
+const textInput = () =>
+  screen.getByRole("textbox", { name: "减字输入" }) as HTMLInputElement;
+
+describe("ImeKeyboard · 旧键盘行为回归", () => {
   it("初始为散音，只要求右手指法与弦序", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    const { container } = render(<ImeKeyboard />);
 
     expect(container.textContent).toContain("还需要：点下面的");
-    expect(container.textContent).toContain("右手指法");
+    expect(container.textContent).toContain("「右手」");
+    expect(container.textContent).toContain("「弦序」");
     expect(confirmBtn().disabled).toBe(true);
 
     // 散音（空弦）不存在左手/徽分，这三组不该出现
@@ -116,7 +113,7 @@ describe("JianzipuKeyboard", () => {
 
   it("选齐右手与弦序后可以确认，并吐出完整 NoteColumn", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "右手", "勹");
     pick(container, "弦序", "五");
@@ -149,14 +146,14 @@ describe("JianzipuKeyboard", () => {
 
   it("确认后清空左右手与徽分，但保留音色语境", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "右手", "勹");
     pick(container, "弦序", "五");
     fireEvent.click(confirmBtn());
 
     expect(container.textContent).toContain("还需要：点下面的");
-    expect(container.textContent).toContain("右手指法");
+    expect(container.textContent).toContain("「右手」");
     expect(confirmBtn().disabled).toBe(true);
     // 音色仍是散，选中态保留
     expect(option(container, "音色", "散").className).toContain("bg-amber-700");
@@ -164,7 +161,7 @@ describe("JianzipuKeyboard", () => {
 
   it("走手音只在按音出现，选了绰会随谱字吐出 slide", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     // 散音没有左手可滑，不给这一栏
     expect(() => section(container, "走手音")).toThrow();
@@ -190,7 +187,7 @@ describe("JianzipuKeyboard", () => {
   });
 
   it("从按音改判成泛音时，走手音会被清掉（不能留下弹不出的标记）", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    const { container } = render(<ImeKeyboard />);
 
     pick(container, "音色", "按");
     pick(container, "走手音", "注");
@@ -210,7 +207,7 @@ describe("JianzipuKeyboard", () => {
   // 数据上是同一个 slide 字段，所以选「急」会把「绰」顶掉。
   it("「弹法」只有急一个键，选了会写入 slide 并顶掉走手音", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     expect(() => section(container, "弹法")).toThrow();
 
@@ -237,7 +234,7 @@ describe("JianzipuKeyboard", () => {
   });
 
   it("再次点击已选按键等于取消选择", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    const { container } = render(<ImeKeyboard />);
 
     pick(container, "右手", "勹");
     pick(container, "弦序", "五");
@@ -246,11 +243,11 @@ describe("JianzipuKeyboard", () => {
     pick(container, "右手", "勹");
     expect(confirmBtn().disabled).toBe(true);
     expect(container.textContent).toContain("还需要：点下面的");
-    expect(container.textContent).toContain("右手指法");
+    expect(container.textContent).toContain("「右手」");
   });
 
   it("切到按音后补齐左手/徽位/分四项要求", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    const { container } = render(<ImeKeyboard />);
 
     pick(container, "音色", "按");
 
@@ -262,7 +259,7 @@ describe("JianzipuKeyboard", () => {
 
   it("从按音切回散音会清掉左手指法与徽分", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "音色", "按");
     pick(container, "左手", "大");
@@ -286,7 +283,7 @@ describe("JianzipuKeyboard", () => {
 
   it("按音可以录入完整四要素", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "音色", "按");
     pick(container, "左手", "大");
@@ -311,7 +308,7 @@ describe("JianzipuKeyboard", () => {
 
   it("乐理与指法同屏：简谱、八度、附点、时值都能设", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "简谱", "3");
     pick(container, "八度", "高");
@@ -331,7 +328,7 @@ describe("JianzipuKeyboard", () => {
 
   it("八度再点一次回到中音", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "八度", "高");
     pick(container, "八度", "高");
@@ -363,7 +360,7 @@ describe("JianzipuKeyboard", () => {
       },
     };
     const { container } = render(
-      <JianzipuKeyboard onAppend={onAppend} defaultNote={original} />,
+      <ImeKeyboard onAppend={onAppend} defaultNote={original} />,
     );
 
     const update = screen.getByRole("button", {
@@ -404,18 +401,16 @@ describe("JianzipuKeyboard", () => {
         stringNumber: "五",
       },
     };
-    const { container } = render(<JianzipuKeyboard defaultNote={original} />);
+    render(<ImeKeyboard defaultNote={original} />);
 
-    const input = container.querySelector("input") as HTMLInputElement;
-    expect(input.value).toBe("散勾五");
+    expect(textInput().value).toBe("散勾五");
   });
 
   // 汉字是「这个框还认的另一种写法」，不是另一个模式：同一个框、同一个回车。
   it("汉字写法进同一个框：不自动成字，回车才入谱", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-
-    const input = container.querySelector("input") as HTMLInputElement;
+    render(<ImeKeyboard onAppend={onAppend} />);
+    const input = textInput();
 
     // 手写句子里到处都是「大」这种不完整的字，不能打满即成字
     fireEvent.change(input, { target: { value: "散勾五" } });
@@ -435,51 +430,54 @@ describe("JianzipuKeyboard", () => {
   // 打字打谱最怕「回车没反应」：读不懂要说话，别静默丢弃。
   it("汉字写不全时不当场入谱，回车说清楚该写成什么样", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    render(<ImeKeyboard onAppend={onAppend} />);
+    const input = textInput();
 
-    const input = container.querySelector("input") as HTMLInputElement;
-
-    // 缺弦序：parseJianziText 拿不到完整状态，不会返回半残对象
+    // 缺弦序：核心不给半残谱字，输入即报「没写全」且回车不提交
     fireEvent.change(input, { target: { value: "大九勾" } });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "这个谱字还没写全",
+    );
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onAppend).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("这个谱字还没写全");
     // 输入保留：让人在原串上补，而不是重敲一遍
     expect(input.value).toBe("大九勾");
   });
 
   it("缩写没打满就回车，指出下一个该打哪个槽位", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "音色", "按");
-    const input = container.querySelector("input") as HTMLInputElement;
+    const input = textInput();
 
     fireEvent.change(input, { target: { value: "djg" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(onAppend).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("还差：");
-    expect(container.textContent).toContain("弦序");
+    expect(container.textContent).toContain("还需要：点下面的");
+    expect(container.textContent).toContain("「弦序」");
   });
 
-  it("输入为空时「入谱」禁用", () => {
-    render(<JianzipuKeyboard />);
+  it("输入为空时点「入谱」不提交任何音", () => {
+    const onAppend = vi.fn();
+    render(<ImeKeyboard onAppend={onAppend} />);
 
     const submit = screen.getByRole("button", {
       name: "入谱",
     }) as HTMLButtonElement;
-    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(onAppend).not.toHaveBeenCalled();
   });
 
   // ── 缩写直打（它已经不是一个模式，就是这个框的默认行为）──
 
   it("散音打 g4 自动成「勾四」并清空输入", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    render(<ImeKeyboard onAppend={onAppend} />);
+    const input = textInput();
 
-    const input = container.querySelector("input") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "g4" } });
 
     expect(onAppend).toHaveBeenCalledTimes(1);
@@ -492,11 +490,11 @@ describe("JianzipuKeyboard", () => {
 
   it("按音打 djg4 成「大九勾四」，未打满前不成字", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     pick(container, "音色", "按");
 
-    const input = container.querySelector("input") as HTMLInputElement;
+    const input = textInput();
     fireEvent.change(input, { target: { value: "djg" } });
     expect(onAppend).not.toHaveBeenCalled();
 
@@ -512,9 +510,8 @@ describe("JianzipuKeyboard", () => {
 
   it("Esc 清空当前未完成的输入", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
-
-    const input = container.querySelector("input") as HTMLInputElement;
+    render(<ImeKeyboard onAppend={onAppend} />);
+    const input = textInput();
     fireEvent.change(input, { target: { value: "dj" } });
     expect(input.value).toBe("dj");
 
@@ -529,25 +526,9 @@ describe("JianzipuKeyboard", () => {
  * 若「我的减字」拿不到刚打完的那个字，「敲一个字 → 存成 PNG 贴笔记」这条路就是断的，
  * 对外文案也会变成虚假宣传。
  */
-describe("JianzipuKeyboard · 存图闭环", () => {
-  // __reset... 会通知 useSyncExternalStore 的订阅者，组件还挂载时要用 act 包住，
-  // 否则 React 报「update was not wrapped in act」的噪声（不影响断言，但会污染输出）。
-  beforeEach(() => {
-    act(() => {
-      window.localStorage.clear();
-      __resetCustomJianziForTests();
-    });
-  });
-
-  afterEach(() => {
-    act(() => {
-      window.localStorage.clear();
-      __resetCustomJianziForTests();
-    });
-  });
-
+describe("ImeKeyboard · 存图闭环", () => {
   it("「我的减字」在部件面板里，刚打完的字能存成图 / 矢", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    render(<ImeKeyboard />);
 
     // 它原本占着录入区一整块版面；现在跟着「正在拼的那个字」进了面板，
     // 首屏看不见，要存时一展开就在手边。
@@ -557,8 +538,7 @@ describe("JianzipuKeyboard · 存图闭环", () => {
         .disabled,
     ).toBe(true);
 
-    const input = container.querySelector("input") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "g4" } });
+    fireEvent.change(textInput(), { target: { value: "g4" } });
 
     // 打满即入谱、输入框清空，但那个字必须留在「我的减字」里，
     // 否则「存为常用」永远点不动
@@ -572,17 +552,13 @@ describe("JianzipuKeyboard · 存图闭环", () => {
     expect(screen.getByRole("button", { name: /存为矢量图/ })).toBeTruthy();
   });
 
-  it("上手引导只有一句示例，不摆术语表", () => {
-    render(<JianzipuKeyboard />);
+  it("上手引导不摆术语表：例子在占位符里，完整规则折进速查", () => {
+    render(<ImeKeyboard />);
 
-    /*
-     * 这条闸门守的是「空闲态只许说一句话」。2026-12-03 把这句话换掉之后，
-     * 断言跟着换，并且**加严**：旧文案里的五个术语（书写顺序 / 自动成字 /
-     * s·f·a / 分位 / 裸数字）现在必须一个都不在空闲态出现，只能在折起的速查里。
-     */
+    // 空闲态只说「还缺哪几块」，示例留在占位符里
     expect(
-      screen.getByText(/汉字或缩写都行：大九勾四，也可以打 djg4/),
-    ).toBeTruthy();
+      screen.getAllByText("还需要：点下面的「右手」、「弦序」").length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/按书写顺序打/)).toBeNull();
     expect(screen.queryByText(/分位要带 f/)).toBeNull();
     expect(screen.queryByText(/裸数字是徽位/)).toBeNull();
@@ -599,7 +575,7 @@ describe("JianzipuKeyboard · 存图闭环", () => {
 describe("吟猱族分组（字体挂字尾的 18 个记号）", () => {
   it("按音下才有「吟猱」组，18 个键，选一个会写入 slide", () => {
     const onAppend = vi.fn();
-    const { container } = render(<JianzipuKeyboard onAppend={onAppend} />);
+    const { container } = render(<ImeKeyboard onAppend={onAppend} />);
 
     expect(() => section(container, "吟猱")).toThrow();
     pick(container, "音色", "按");
@@ -620,7 +596,7 @@ describe("吟猱族分组（字体挂字尾的 18 个记号）", () => {
   });
 
   it("三组互斥：吟猱顶掉走手音，弹法又顶掉吟猱", () => {
-    const { container } = render(<JianzipuKeyboard />);
+    const { container } = render(<ImeKeyboard />);
     pick(container, "音色", "按");
 
     pick(container, "走手音", "绰");
