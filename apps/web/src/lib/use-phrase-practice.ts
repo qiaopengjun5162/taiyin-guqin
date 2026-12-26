@@ -27,8 +27,8 @@ import {
   PRACTICE_REPEATS,
   joinRange,
   phraseKey,
-  useScorePhrases,
 } from "./score-phrases";
+import { useScorePhrases } from "./use-score-phrases";
 import {
   joinTempo,
   recordTempo,

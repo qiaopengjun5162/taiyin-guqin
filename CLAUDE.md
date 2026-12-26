@@ -34,10 +34,17 @@ taiyin-guqin/
 │   └── taiyin-server/     # Axum 后端 API 服务
 ├── apps/
 │   └── web/               # Next.js 前端（薄壳，只搬运与展示）
+│       ├── src/app/                 # 路由装配：page.tsx 只挂 ScoreWorkbench
+│       ├── src/features/workbench/  # 工作台（ScoreWorkbench + use-score-document / use-score-editing）
+│       ├── src/features/input/      # 输入法层（ImeKeyboard 等，只依赖门面与核心，不依赖工作台）
+│       ├── src/features/extension/  # 扩展层（已冻结：只修 bug，见该目录 README）
 │       ├── src/lib/client/index.ts  #  ← UI 与绑定层之间唯一门面
 │       ├── src/lib/taiyin-wasm.ts   #  ← WASM 加载封装（同步 / 异步两条路径）
 │       └── wasm/          #  ← WASM 产物部署目录
-├── scripts/               # 字体/字形提取工具脚本
+├── scripts/               # 字体/字形提取工具脚本 + 闸门
+│   ├── layers.json                # 目录归属与依赖白名单（只降不升，现为 0）
+│   ├── verify-layers.mjs          # 分层闸门 R-1~R-9（--self-test 16 条）
+│   ├── frozen-features.json       # 扩展冻结清单与基线
 │   ├── extract-svg-paths.py       # 从 TaiYinJianZiPuKaiTi.ttf 提取 SVG path
 │   ├── extract-ancient-paths.py   # 从齊伋體提取古体字形 SVG path
 │   └── merge-ancient-paths.py     # 将古体 path 合并到 svg-paths.ts
@@ -79,7 +86,8 @@ just ci
 
 ## 前端规范
 
-- 使用 App Router（`app/` 目录）
+- 使用 App Router（`app/` 目录）：`page.tsx` 只做装配，主工作台在 `src/features/workbench/score-workbench.tsx`
+- 分层归属与依赖方向见 `scripts/layers.json`，由 `just verify-layers` 机核（白名单硬上限 0）
 - shadcn/ui 组件放 `src/components/ui/`
 - Tailwind CSS 4 使用 `@theme inline` 定义主题变量
 
@@ -118,6 +126,14 @@ just ci
 - **SVG 降级条件**: 单一来源是核心 `render_plan`（`crates/taiyin-core/src/ime/render.rs`），前端 `JianziBlock` 只按 `ime.renderPlan(state)` 选分支，不再保留判据副本。触发条件**只有两类**：① 两字徽位「十三」接分位（`hui == Some("十三") && state.fen.is_some()`）；②「抹 / 木」+ 走手音（`state.slide.is_some() && matches!(right_action, "抹" | "木")`）。泛音、打/摘/丁/倽、十一十二徽都已回到字体整字——别按旧版「泛音或打摘丁倽降级」改回去（那是测错映射前字符导致的误判）。此声明由 `verify-agent-docs.mjs` 的「策略锚点」检查机核：与 `render.rs` 的判据分支不符即红；改任一类条件须同步核心、锚点脚本与本段。跨平台实测由 `just verify-ime-render` 守：CI Linux 与 macOS 基线逐条比对判定，一致率须 100%、判红溢宽 0。
 - **GlyphSVG 坐标系**: `svg-jianzi-block.tsx` 的 `GlyphSVG` 组件必须做 `scale(1, -1)` y 翻转，因为字体提取的 path 使用 font coordinate space（y 向上），而 SVG viewBox 原点在左上（y 向下）。
 
+## 目录分层与扩展冻结
+
+- **归属单一来源**: `scripts/layers.json` 按 first-match 定义每个文件的层（`core.ime` / `core.domain` / `core.wasm` / `web.route` / `web.input` / `web.workbench` / `web.extension` / `web.ui` / `web.facade` / `web.domain-shim` / `web.generated` / `web.i18n` / 测试与绑定层 / `server` / `scripts`）。新文件不匹配任何层即由 R-0 判红，必须先登记归属再落盘。
+- **依赖方向（R-1~R-9）**: ① UI/输入/工作台/扩展不得绕过 `@/lib/client` 直连 `taiyin-wasm` 或 `api`；② `web.ui` 与领域薄壳不得反向 import `features/**` / `app/**`；③ 输入法层不得依赖工作台或扩展；④ 工作台不得依赖扩展；⑤ 领域薄壳不得含 `useState`/`useEffect` 或网络调用；⑥ `core.ime` 不得依赖 `wasm_bindgen`、环境变量或 IO；⑦ `core.domain` 不得反向依赖 `core.ime`；⑧ 生成物须带生成头且 TS 不得出现显式 `any`；⑨ 冻结路径不得新增。
+- **扩展冻结**: `apps/web/src/features/extension/` 是扩展层唯一落点，**只修 bug，不新增功能/页面/首层入口**；解冻须另立规格并只降基线（见该目录 README 与 `scripts/frozen-features.json`）。`verify-frozen-features.mjs` 守页面数 / 路由数 / 顶栏首层入口数（只降不升）与冻结路径不腐烂，`verify-layers.mjs` 的 R-9 复用同一份清单。
+- **白名单只降不升**: `layers.json` 的 `allowlistLimit` 现为 **0**、`allowlist` 为空；任何新增白名单条目都会被闸门拦下，需评审与规格变更，不得为了过闸门调高上限或改小冻结基线。
+- **验证方法**: `just verify-layers`（`--self-test` 16 条变异/合法样本 + 实跑三棵源码树，当前扫描 373 文件、违规 0）；`just verify-frozen`（自测 7 条 + 实跑 页面 12/12、路由 36/36、顶栏 3/3）；`just verify-contracts` 已纳入 `verify-layers`，CI web job 在 Build WASM 前独立跑同组命令。
+
 ## 撤销/重做
 
 - **历史栈**: `useScoreHistory` 维护三段式状态（past / present / future），最大深度 50。
@@ -145,13 +161,13 @@ just ci
 ## 示例曲谱
 
 - **数据来源**: `apps/web/src/lib/example-scores.ts` 预置短片段（如《沧海一声笑》《仙翁操》《泛音练习》），用于降低新用户首次使用门槛。
-- **加载入口**: `SaveLoadToolbar` 提供「示例」下拉选择；选择后 `page.tsx` 通过 `commitScore` / `commitScoreTitle` 加载到乐谱流。
+- **加载入口**: `SaveLoadToolbar` 提供「示例」下拉选择；选择后 `score-workbench.tsx` 通过 `commitScore` / `commitScoreTitle` 加载到乐谱流。
 - **空状态引导**: 乐谱流为空时显示提示文字，引导用户使用「简谱转减字」或加载示例。
 - **验证方法**: `example-scores.test.ts` 验证每个示例非空且所有音符的 `jianzi` 满足 `isComplete`；`save-load-toolbar.test.tsx` 验证示例下拉渲染与回调。
 
 ## 节奏可视化
 
-- **拍号状态**: `page.tsx` 维护全局 `beatsPerBar`（默认 4），通过 select 切换 3/4、4/4、6/8，传给 `ScoreView`。
+- **拍号状态**: `score-workbench.tsx` 维护全局 `beatsPerBar`（默认 4），通过 select 切换 3/4、4/4、6/8，传给 `ScoreView`。
 - **时值转拍数**: `apps/web/src/lib/types.ts` 中 `durationToBeats()` 将 `Duration` 映射为以四分音符为 1 拍的拍数（全=4、二分=2、四分=1、八分=0.5、十六分=0.25），可选 `dotted` 参数应用附点 ×1.5。
 - **小节线渲染**: `ScoreView` 累加每个音符的拍数，跨小节边界时插入 `BarLine` 竖直分隔符；最后一小节末尾不画线。
 - **非目标**: 散板/宕板特殊视觉、持久化拍号到后端。（注：旋律播放与节拍器均已实现并接入 UI。）
@@ -160,7 +176,7 @@ just ci
 ## 乐谱导出
 
 - **PNG 导出**: `useExportImage` + `SaveLoadToolbar.onExportPng`（按钮「导出」），截图 `#score-area` 区域。
-- **文本导出**: `apps/web/src/lib/score-export.ts` 的 `formatScoreAsText()` 生成两行对照谱（上简谱、下减字），小节分隔逻辑与 `ScoreView` 一致；`downloadTextFile()` 经 Blob 触发下载。入口为 `SaveLoadToolbar.onExportText`（按钮「导出文本」），`page.tsx` 按当前 `beatsPerBar` 导出 `.txt`。
+- **文本导出**: `apps/web/src/lib/score-export.ts` 的 `formatScoreAsText()` 生成两行对照谱（上简谱、下减字），小节分隔逻辑与 `ScoreView` 一致；`downloadTextFile()` 经 Blob 触发下载。入口为 `SaveLoadToolbar.onExportText`（按钮「导出文本」），`score-workbench.tsx` 按当前 `beatsPerBar` 导出 `.txt`。
 - **验证方法**: `score-export.test.ts` 覆盖标题/小节线/八度标记/下载触发；`save-load-toolbar.test.tsx` 覆盖两个导出按钮。测试总数：Rust 45 + 前端 135 = **180**。
 - **题跋**（别名 / 琴操解题 / 后记）: 存在 `scores.meta`（JSONB，迁移 `011_add_score_meta.sql`），服务端只校验形状与长度（`routes.rs::validate_meta`：三个已知键、字符串、60 / 2000 字，不认识的键 400）。排版在 `crates/taiyin-core/src/score_text.rs`：谱头 `# 标题` → `别名：` → `定弦：` → `解题：`，谱尾在「共 N 音」之后写 `后记：`。**三段全空时输出必须与旧格式逐字节相同**（golden 用例守着；改这个文件要重建 WASM）。另两处必同步：脏标记指纹 `scoreFingerprint(..., meta)` 与草稿 `ScoreDraft.meta`，漏一处就会「只写了题跋却被判成没改」而静默丢字。
 
@@ -176,7 +192,7 @@ just ci
 
 - **纯逻辑层**: `apps/web/src/lib/player.ts` —— `jianpuToFrequency`（简谱 1 = C4 (MIDI 60)，与 Rust `midi_note` 一致的相对音高约定）、`buildSchedule`（时值+附点 → 秒级调度）。休止符（`"0"`）与无简谱标注的音 `freq: null` 静默但占位时值。
 - **合成**: `useScorePlayer` 用 Karplus-Strong 拨弦模型（噪声脉冲 + 阻尼低通反馈延迟），整首一次性调度到 AudioContext，`stop` 断开全部 source，组件卸载时 `close()`。
-- **入口**: `page.tsx` 拍号旁「播放/停止」按钮，空谱禁用。`playingIndex` 逐音高亮传入 `ScoreView`，播放列绿色高亮优先于编辑高亮；高亮定时器与音频共用起点 t0 的墙上时钟偏移，`stop` 时全部清除。
+- **入口**: `score-workbench.tsx` 拍号旁「播放/停止」按钮，空谱禁用。`playingIndex` 逐音高亮传入 `ScoreView`，播放列绿色高亮优先于编辑高亮；高亮定时器与音频共用起点 t0 的墙上时钟偏移，`stop` 时全部清除。
 - **非目标**: 节拍器、逐音高亮、真实采样、无简谱音的减字反推。
 - **验证方法**: `player.test.ts` 纯逻辑测试；`use-score-player.test.ts` 用 FakeAudioContext 验证发声数与停止行为。测试总数：Rust 45 + 前端 135 = **180**。
 
@@ -188,16 +204,16 @@ just ci
 ScoreView（展示）              ImeKeyboard（编辑）
     │  onEdit(index)                ↑ defaultNote (回填)
     │  onRemove(id)                 │ onAppend (追加/替换)
-    └────→  page.tsx ──────────────┘
-            ↑
+    └────→  workbench ─────────────┘
+            ↑  features/workbench/use-score-editing.ts
         editingIndex: number | null
 ```
 
 ### 编辑模式规则
 
-1. **进入编辑**: 点击音符列 → `editingIndex = index` → 页面把新 `defaultNote` 传给 `ImeKeyboard`（不再用 `key` 强制 remount）；容器在渲染期比对 `defaultNote.id` 同步排版字段与输入框文本，并用显式 `EditFrom` 命令回填核心会话，退出编辑补 `Reset` 清残留 origin。验证方法：`page.tsx` 传 `defaultNote`（无 `key={editingIndex}`）+ `ImeKeyboard` 的 `seenEditingId` 同步与 `EditFrom` effect。
-2. **确认编辑**: `editingIndex !== null` 时 `handleAppend` 替换 `score[editingIndex]` 而非追加。同时保留原始 NoteColumn 的 `id`（容器 `handleCommit` 用 `defaultNote?.id ?? crypto.randomUUID()`，不取可能残留的 `draft.originNoteId`），避免 `key={note.id}` 变化导致 React 卸载/重挂。验证方法：`setScore` 中的 `if (editingIndex !== null)` 分支 + `ImeKeyboard.handleCommit` 中的 `note?.id`。
-3. **取消编辑**: 编辑模式下必须提供"取消编辑"按钮，退出编辑且不清除音符。验证方法：`page.tsx` 中有 `onClick={() => setEditingIndex(null)}`。
+1. **进入编辑**: 点击音符列 → `editingIndex = index` → 工作台把新 `defaultNote` 传给 `ImeKeyboard`（不再用 `key` 强制 remount）；容器在渲染期比对 `defaultNote.id` 同步排版字段与输入框文本，并用显式 `EditFrom` 命令回填核心会话，退出编辑补 `Reset` 清残留 origin。验证方法：`score-workbench.tsx` 传 `defaultNote`（无 `key={editingIndex}`）+ `ImeKeyboard` 的 `seenEditingId` 同步与 `EditFrom` effect。
+2. **确认编辑**: `editingIndex !== null` 时 `handleAppend` 替换 `score[editingIndex]` 而非追加。同时保留原始 NoteColumn 的 `id`（容器 `handleCommit` 用 `defaultNote?.id ?? crypto.randomUUID()`，不取可能残留的 `draft.originNoteId`），避免 `key={note.id}` 变化导致 React 卸载/重挂。验证方法：`use-score-editing.ts` 中的 `if (editingIndex !== null)` 分支 + `ImeKeyboard.handleCommit` 中的 `note?.id`。
+3. **取消编辑**: 编辑模式下必须提供"取消编辑"按钮，退出编辑且不清除音符。验证方法：`score-workbench.tsx` 中有 `onClick={() => setEditingIndex(null)}`。
 4. **删除冲突**: 删除正在编辑的音符时必须清除 `editingIndex`。验证方法：`handleRemove` 中 `removedIdx === editingIndex` 条件。
 5. **重置按钮**: `ImeKeyboard.handleReset` 在编辑模式（有 `defaultNote`）时发 `EditFrom` 恢复原始减字与排版字段，追加模式时清空为默认值；输入框文本同步由 `syncText` 桥接。验证方法：读取 `ImeKeyboard.handleReset` 中的 `defaultNote ? ... : ...` 分支 + `syncInput(...)`。
 6. **高亮反馈**: `editingIndex` 必须传入 `ScoreView`，编辑中的音符列显示 `ring-1 ring-amber-500/40 bg-amber-50`。验证方法：`ScoreView` 的 `props` 和 `NoteColumnView` 的 `isEditing` 条件渲染。
@@ -233,7 +249,7 @@ CREATE TABLE scores (
 - **本机 id 一律带 `local-` 前缀**（`local-score-store::newId`）。它是「这份谱只在这台机器上」的**唯一标记**：
   带前缀的 id 不能发给后端（必 404），界面也不能说「已发布」。判断端只认前缀，**不认 `storageMode`**——
   配了后端但连不上时 `storageMode` 仍是 `"server"`，而谱已经降级存进本机了。
-- **保存三条路**（`page.tsx::handleSave`）：已发布 id → `updateScore`（403 另存新谱）；本机 id → 先试
+- **保存三条路**（`score-workbench.tsx::handleSave`）：已发布 id → `updateScore`（403 另存新谱）；本机 id → 先试
   `createScore`（网络恢复即入社区，成功后 `localDeleteScore` 撤下本机副本）；连不上 → 有本机副本就
   `localUpdateScore` 原地更新，没有才新建（否则后端一直不通时每保存一次就多一行同名稿）。
 - **UI 口径**：`canShare` = 服务器模式 + 有 id + 非本机；工具栏 `localOnly` 把按钮与说明改成

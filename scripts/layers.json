@@ -1,0 +1,143 @@
+{
+  "_comment": "目录归属表与依赖规则（design §3.2 / §3.3）。layers 按顺序匹配，先命中先归属；allowlist 只允许降不允许升（allowlistLimit 为硬上限）。",
+  "version": 1,
+  "requiredLayers": [
+    "core.ime",
+    "core.domain",
+    "core.wasm",
+    "web.route",
+    "web.input",
+    "web.workbench",
+    "web.extension",
+    "web.ui",
+    "web.facade",
+    "web.domain-shim",
+    "web.generated",
+    "web.i18n",
+    "server",
+    "scripts"
+  ],
+  "layers": [
+    {
+      "id": "web.test",
+      "level": "测试",
+      "globs": [
+        "apps/web/src/**/__tests__/**",
+        "apps/web/src/**/*.test.ts",
+        "apps/web/src/**/*.test.tsx",
+        "apps/web/src/**/*.spec.ts",
+        "apps/web/src/**/*.spec.tsx"
+      ],
+      "description": "测试文件按规则单独归属：测试可以 mock 具体模块路径，不受生产依赖方向约束"
+    },
+    {
+      "id": "core.ime",
+      "level": "L2 输入法核心",
+      "globs": ["crates/taiyin-core/src/ime/**"],
+      "description": "输入法核心层；纯逻辑，不依赖 wasm/环境变量/IO"
+    },
+    {
+      "id": "core.wasm",
+      "level": "绑定",
+      "globs": ["crates/taiyin-core/src/wasm.rs"],
+      "description": "WASM 绑定层；允许调 L2 与 L3"
+    },
+    {
+      "id": "core.bin",
+      "level": "工具",
+      "globs": ["crates/taiyin-core/src/bin/**"],
+      "description": "核心构建期工具（TS 类型生成/探针）；允许依赖 L2 与 L3"
+    },
+    {
+      "id": "core.domain",
+      "level": "L3 领域引擎",
+      "globs": ["crates/taiyin-core/src/**"],
+      "description": "领域引擎；不得反向依赖 L2 ime"
+    },
+    {
+      "id": "web.route",
+      "level": "路由装配",
+      "globs": ["apps/web/src/app/**"],
+      "description": "Next.js 路由装配层；只组合 features/components 与薄壳"
+    },
+    {
+      "id": "web.input",
+      "level": "L1 输入法入口",
+      "globs": ["apps/web/src/features/input/**"],
+      "description": "输入法交互层"
+    },
+    {
+      "id": "web.workbench",
+      "level": "L4 工作台",
+      "globs": ["apps/web/src/features/workbench/**"],
+      "description": "工作台编排层"
+    },
+    {
+      "id": "web.extension",
+      "level": "L5 扩展层（冻结）",
+      "globs": ["apps/web/src/features/extension/**"],
+      "description": "扩展层；冻结维护，不新增功能"
+    },
+    {
+      "id": "web.facade",
+      "level": "门面",
+      "globs": ["apps/web/src/lib/client/**", "apps/web/src/lib/ime.ts"],
+      "description": "客户端唯一门面；可接触绑定层"
+    },
+    {
+      "id": "web.generated",
+      "level": "生成",
+      "globs": ["apps/web/src/lib/generated/**"],
+      "description": "ts-rs 生成类型；不允许手改"
+    },
+    {
+      "id": "web.i18n",
+      "level": "通用",
+      "globs": ["apps/web/src/lib/i18n/**"],
+      "description": "词条与语言切换；可被任意前端层引用"
+    },
+    {
+      "id": "web.binding",
+      "level": "绑定",
+      "globs": [
+        "apps/web/src/lib/taiyin-wasm.ts",
+        "apps/web/src/lib/api.ts",
+        "apps/web/src/lib/jianzi-template.ts",
+        "apps/web/src/lib/export-font-embed.ts"
+      ],
+      "description": "浏览器绑定层（WASM/HTTP/静态资源加载）；只由门面或领域薄壳调用"
+    },
+    {
+      "id": "web.hooks",
+      "level": "React 钩子",
+      "globs": ["apps/web/src/lib/use-*.ts"],
+      "description": "既有 React 状态钩子；从领域薄壳中单独归属，不计入纯转发层"
+    },
+    {
+      "id": "web.domain-shim",
+      "level": "领域薄壳",
+      "globs": ["apps/web/src/lib/**"],
+      "description": "领域薄壳；只允许转发 + 形状转换 + 纯查表，不得含状态/网络调用"
+    },
+    {
+      "id": "web.ui",
+      "level": "通用展示",
+      "globs": ["apps/web/src/components/**"],
+      "description": "跨层通用展示组件；不得依赖 features/app 与绑定层"
+    },
+    {
+      "id": "server",
+      "level": "后端",
+      "globs": ["crates/taiyin-server/**"],
+      "description": "后端服务；本期不改路由，不得依赖 apps/web"
+    },
+    {
+      "id": "scripts",
+      "level": "工具",
+      "globs": ["scripts/**", "tools/**"],
+      "description": "仓库脚本与工具"
+    }
+  ],
+  "allowlistLimit": 0,
+  "allowlist": []
+}

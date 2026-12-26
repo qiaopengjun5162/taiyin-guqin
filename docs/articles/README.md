@@ -93,6 +93,7 @@ bash scripts/gen-article-timeline.sh
 - `material/2026-12-20-核心输入法基线.md` —— 核心减字谱输入法首份可复跑基线：三路径一致率 97.7% (84/86，2 条是旧解析器把「半扶/半涓」吃成半前缀)；成本基线点选按音 6+1、按音超标 5>4；字形度量 Font 84/Svg 2、V-041「大九勾四吟」1.25em 溢宽 1 条；4 道新闸门（verify-ime / verify-ime-cost / verify-ime-render / verify-frozen）接入 justfile 与 CI 并登记覆盖方式
 - `material/2026-12-20-核心输入法M1落成.md` —— L2 输入法核心层落成：三路径 100% (86/86)、非法集拒绝 100% (9/9)，63 条核心单测（含 2 条属性测试）；修掉「勾/抹」全字与「半扶/半涓」两处表示法冲突；WASM +6 导出、体积 768,861 B（+17.95%，`wasm-opt -Oz` 只省 7KB，记录原因并更新基线）；4 条变异验证改坏→红
 - `material/2026-12-26-渲染单一来源JianziBlock.md` —— M3「渲染单一来源」：删除组件 `needsSvg` 副本改读核心 `render_plan`（按状态 key 记忆化、未就绪不缓存）；`verify-ime-render` 只认核心判据（缺导出退出码 2）、自测 21→25、CI Linux 对 macOS 基线逐条比对（本机 111/111、100%、判红溢宽 0）；M1–M5 变异验证（私增第三类 Svg 降级被跨平台比对以 82.0% 拦下）
+- `material/2026-12-26-分层收口与工作台拆分.md` —— M4「分层收口」：`layers.json` + `verify-layers` R-1~R-9（自测 16/16、扫描 373 文件 0 违规、白名单上限 0）；`app/page.tsx` 收成 8 行装配、工作台迁 `features/workbench/`；扩展冻结 `README.md` + `pages=12/12 routes=36/36 navTop=3/3`；拆分后补回文案/数字闸门的工作台扫描并做真实文件变异；`just ci` 全绿（Rust 796、前端 142 文件 1893 条、覆盖 92.6/85.43/94.26/95.27）、静态导出 16/16、冒烟 51 条；台账 L-063
 
 ### 草稿
 

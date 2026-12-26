@@ -9,7 +9,6 @@ import {
   noteUnits,
   describeRanges,
   splitScorePhrases,
-  useScorePhrases,
   phraseSeconds,
   describePhrase,
   joinRange,
@@ -17,6 +16,7 @@ import {
   PRACTICE_REPEATS,
   type ScorePhrase,
 } from "../score-phrases";
+import { useScorePhrases } from "../use-score-phrases";
 import { splitPhrases } from "../taiyin-wasm";
 
 // 真 WASM 由 CI 的 verify-wasm.mjs 与 Rust 单测守；这里只验前端接线。

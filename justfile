@@ -191,6 +191,11 @@ verify-frozen:
     node scripts/verify-frozen-features.mjs --self-test
     node scripts/verify-frozen-features.mjs
 
+# 分层架构闸门：目录归属（scripts/layers.json）+ R-1~R-9 依赖规则，白名单只降不升（硬上限 0）。
+verify-layers:
+    node scripts/verify-layers.mjs --self-test
+    node scripts/verify-layers.mjs
+
 # MusicXML 端到端闸门：真实 WASM 跑 3 首金标准 import→place→arrange（fail-closed）。
 verify-musicxml:
     node scripts/verify-musicxml.mjs
@@ -304,7 +309,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-gate-coverage verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-agent-docs verify-public-numbers verify-text-identity
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry
