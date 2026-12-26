@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ime, useWasmInit } from "@/lib/client";
 import { useT } from "@/lib/i18n/use-t";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -26,6 +26,10 @@ export interface NoteInputProps {
   commitCount?: number;
   /** 初始文本（如编辑模式预填）；只在挂载时读一次。 */
   initialText?: string;
+  /** 输入框文本变化时同步给宿主（供候选栏按当前前缀查询核心）。 */
+  onTextChange?: (text: string) => void;
+  /** 宿主主动改写输入框文本（切换编辑音 / 选候选后清空）；`revision` 变化才应用。 */
+  syncText?: { revision: number; text: string };
 }
 
 /** 只用来决定 `autoCommit` 开关：汉字留给回车表态，缩写打满自动成字。不是解析器。 */
@@ -72,6 +76,8 @@ export function NoteInput({
   onCommand,
   commitCount = 0,
   initialText = "",
+  onTextChange,
+  syncText,
 }: NoteInputProps): ReactNode {
   const t = useT();
   const { state: wasmState } = useWasmInit();
@@ -79,11 +85,27 @@ export function NoteInput({
   const config = useMemo(() => ime.config(), []);
   const [text, setText] = useState(() => initialText);
   const [seenCommitCount, setSeenCommitCount] = useState(commitCount);
+  const [seenSyncRevision, setSeenSyncRevision] = useState(
+    syncText?.revision ?? 0,
+  );
+  const onTextChangeRef = useRef(onTextChange);
+
+  useEffect(() => {
+    onTextChangeRef.current = onTextChange;
+  }, [onTextChange]);
+
+  useEffect(() => {
+    onTextChangeRef.current?.(text);
+  }, [text]);
 
   // React 派生态重置（渲染期比对，不用 effect）：提交完成清空输入框文本，不动 DOM 焦点。
   if (commitCount !== seenCommitCount) {
     setSeenCommitCount(commitCount);
     setText("");
+  }
+  if (syncText && syncText.revision !== seenSyncRevision) {
+    setSeenSyncRevision(syncText.revision);
+    setText(syncText.text);
   }
 
   const handleChange = (raw: string): void => {
@@ -181,7 +203,7 @@ export function NoteInput({
               className="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 bg-amber-700/10 text-stone-700"
             >
               <span className="text-stone-400">{config.labels[slot]}</span>
-              <span className="mx-1 text-stone-300">·</span>
+              <span className="mx-1 text-stone-500">·</span>
               {value}
             </span>
           ))}

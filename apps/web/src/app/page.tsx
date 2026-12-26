@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import type { NoteColumn } from "@/lib/types";
 import { ScoreView } from "@/components/score-view";
-import { JianzipuKeyboard } from "@/components/jianzipu-keyboard";
+import { ImeKeyboard } from "@/features/input/ime-keyboard";
 import { PhrasePractice } from "@/components/phrase-practice";
 import { FollowPlayPanel } from "@/components/follow-play-panel";
 import { SkipLink, SiteFooter, BackToTop } from "@/components/page-chrome";
@@ -150,7 +150,7 @@ const SECTION_TITLE_MAX = 20;
 /**
  * 数据流：
  *
- *   ScoreView（展示）          JianzipuKeyboard（编辑）
+ *   ScoreView（展示）          ImeKeyboard（编辑）
  *       │  onEdit(index)            ↑ defaultNote (回填)
  *       │  onRemove(id)             │ onAppend (追加 / 替换)
  *       └────→  page.tsx ──────────┘
@@ -2213,12 +2213,7 @@ export default function Home() {
                * 主页因此变成「十二件事挤一屏」。现在这里只留一句指路，
                * 录入在独立页做完后经 `workbench-bridge` 带回（该链路早已存在）。
                */}
-              {/*
-               * key 随 editingIndex 变化强制键盘组件完全重建，确保 useState 初始值携带新数据。
-               * defaultNote 为 undefined 时键盘表现正常（追加模式）。
-               */}
-              <JianzipuKeyboard
-                key={editingIndex ?? "default"}
+              <ImeKeyboard
                 defaultNote={
                   editingIndex !== null ? score[editingIndex] : undefined
                 }
