@@ -5,4 +5,4 @@ package «taiyin-verification» where
 
 @[default_target]
 lean_lib «TaiyinVerification» where
-  roots := #[`Rhythm, `Jianzi, `Pitch]
+  roots := #[`Rhythm, `Jianzi]
