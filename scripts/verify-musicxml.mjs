@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：15 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：19 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -81,6 +81,34 @@ const CASES = [
     file: "g9_invalid_key.musicxml",
     expectFatal: "invalid_key_signature",
     expectFatalMessageIncludes: ["abc", "不按 C 大调"],
+  },
+  {
+    // 适配器环：坏时值 <duration>abc</duration>，显式判 invalid 而非误报缺失。
+    name: "g10_invalid_duration",
+    file: "g10_invalid_duration.musicxml",
+    expectFatal: "invalid_duration",
+    expectFatalMessageIncludes: ["abc", "不按缺失处理", "不按四分默认补"],
+  },
+  {
+    // 适配器环：坏八度 <octave>abc</octave>，不按 4 猜。
+    name: "g11_invalid_octave",
+    file: "g11_invalid_octave.musicxml",
+    expectFatal: "invalid_octave",
+    expectFatalMessageIncludes: ["abc", "不按 4 猜"],
+  },
+  {
+    // 适配器环：C20 折算 MIDI 252 越界，不截断到边界音。
+    name: "g12_pitch_out_of_range",
+    file: "g12_pitch_out_of_range.musicxml",
+    expectFatal: "pitch_out_of_range",
+    expectFatalMessageIncludes: ["MIDI 252", "0–127", "不截断"],
+  },
+  {
+    // 适配器环：多字符 <step>CD</step> 不截成首字母 C。
+    name: "g13_invalid_step",
+    file: "g13_invalid_step.musicxml",
+    expectFatal: "invalid_step",
+    expectFatalMessageIncludes: ["CD", "不按首字母猜"],
   },
   // ── 真实琴曲 ──
   {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：<step>CD</step> 不是单个合法音名，首期整份拒绝。
+
+  以前 `text.chars().next()` 只取首字母，把 `CD` 静默读成 C；
+  现在显式判 `invalid_step`，不按首字母猜。
+  断言见 `verify-musicxml.mjs` 与 `musicxml.rs::malformed_pitch_text_is_rejected_not_truncated_or_guessed`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>CD</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>

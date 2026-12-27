@@ -102,6 +102,7 @@ bash scripts/gen-article-timeline.sh
 - `material/2026-12-27-结构化读回拒绝未声明字段.md` —— 吸收 BV1hzkBzEEK9「声明参与执行 / 余量区不能搬进记谱数据」：`parse_json` 的 9 层结构 + `JianziState` 全部 `deny_unknown_fields`；改造前实测未知字段被静默接受，旧 WASM 跑新闸门 9 条全红，重建后 9/9 拒绝；自测 18→21、Rust 表驱动单测、真实变异删属性→红→还原→绿；`just ci` Rust 797 / 前端 1931、`verify-contracts` 全绿
 - `material/2026-12-27-MusicXML时值不静默回落四分.md` —— 吸收「原谱缺确定时值不能机械均分」：缺 `<duration>` / 未声明 `<divisions>` / 表外时值（32 分、附点全等）整份拒绝，不再经 `unwrap_or(0)` 与前端 `default: 四分` 静默补成四分；TS 补齐 3/8 档并遇表外返回 `null`；夹具 11→13，旧 WASM 2 条红→重建 13/13 绿；单测 13→17、变异 Rust 3 红 / TS 3 红；`just ci` Rust 801 / 前端 1935
 - `material/2026-12-27-MusicXML音高调号不静默回落.md` —— 同一条「不认识就拒绝」继续收严元数据：微分音 `<alter>0.5` / `-1.0` / 坏 alter、坏或缺 `<fifths>`、非传统调号、非法 `<divisions>`（不沿用旧值）、非自闭合 `<sound dacapo>` 全部显式拒绝；夹具 13→15（旧 WASM 2 条红→重建 15/15 绿）、单测 17→20、真实变异 5 组全红；`just ci` Rust 804 / 前端 1935
+- `material/2026-12-27-MusicXML音名八度越界不静默截断.md` —— 音名/八度/时值文本不再静默截断、误报缺失或放行越界：`<step>CD</step>` 不再截成 C、`<octave>20</octave>` / `-5` 不再产 MIDI 252 / -48（checked 范围 0–127，边界 0/127 可用）、坏 `<duration>` 不再误报缺失、自闭合 `<step/>` 等同样校验；夹具 15→19（旧 WASM 4 条红→重建 19/19 绿）、单测 20→22、真实变异 5 组全红；`just ci` Rust 806 / 前端 1935
 
 ### 草稿
 
