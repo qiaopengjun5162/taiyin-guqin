@@ -130,6 +130,8 @@ struct Ctx {
     note: NoteBuf,
     in_note: bool,
     in_pitch: bool,
+    in_key: bool,
+    key_has_fifths: bool,
     voices: BTreeSet<String>,
     staves: BTreeSet<String>,
     started: bool,
@@ -137,6 +139,36 @@ struct Ctx {
 
 fn local_name(name: &str) -> String {
     name.rsplit(':').next().unwrap_or("").to_string()
+}
+
+fn parse_alter(text: &str) -> Result<i8, (&'static str, String)> {
+    let value: f64 = text.parse().map_err(|_| {
+        (
+            "invalid_alter",
+            format!("升降号 <alter>「{text}」不是数字，无法确定音高 —— 不按自然音（0）猜"),
+        )
+    })?;
+    if !value.is_finite() {
+        return Err((
+            "invalid_alter",
+            format!("升降号 <alter>「{text}」不是有限数，无法确定音高 —— 不按自然音（0）猜"),
+        ));
+    }
+    if value.fract() != 0.0 {
+        return Err((
+            "unsupported_alter",
+            format!(
+                "升降号 <alter>{text} 不是整数半音（微分音），无法用十二平均律 MIDI 表达 —— 不按自然音（0）还原"
+            ),
+        ));
+    }
+    if value < f64::from(i8::MIN) || value > f64::from(i8::MAX) {
+        return Err((
+            "invalid_alter",
+            format!("升降号 <alter>「{text}」超出可表示范围，无法确定音高"),
+        ));
+    }
+    Ok(value as i8)
 }
 
 fn semitone(step: char) -> Option<i32> {
@@ -181,6 +213,14 @@ impl Ctx {
                     self.reject("multiple_parts", "首期只支持单声部（一个 <part>）的谱");
                 }
             }
+            "key" => {
+                self.in_key = true;
+                self.key_has_fifths = false;
+            }
+            "key-step" | "key-alter" => self.reject(
+                "non_traditional_key",
+                "非传统调号（<key-step>/<key-alter>）首期不支持 —— 不按无升降号猜调",
+            ),
             "measure" => {
                 self.measure += 1;
                 self.measure_index = 0;
@@ -220,13 +260,22 @@ impl Ctx {
     fn end(&mut self, name: &str) {
         let text = self.text.trim().to_string();
         match name {
-            "divisions" => {
-                if let Ok(value) = text.parse::<u32>() {
-                    self.divisions = value;
-                }
-            }
-            "fifths" => {
-                if let Ok(value) = text.parse::<i8>() {
+            "divisions" => match text.parse::<u32>() {
+                Ok(value) if value > 0 => self.divisions = value,
+                Ok(_) => self.reject(
+                    "invalid_divisions",
+                    "<divisions> 必须为正整数（实际为 0），无法折算时值 —— 不沿用旧值、不按默认 1 猜，请补全后重导",
+                ),
+                Err(_) => self.reject(
+                    "invalid_divisions",
+                    format!(
+                        "<divisions>「{text}」不是正整数，无法折算时值 —— 不沿用旧值、不按默认 1 猜，请补全后重导"
+                    ),
+                ),
+            },
+            "fifths" => match text.parse::<i8>() {
+                Ok(value) => {
+                    self.key_has_fifths = true;
                     if let Some(prev) = self.key_seen {
                         if prev != value {
                             self.reject("key_change", "调号中途变化首期不支持");
@@ -236,6 +285,21 @@ impl Ctx {
                         self.fifths = value;
                     }
                 }
+                Err(_) => self.reject(
+                    "invalid_key_signature",
+                    format!(
+                        "调号 <fifths>「{text}」不是整数，无法确定调号 —— 不按 C 大调（0）猜，请补全后重导"
+                    ),
+                ),
+            },
+            "key" => {
+                if self.in_key && !self.key_has_fifths {
+                    self.reject(
+                        "missing_fifths",
+                        "调号 <key> 缺少 <fifths>，无法确定调号 —— 不按 C 大调（0）猜，请补全后重导",
+                    );
+                }
+                self.in_key = false;
             }
             "beats" => self.beats = Some(text),
             "beat-type" => self.beat_type = Some(text),
@@ -245,7 +309,10 @@ impl Ctx {
                 }
             }
             "step" => self.note.step = text.chars().next(),
-            "alter" => self.note.alter = text.parse::<i8>().unwrap_or(0),
+            "alter" => match parse_alter(&text) {
+                Ok(value) => self.note.alter = value,
+                Err((reason, message)) => self.reject(reason, message),
+            },
             "octave" => self.note.octave = text.parse::<i32>().ok(),
             "duration" => self.note.duration = text.parse::<u32>().ok(),
             "voice" => {
@@ -433,6 +500,9 @@ pub fn import_json(source: &str) -> String {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let name = local_name(e.name().as_ref());
+                if name == "sound" && Ctx::sound_is_navigation(&attr_pairs(&e)) {
+                    ctx.reject("repeat_or_jump", "D.C./D.S. 等导航记号首期不支持");
+                }
                 ctx.start(&name);
             }
             Ok(Event::Empty(e)) => {
@@ -442,6 +512,10 @@ pub fn import_json(source: &str) -> String {
                         if Ctx::sound_is_navigation(&attr_pairs(&e)) {
                             ctx.reject("repeat_or_jump", "D.C./D.S. 等导航记号首期不支持");
                         }
+                    }
+                    "key" | "fifths" | "key-step" | "key-alter" | "alter" | "divisions" => {
+                        ctx.start(&name);
+                        ctx.end(&name);
                     }
                     _ => {
                         ctx.text.clear();
@@ -708,6 +782,115 @@ mod tests {
     }
 
     #[test]
+    fn alter_accepts_integral_decimals_and_rejects_fractional_or_malformed() {
+        let integral = parse(&measure(&format!(
+            "<attributes><divisions>8</divisions></attributes>{}",
+            note("C", 4, 8, "<alter>-1.0</alter>")
+        )));
+        assert_eq!(
+            integral["ok"], true,
+            "整数小数 -1.0 应读成 -1，而不是静默回落成自然音：{integral}"
+        );
+        assert_eq!(integral["events"][0]["alter"], -1);
+        assert_eq!(integral["events"][0]["midi"], 59);
+
+        let fractional = parse(&measure(&format!(
+            "<attributes><divisions>8</divisions></attributes>{}",
+            note("C", 4, 8, "<alter>0.5</alter>")
+        )));
+        assert_eq!(
+            fractional["ok"], false,
+            "微分音 0.5 不能当自然音读进来：{fractional}"
+        );
+        assert_eq!(fractional["fatal"]["reason"], "unsupported_alter");
+        assert_eq!(fractional["fatal"]["location"], "measure 1");
+        let message = fractional["fatal"]["message"].as_str().unwrap_or("");
+        assert!(message.contains("0.5"), "拒绝要点名原值：{message}");
+        assert!(
+            message.contains("不按自然音"),
+            "要说明不会当 0 还原：{message}"
+        );
+
+        for bad in ["abc", ""] {
+            let value = parse(&measure(&format!(
+                "<attributes><divisions>8</divisions></attributes>{}",
+                note("C", 4, 8, &format!("<alter>{bad}</alter>"))
+            )));
+            assert_eq!(value["ok"], false, "alter「{bad}」该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], "invalid_alter");
+        }
+    }
+
+    #[test]
+    fn key_signature_requires_explicit_integer_fifths() {
+        let malformed = parse(&measure(&format!(
+            "<attributes><divisions>8</divisions><key><fifths>abc</fifths></key></attributes>{}",
+            note("B", 4, 8, "<alter>-1</alter>")
+        )));
+        assert_eq!(
+            malformed["ok"], false,
+            "坏 fifths 不能静默按 C 大调读：{malformed}"
+        );
+        assert_eq!(malformed["fatal"]["reason"], "invalid_key_signature");
+        assert_eq!(malformed["fatal"]["location"], "measure 1");
+        let message = malformed["fatal"]["message"].as_str().unwrap_or("");
+        assert!(message.contains("abc"), "拒绝要点名原值：{message}");
+        assert!(
+            message.contains("不按 C 大调"),
+            "要说明不会按 0 猜调：{message}"
+        );
+
+        for (key, reason) in [
+            ("<key></key>", "missing_fifths"),
+            ("<key/>", "missing_fifths"),
+            (
+                "<key><key-step>B</key-step><key-alter>-1</key-alter></key>",
+                "non_traditional_key",
+            ),
+        ] {
+            let value = parse(&measure(&format!(
+                "<attributes><divisions>8</divisions>{key}</attributes>{}",
+                note("B", 4, 8, "<alter>-1</alter>")
+            )));
+            assert_eq!(value["ok"], false, "调号 {key} 该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], reason);
+        }
+    }
+
+    #[test]
+    fn malformed_divisions_is_rejected_not_reused() {
+        for bad in ["oops", "0"] {
+            let body = format!(
+                concat!(
+                    r#"<measure number="1"><attributes><divisions>8</divisions></attributes>{}</measure>"#,
+                    r#"<measure number="2"><attributes><divisions>{}</divisions></attributes>{}</measure>"#
+                ),
+                note("C", 4, 8, ""),
+                bad,
+                note("D", 4, 8, "")
+            );
+            let value: serde_json::Value =
+                serde_json::from_str(&import_json(&score(&body))).unwrap();
+            assert_eq!(
+                value["ok"], false,
+                "第二小节 divisions={bad} 该拒绝而不是沿用旧值：{value}"
+            );
+            assert_eq!(value["fatal"]["reason"], "invalid_divisions");
+            assert_eq!(value["fatal"]["location"], "measure 2");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(message.contains("<divisions>"), "拒绝要说清字段：{message}");
+            assert!(
+                message.contains("不沿用旧值"),
+                "要说明不会沿用旧值：{message}"
+            );
+            assert!(
+                message.contains("不按默认 1"),
+                "要说明不会按默认 1 猜：{message}"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_multiple_parts() {
         let xml = concat!(
             r#"<score-partwise>"#,
@@ -849,6 +1032,10 @@ mod tests {
             reason_of(&measure("<sound dalsegno=\"yes\"/>")),
             "repeat_or_jump"
         );
+        assert_eq!(
+            reason_of(&measure("<sound dacapo=\"yes\"></sound>")),
+            "repeat_or_jump"
+        );
         let value = parse(&measure(&format!(
             "<sound dacapo=\"no\"/>{}",
             note("C", 4, 8, "")
@@ -856,6 +1043,15 @@ mod tests {
         assert_eq!(
             value["ok"], true,
             "dacapo=\"no\" 只是声明不反复，不该当跳转拒掉：{}",
+            value
+        );
+        let value = parse(&measure(&format!(
+            "<sound dacapo=\"no\"></sound>{}",
+            note("C", 4, 8, "")
+        )));
+        assert_eq!(
+            value["ok"], true,
+            "非自闭合的 dacapo=\"no\" 也不该当跳转拒掉：{}",
             value
         );
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：13 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：15 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -67,6 +67,20 @@ const CASES = [
     file: "g7_unsupported_duration.musicxml",
     expectFatal: "unsupported_duration",
     expectFatalMessageIncludes: ["1 个 1/8 拍", "无法用单一传统时值"],
+  },
+  {
+    // 适配器环：微分音 <alter>0.5</alter>，不按自然音（0）静默还原。
+    name: "g8_fractional_alter",
+    file: "g8_fractional_alter.musicxml",
+    expectFatal: "unsupported_alter",
+    expectFatalMessageIncludes: ["0.5", "不按自然音"],
+  },
+  {
+    // 适配器环：坏调号 <fifths>abc</fifths>，不按 C 大调（0）猜调。
+    name: "g9_invalid_key",
+    file: "g9_invalid_key.musicxml",
+    expectFatal: "invalid_key_signature",
+    expectFatalMessageIncludes: ["abc", "不按 C 大调"],
   },
   // ── 真实琴曲 ──
   {
