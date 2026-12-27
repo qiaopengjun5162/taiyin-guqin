@@ -106,6 +106,7 @@ bash scripts/gen-article-timeline.sh
 - `material/2026-12-27-MusicXML拍号导航与八度移位不静默忽略.md` —— 拍号/导航/多谱表/八度移位/提示音符不再静默忽略：`<beats>abc</beats>` 不再产 `abc/4`、`3+2/8`、缺项不继承旧值、3/4→4/4 不再取最后一个拍号、`<ending>/<segno>/<coda>` 与 `<sound fine/segno/coda>` 统一 `repeat_or_jump`、`<staves>2</staves>` 即使只写 staff 1 也 `multiple_staves`、`<octave-shift>` 与 `<cue/>` 整份拒绝；夹具 19→26（旧 WASM 7 条红→重建 26/26 绿）、单测 22→26、真实变异 8 组红（另 2 次等价绿如实记录）；`just ci` Rust 810 / 前端 1935、`verify-contracts` 全绿
 - `material/2026-12-27-简谱时值记号与双谱分层.md` —— 吸收木确「减字是动作指令」与《雪落下的声音》双谱（上简谱下减字、休止留空、增时线 `–`）：修掉减时线多 1 条的记谱错（四分曾被画 1 条线=八分，解析器却认 `5_` 是八分），减时线收回简谱数字下方、补增时线、删 6px 小字标签、固定 12px 线带让整行减字上沿对齐；新增解析⇄渲染闭环契约测试，14 条变异全红；台账 L-064
 - `material/2026-12-27-MusicXML压缩记谱不静默忽略.md` —— 压缩记谱不再静默忽略：`<measure-style>` 里的 `<multiple-rest>` / `<measure-repeat>` / `<beat-repeat>` / `<slash>`（配对与自闭合）整份拒绝为 `multiple_rest` / `measure_repeat` / `beat_repeat` / `slash_notation`，不再把多小节休止压成一小节、不把重复小节/拍当单次读、不猜斜线音高；夹具 26→30（旧 WASM 4 条红→重建 30/30 绿）、单测 26→27、真实变异 4 组全红；`just ci` Rust 811 / 前端 1935、`verify-contracts` 全绿
+- `material/2026-12-27-MusicXML移调谱号八度移位不静默忽略.md` —— 移调谱号八度移位不再静默忽略：`<clef-octave-change>` 为 `0`/`±0` 放行，非零（如次中音高音谱号 `-1`）整份拒绝为 `clef_octave_change`（不按未移位音高读入），非整数/空/自闭合拒绝为 `invalid_clef_octave_change`（不按 0 猜），`Event::Empty` 路由覆盖自闭合写法；夹具 30→31（旧 WASM 1 条红→隔离 target 重建 31/31 绿）、单测 27→28、真实变异 4 组全红；`just ci` Rust 812 / 前端 1935、`verify-contracts` 全绿
 
 ### 草稿
 

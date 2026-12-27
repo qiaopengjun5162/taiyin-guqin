@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### MusicXML 移调谱号八度移位不静默忽略（2026-12-27）
+
+- 改造前实测（真实 WASM）：`<clef-octave-change>-1</clef-octave-change>`、`1`、`abc`、空值与
+  自闭合写法全部 `ok:true`、`fatal:null`，发声音高一律读成记谱的 MIDI 65——旧适配器没看见
+  移调谱号，次中音高音谱号会让整段音高静默差八度。
+- 核心：`musicxml.rs` 在 `end()` 新增 `clef-octave-change` 分支——`0` / `+0` / `-0`（不移位）
+  放行；非零（如 `-1`）整份拒绝为 `clef_octave_change`，文案点明原始移位值且「不按未移位音高
+  静默读入」；非整数/空/自闭合整份拒绝为 `invalid_clef_octave_change`（不按 0 猜）。同时把
+  `clef-octave-change` 加入 `Event::Empty` 路由，自闭合写法走同一校验。单测 27 → 28。
+- 闸门：`verify-musicxml.mjs` 夹具 30 → 31（新增 `g25_clef_octave_change`）；旧 WASM 跑新闸门
+  1 条红，独立 `CARGO_TARGET_DIR` 重建后 31/31 绿。真实源码变异 4 组（停用分支 / 坏值放行 /
+  零值误拒 / 删 Empty 路由）全红，真实备份 `cmp` 还原后绿。
+- WASM 重建：`just rebuild-probe-wasm`（860,011 → 860,562 B，sha256 `2edbcd7be3c2…`，三份产物
+  一致），导出面仍 78、体积预算内、探针 7 个校验器通过；共享 target 会复用旧产物，改用隔离
+  target 后新行为生效。
+- 全量验证：`just ci` 全绿（Rust **812 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111 一致）；`just verify-contracts` 全绿；
+  `node scripts/verify-musicxml.mjs` 31/31。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五）、
+  `justfile`、CI step 名、`scripts/verify-gate-coverage.mjs`；素材见
+  `docs/articles/material/2026-12-27-MusicXML移调谱号八度移位不静默忽略.md`。
+
 ### MusicXML 压缩记谱不静默忽略（2026-12-27）
 
 - 改造前实测（真实 WASM）：`<measure-style>` 里的 `<multiple-rest>8</multiple-rest>`、

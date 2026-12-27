@@ -85,7 +85,7 @@ const GATE_COVERAGE = {
   "verify-derived-data.mjs": { mode: "failclosed", note: "派生数据与源逐字节对账，漂移即红" },
   "verify-wasm-fresh.mjs": { mode: "failclosed", note: "源码指纹与 wasm-manifest.json 比对，过期即红" },
   "verify-wasm.mjs": { mode: "failclosed", note: "真实 WASM 导出/行为断言" },
-  "verify-musicxml.mjs": { mode: "failclosed", note: "30 份夹具（24 构造 + 6 真实琴曲，含双调号对照、三环归因、缺/表外时值、坏 alter·调号·duration·step·octave 与越界 MIDI、拍号·中途换拍·多谱表·导航记号·八度移位·提示音符·压缩记谱拒绝）经真实 WASM import→place→arrange，缺一/issue 或 unplaced 漂移/arrange 空即红" },
+  "verify-musicxml.mjs": { mode: "failclosed", note: "31 份夹具（25 构造 + 6 真实琴曲，含双调号对照、三环归因、缺/表外时值、坏 alter·调号·duration·step·octave 与越界 MIDI、拍号·中途换拍·多谱表·导航记号·八度移位·提示音符·压缩记谱·移调谱号八度移位拒绝）经真实 WASM import→place→arrange，缺一/issue 或 unplaced 漂移/arrange 空即红" },
   "verify-roundtrip.mjs": {
     mode: "selftest",
     note: "21 项自检：干净往返不误报 + 17 条变异（漏音/指法/音高/时值/附点/meta/版本/lossy 漏列与空理由/有损未丢/未声明字段/小节/段头）+ 3 条未声明字段严格性自测（正常拒绝/全接受/报错不点名），逐条核对失败原因片段；实跑另做 9 层真实 WASM 探针必须拒绝",
