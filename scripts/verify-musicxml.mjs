@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：26 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：30 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -158,6 +158,34 @@ const CASES = [
     file: "g20_cue_note.musicxml",
     expectFatal: "cue_note",
     expectFatalMessageIncludes: ["<cue>"],
+  },
+  {
+    // 适配器环：<multiple-rest> 多小节休止不被压成一小节。
+    name: "g21_multiple_rest",
+    file: "g21_multiple_rest.musicxml",
+    expectFatal: "multiple_rest",
+    expectFatalMessageIncludes: ["<multiple-rest>", "不把多小节休止压成一小节"],
+  },
+  {
+    // 适配器环：<measure-repeat> 小节重复不被按单小节读入。
+    name: "g22_measure_repeat",
+    file: "g22_measure_repeat.musicxml",
+    expectFatal: "measure_repeat",
+    expectFatalMessageIncludes: ["<measure-repeat>", "不按单小节读入"],
+  },
+  {
+    // 适配器环：<beat-repeat> 拍重复不被按单拍读入。
+    name: "g23_beat_repeat",
+    file: "g23_beat_repeat.musicxml",
+    expectFatal: "beat_repeat",
+    expectFatalMessageIncludes: ["<beat-repeat>", "不按单拍读入"],
+  },
+  {
+    // 适配器环：<slash> 斜线节奏记谱没有具体音高，不猜测读入。
+    name: "g24_slash_notation",
+    file: "g24_slash_notation.musicxml",
+    expectFatal: "slash_notation",
+    expectFatalMessageIncludes: ["<slash>", "没有具体音高"],
   },
   // ── 真实琴曲 ──
   {
