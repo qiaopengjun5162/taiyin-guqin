@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### MusicXML 音高/调号元数据不静默回落（2026-12-27）
+
+- 改造前实测（真实 WASM）：`<alter>0.5</alter>` / `<alter>-1.0</alter>` / `<alter>abc</alter>`
+  都被读成 `alter=0, midi=60`；坏/缺 `<fifths>` 或非传统 `<key-step>/<key-alter>` 静默按
+  `fifths=0` 读入；第二小节 `<divisions>oops</divisions>` 静默沿用旧值 8；非自闭合
+  `<sound dacapo="yes"></sound>` 静默放行。
+- 核心：`musicxml.rs` 严格解析元数据：`parse_alter` 接受整数小数（`-1.0` → -1），
+  非数字/空判 `invalid_alter`、非整数半音（微分音）判 `unsupported_alter`；`<fifths>`
+  非整数判 `invalid_key_signature`、`<key>` 缺 `<fifths>` 判 `missing_fifths`、非传统
+  调号判 `non_traditional_key`；非法/零 `<divisions>` 判 `invalid_divisions`（不沿用旧值、
+  不按默认 1 猜）；`<sound>` 导航属性在 Start 与 Empty 两种写法下都判 `repeat_or_jump`；
+  Empty 事件里的 `<key/>` / `<fifths/>` / `<alter/>` / `<divisions/>` 也走同一收尾。单测 17 → 20。
+- 闸门：`verify-musicxml.mjs` 夹具 13 → 15（新增 `g8_fractional_alter` / `g9_invalid_key`，
+  文案断言含原值与「不按…猜」）；旧 WASM 跑新闸门 2 条红，重建后 15/15 绿；真实源码变异
+  5 组（alter / fifths / key 结构 / divisions / 非自闭合 sound）均红，还原后 20/20 绿。
+- WASM 重建：`just rebuild-probe-wasm`（853,642 → 855,477 B，sha256 `d237524edbfb…`），
+  导出面仍 78、体积预算内、探针 7 个校验器通过。
+- 全量验证：`just ci` 全绿（Rust **804 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111 一致，healthy 110 / overflow 1 豁免）；`just verify-contracts`
+  全绿；`node scripts/verify-musicxml.mjs` 15/15。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五）、
+  `justfile`、CI step 名；素材见
+  `docs/articles/material/2026-12-27-MusicXML音高调号不静默回落.md`。
+
 ### MusicXML 时值不静默回落四分（2026-12-27）
 
 吸收《探元故事｜一张没人看懂的减字谱，AI 怎么让它出声？》里「原谱缺失确定时值时

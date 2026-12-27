@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：微分音 <alter>0.5</alter>，首期整份拒绝。
+
+  `<alter>` 是小数半音；0.5 无法用十二平均律 MIDI 表达。以前 `parse::<i8>()`
+  失败后 `unwrap_or(0)` 把它悄悄读成自然音（音高整体错半个音），现在整份拒绝，
+  不按自然音（0）还原。断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::alter_accepts_integral_decimals_and_rejects_fractional_or_malformed`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><alter>0.5</alter><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>

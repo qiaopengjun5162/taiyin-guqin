@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：调号 <fifths> 不是整数，首期整份拒绝。
+
+  非法 fifths 以前被 `if let Ok` 静默跳过，fifths 保持默认 0，整支曲子被当成
+  C 大调去移调（所有音差五度）。现在整份拒绝，不按 C 大调（0）猜调。
+  断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::key_signature_requires_explicit_integer_fifths`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>abc</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
