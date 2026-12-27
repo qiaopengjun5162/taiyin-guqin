@@ -14,7 +14,7 @@
 //! ## 两类失败必须分开
 //!
 //! - **结构性不支持**（多声部 / 连音 / 反复 / `<backup>` / 和弦 / 装饰音 / 移调乐器 /
-//!   时值缺失、未声明 `<divisions>` 或时值不可表达）：整份拒绝，返回 `fatal`，
+//!   移调谱号八度移位 / 时值缺失、未声明 `<divisions>` 或时值不可表达）：整份拒绝，返回 `fatal`，
 //!   **不产半截谱**——半截谱比没有更危险。
 //! - **单个音表示不了**（半音 / 超八度）：由归位段逐条进 `issues`，不阻塞其余音。
 //!
@@ -430,6 +430,21 @@ impl Ctx {
                     ),
                 ),
             },
+            "clef-octave-change" => match text.parse::<i32>() {
+                Ok(0) => {}
+                Ok(_) => self.reject(
+                    "clef_octave_change",
+                    format!(
+                        "移调谱号八度移位（<clef-octave-change>{text}</clef-octave-change>）首期不支持 —— 不按未移位音高静默读入，请改写后重导"
+                    ),
+                ),
+                Err(_) => self.reject(
+                    "invalid_clef_octave_change",
+                    format!(
+                        "移调谱号八度移位 <clef-octave-change>「{text}」不是整数，无法确定发声音高 —— 不按 0（不移位）猜，请改写后重导"
+                    ),
+                ),
+            },
             "duration" => match text.parse::<u32>() {
                 Ok(value) => self.note.duration = Some(value),
                 Err(_) => self.reject(
@@ -666,7 +681,7 @@ pub fn import_json(source: &str) -> String {
                     }
                     "key" | "fifths" | "key-step" | "key-alter" | "alter" | "divisions"
                     | "step" | "octave" | "duration" | "time" | "beats" | "beat-type"
-                    | "staves" => {
+                    | "staves" | "clef-octave-change" => {
                         ctx.start(&name);
                         ctx.end(&name);
                     }
@@ -1480,6 +1495,70 @@ mod tests {
         assert_eq!(reason_of(&cue), "cue_note");
         let ok = parse(&measure(&note("C", 4, 8, "")));
         assert_eq!(ok["ok"], true);
+    }
+
+    #[test]
+    fn clef_octave_change_is_rejected_not_read_at_written_octave() {
+        let body = |clef: &str| {
+            measure(&format!(
+                concat!(
+                    "<attributes><divisions>8</divisions><key><fifths>-1</fifths></key>",
+                    "<time><beats>4</beats><beat-type>4</beat-type></time>{}</attributes>{}"
+                ),
+                clef,
+                note("F", 4, 8, "")
+            ))
+        };
+        for value in ["-1", "1", "-2", "2"] {
+            let clef = format!(
+                "<clef><sign>G</sign><line>2</line><clef-octave-change>{value}</clef-octave-change></clef>"
+            );
+            let parsed = parse(&body(&clef));
+            assert_eq!(
+                parsed["ok"], false,
+                "clef-octave-change={value} 应整份拒绝：{parsed}"
+            );
+            assert_eq!(parsed["fatal"]["reason"], "clef_octave_change");
+            assert_eq!(parsed["fatal"]["location"], "measure 1");
+            let message = parsed["fatal"]["message"].as_str().unwrap_or("");
+            assert!(
+                message.contains(&format!("<clef-octave-change>{value}</clef-octave-change>")),
+                "文案要点名原始移位值：{message}"
+            );
+            assert!(
+                message.contains("不按未移位音高"),
+                "文案要说明不按未移位音高读入：{message}"
+            );
+        }
+        for zero in ["0", "+0", "-0"] {
+            let clef = format!(
+                "<clef><sign>G</sign><line>2</line><clef-octave-change>{zero}</clef-octave-change></clef>"
+            );
+            let parsed = parse(&body(&clef));
+            assert_eq!(
+                parsed["ok"], true,
+                "clef-octave-change={zero} 只是不移位，应放行：{parsed}"
+            );
+            assert_eq!(parsed["pitches"], serde_json::json!([65]));
+        }
+        let plain = parse(&body("<clef><sign>G</sign><line>2</line></clef>"));
+        assert_eq!(plain["ok"], true, "普通谱号不该被误拒：{plain}");
+        assert_eq!(plain["pitches"], serde_json::json!([65]));
+
+        for malformed in [
+            "<clef-octave-change>abc</clef-octave-change>",
+            "<clef-octave-change>1.5</clef-octave-change>",
+            "<clef-octave-change>2147483648</clef-octave-change>",
+            "<clef-octave-change></clef-octave-change>",
+            "<clef-octave-change/>",
+        ] {
+            let clef = format!("<clef><sign>G</sign><line>2</line>{malformed}</clef>");
+            let parsed = parse(&body(&clef));
+            assert_eq!(parsed["ok"], false, "{malformed} 应整份拒绝：{parsed}");
+            assert_eq!(parsed["fatal"]["reason"], "invalid_clef_octave_change");
+            let message = parsed["fatal"]["message"].as_str().unwrap_or("");
+            assert!(message.contains("不按 0"), "坏值不按 0 猜：{message}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：30 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：31 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -186,6 +186,17 @@ const CASES = [
     file: "g24_slash_notation.musicxml",
     expectFatal: "slash_notation",
     expectFatalMessageIncludes: ["<slash>", "没有具体音高"],
+  },
+  {
+    // 适配器环：<clef-octave-change>-1</clef-octave-change> 移调谱号表示记谱高八度，
+    // 不按未移位音高静默读入。
+    name: "g25_clef_octave_change",
+    file: "g25_clef_octave_change.musicxml",
+    expectFatal: "clef_octave_change",
+    expectFatalMessageIncludes: [
+      "<clef-octave-change>-1</clef-octave-change>",
+      "不按未移位音高",
+    ],
   },
   // ── 真实琴曲 ──
   {
