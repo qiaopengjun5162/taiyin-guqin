@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### MusicXML 音名/八度/时值文本不静默截断与越界（2026-12-27）
+
+- 改造前实测（真实 WASM）：`<step>CD</step>` 被 `chars().next()` 截成 C（`ok:true, pitches:[60]`）；
+  `<octave>20</octave>` / `-5` 照单全收成 MIDI 252 / -48；坏 `<octave>` / `<step>` 被误报成
+  `missing_pitch`，坏 `<duration>abc</duration>` / `8.0` 被误报成 `missing_duration`。
+- 核心：`musicxml.rs` 严格解析音名/八度/时值文本：`<step>` 必须是单个大写
+  C/D/E/F/G/A/B（`H`/小写/多字符 `CD`/空/自闭合）否则判 `invalid_step`（不按首字母猜）；
+  `<octave>` 非整数判 `invalid_octave`（不按 4 猜）；折算 MIDI 用 checked 运算并限定
+  0–127（`octave 20 → 252` / `-5 → -48` / `i32::MAX` 溢出）判 `pitch_out_of_range`
+  （不截断到边界音，MIDI 0/127 边界仍可用）；`<duration>` 非非负整数（`abc`、`8.0`、`-4`、
+  空）判 `invalid_duration`（不按缺失处理、不按四分默认补）；Empty 事件里的 `<step/>` /
+  `<octave/>` / `<duration/>` 也走同一收尾。单测 20 → 22。
+- 闸门：`verify-musicxml.mjs` 夹具 15 → 19（新增 `g10_invalid_duration` /
+  `g11_invalid_octave` / `g12_pitch_out_of_range` / `g13_invalid_step`，文案断言含原值与
+  「不按…猜 / 不截断」）；旧 WASM 跑新闸门 4 条红，重建后 19/19 绿；真实源码变异 5 组
+  （step / octave / MIDI 范围 / duration / 自闭合路由）均红，还原后 22/22 绿。
+- WASM 重建：`just rebuild-probe-wasm`（855,477 → 856,841 B，sha256 `0ddf4cc72cf6…`），
+  导出面仍 78、体积预算内、探针 7 个校验器通过。
+- 全量验证：`just ci` 全绿（Rust **806 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111 一致，healthy 110 / overflow 1 豁免）；`just verify-contracts`
+  全绿；`node scripts/verify-musicxml.mjs` 19/19。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五）、
+  `justfile`、CI step 名；素材见
+  `docs/articles/material/2026-12-27-MusicXML音名八度越界不静默截断.md`。
+
 ### MusicXML 音高/调号元数据不静默回落（2026-12-27）
 
 - 改造前实测（真实 WASM）：`<alter>0.5</alter>` / `<alter>-1.0</alter>` / `<alter>abc</alter>`

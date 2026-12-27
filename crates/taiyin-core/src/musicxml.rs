@@ -308,13 +308,39 @@ impl Ctx {
                     self.time_signature = Some(format!("{beats}/{beat_type}"));
                 }
             }
-            "step" => self.note.step = text.chars().next(),
+            "step" => match text.as_str() {
+                "C" | "D" | "E" | "F" | "G" | "A" | "B" => {
+                    self.note.step = text.chars().next();
+                }
+                _ => self.reject(
+                    "invalid_step",
+                    format!(
+                        "音名 <step>「{text}」不是单个大写音名 C/D/E/F/G/A/B 之一，无法确定音高 —— 不按首字母猜，请改写后重导"
+                    ),
+                ),
+            },
             "alter" => match parse_alter(&text) {
                 Ok(value) => self.note.alter = value,
                 Err((reason, message)) => self.reject(reason, message),
             },
-            "octave" => self.note.octave = text.parse::<i32>().ok(),
-            "duration" => self.note.duration = text.parse::<u32>().ok(),
+            "octave" => match text.parse::<i32>() {
+                Ok(value) => self.note.octave = Some(value),
+                Err(_) => self.reject(
+                    "invalid_octave",
+                    format!(
+                        "八度 <octave>「{text}」不是整数，无法确定音高 —— 不按 4 猜，请改写后重导"
+                    ),
+                ),
+            },
+            "duration" => match text.parse::<u32>() {
+                Ok(value) => self.note.duration = Some(value),
+                Err(_) => self.reject(
+                    "invalid_duration",
+                    format!(
+                        "时值 <duration>「{text}」不是非负整数，无法折算时值 —— 不按缺失处理、不按四分默认补，请改写后重导"
+                    ),
+                ),
+            },
             "voice" => {
                 if !text.is_empty() {
                     self.voices.insert(text.clone());
@@ -369,7 +395,34 @@ impl Ctx {
             None
         } else {
             match (note.step.and_then(semitone), note.octave) {
-                (Some(step), Some(octave)) => Some((octave + 1) * 12 + step + note.alter as i32),
+                (Some(step), Some(octave)) => {
+                    let midi = octave
+                        .checked_add(1)
+                        .and_then(|value| value.checked_mul(12))
+                        .and_then(|value| value.checked_add(step))
+                        .and_then(|value| value.checked_add(i32::from(note.alter)));
+                    match midi {
+                        Some(value) if (0..=127).contains(&value) => Some(value),
+                        Some(value) => {
+                            self.reject(
+                                "pitch_out_of_range",
+                                format!(
+                                    "音高 octave={octave} 折算为 MIDI {value}，超出 0–127 —— 不截断到边界音，请改写后重导"
+                                ),
+                            );
+                            None
+                        }
+                        None => {
+                            self.reject(
+                                "pitch_out_of_range",
+                                format!(
+                                    "音高 octave={octave} 超出可表示范围，无法落在 MIDI 0–127 —— 不截断到边界音，请改写后重导"
+                                ),
+                            );
+                            None
+                        }
+                    }
+                }
                 _ => {
                     self.reject("missing_pitch", "音符缺少 step/octave，无法确定音高");
                     None
@@ -513,7 +566,8 @@ pub fn import_json(source: &str) -> String {
                             ctx.reject("repeat_or_jump", "D.C./D.S. 等导航记号首期不支持");
                         }
                     }
-                    "key" | "fifths" | "key-step" | "key-alter" | "alter" | "divisions" => {
+                    "key" | "fifths" | "key-step" | "key-alter" | "alter" | "divisions"
+                    | "step" | "octave" | "duration" => {
                         ctx.start(&name);
                         ctx.end(&name);
                     }
@@ -1013,12 +1067,106 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_unknown_pitch_is_rejected_not_guessed() {
+    fn missing_pitch_is_rejected_not_guessed() {
+        for body in [
+            "<note><duration>8</duration></note>",
+            "<note><pitch><step>C</step></pitch><duration>8</duration></note>",
+            "<note><pitch><octave>4</octave></pitch><duration>8</duration></note>",
+        ] {
+            assert_eq!(reason_of(&measure(body)), "missing_pitch", "{body}");
+        }
+    }
+
+    #[test]
+    fn malformed_pitch_text_is_rejected_not_truncated_or_guessed() {
+        for step in ["H", "c", "CD", ""] {
+            let value = parse(&measure(&format!(
+                "<attributes><divisions>8</divisions></attributes>{}",
+                note(step, 4, 8, "")
+            )));
+            assert_eq!(value["ok"], false, "step「{step}」该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], "invalid_step");
+            assert_eq!(value["fatal"]["location"], "measure 1");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(
+                message.contains("不按首字母猜"),
+                "要说明不会截取首字母：{message}"
+            );
+            if !step.is_empty() {
+                assert!(message.contains(step), "拒绝要点名原值：{message}");
+            }
+        }
+
+        for octave in ["abc", "4.0", ""] {
+            let value = parse(&measure(&format!(
+                r#"<note><pitch><step>C</step><octave>{octave}</octave></pitch><duration>8</duration></note>"#
+            )));
+            assert_eq!(value["ok"], false, "octave「{octave}」该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], "invalid_octave");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(message.contains("不按 4 猜"), "要说明不按 4 猜：{message}");
+        }
+
+        for octave in ["20", "-5", "2147483647"] {
+            let value = parse(&measure(&format!(
+                r#"<note><pitch><step>C</step><octave>{octave}</octave></pitch><duration>8</duration></note>"#
+            )));
+            assert_eq!(value["ok"], false, "octave={octave} 越界该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], "pitch_out_of_range");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(message.contains("不截断"), "要说明不会截断：{message}");
+            assert!(message.contains("0–127"), "要给出 MIDI 范围：{message}");
+        }
+
+        let empty_step = parse(&measure(
+            "<attributes><divisions>8</divisions></attributes><note><pitch><step/><octave>4</octave></pitch><duration>8</duration></note>",
+        ));
+        assert_eq!(empty_step["fatal"]["reason"], "invalid_step");
+        let empty_octave = parse(&measure(
+            "<attributes><divisions>8</divisions></attributes><note><pitch><step>C</step><octave/></pitch><duration>8</duration></note>",
+        ));
+        assert_eq!(empty_octave["fatal"]["reason"], "invalid_octave");
+
+        let boundaries = parse(&measure(&format!(
+            "<attributes><divisions>8</divisions></attributes>{}{}",
+            note("C", -1, 8, ""),
+            note("G", 9, 8, "")
+        )));
         assert_eq!(
-            reason_of(&measure("<note><duration>8</duration></note>")),
-            "missing_pitch"
+            boundaries["ok"], true,
+            "MIDI 0 与 127 边界应可用：{boundaries}"
         );
-        assert_eq!(reason_of(&measure(&note("H", 4, 8, ""))), "missing_pitch");
+        assert_eq!(boundaries["pitches"], serde_json::json!([0, 127]));
+    }
+
+    #[test]
+    fn malformed_duration_text_is_rejected_as_invalid_not_missing() {
+        for bad in ["abc", "8.0", "-4", ""] {
+            let value = parse(&measure(&format!(
+                "<attributes><divisions>8</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>{bad}</duration><type>quarter</type></note>"
+            )));
+            assert_eq!(value["ok"], false, "duration「{bad}」该拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], "invalid_duration");
+            assert_eq!(value["fatal"]["location"], "measure 1");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(message.contains("<duration>"), "拒绝要说清字段：{message}");
+            assert!(
+                message.contains("不按缺失处理"),
+                "要说明不会误当缺失：{message}"
+            );
+            assert!(
+                message.contains("不按四分默认补"),
+                "要说明不会默认补四分：{message}"
+            );
+            if !bad.is_empty() {
+                assert!(message.contains(bad), "拒绝要点名原值：{message}");
+            }
+        }
+
+        let empty = parse(&measure(
+            "<attributes><divisions>8</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration/></note>",
+        ));
+        assert_eq!(empty["fatal"]["reason"], "invalid_duration");
     }
 
     /// 反复除了 `<barline><repeat>` 还有 `<sound>` 这一族写法，此前只测了前者。

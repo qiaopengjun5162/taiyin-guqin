@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：C20 折算 MIDI 252，超出标准 MIDI 0–127，首期整份拒绝。
+
+  以前照单全收，输出 `ok:true, pitches:[252]`，把越界音带进归位和编排；
+  现在判 `pitch_out_of_range`，不截断到边界音。
+  断言见 `verify-musicxml.mjs` 与 `musicxml.rs::malformed_pitch_text_is_rejected_not_truncated_or_guessed`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>C</step><octave>20</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
