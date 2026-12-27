@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "note": "由 scripts/build-worker.mjs 生成，勿手改。不含时间戳，无变化重跑不会产生 diff。",
-  "sourceFingerprint": "sha256:d6c7153175cb5bf2144115eb47de4304217f623e69ca2813f28a71e0b6e313f2",
+  "sourceFingerprint": "sha256:f15ec503a447c804739b2f49a8fc1de98fd4043730ce00a11d5ef058c5145fff",
   "sourceInputs": [
     "Cargo.toml",
     "crates/taiyin-core/Cargo.toml",

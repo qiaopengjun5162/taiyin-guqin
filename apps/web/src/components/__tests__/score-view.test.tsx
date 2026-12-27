@@ -7,8 +7,15 @@ import { resolve } from "node:path";
 import { render, fireEvent } from "@testing-library/react";
 import { ScoreView } from "../score-view";
 import { createEmptyState } from "@/lib/jianzi";
-import { RHYTHM_BEAM_STYLE, OCTAVE_DOT_STYLE } from "@/lib/score-bars";
-import type { NoteColumn, JianziState } from "@/lib/types";
+import { parseJianpuString } from "@/lib/jianpu-parser";
+import {
+  RHYTHM_BEAM_STYLE,
+  OCTAVE_DOT_STYLE,
+  EXTENSION_DASH_STYLE,
+  RHYTHM_BEAM_BAND_PX,
+  RHYTHM_BEAM_TOP_GAP_PX,
+} from "@/lib/score-bars";
+import type { NoteColumn, JianziState, Duration, JianpuNumber } from "@/lib/types";
 
 /*
  * 小节切分在核心（`crates/taiyin-core/src/bars.rs`，2026-11-29 迁入），
@@ -754,18 +761,24 @@ describe("ScoreView", () => {
   });
 
   describe("简谱减时线与八度点（抗糊排版参数）", () => {
-    it("减时线条数随时值：全/二分 0、四分 1、八分 2、十六分 3，几何来自 RHYTHM_BEAM_STYLE", () => {
+    it("减时线条数按标准简谱：全/二分/四分 0、八分 1、十六分 2，几何来自 RHYTHM_BEAM_STYLE 与固定线带", () => {
       const cases = [
         ["全", 0],
         ["二分", 0],
-        ["四分", 1],
-        ["八分", 2],
-        ["十六分", 3],
+        ["四分", 0],
+        ["八分", 1],
+        ["十六分", 2],
       ] as const;
       for (const [duration, count] of cases) {
         const { container, unmount } = render(
           <ScoreView notes={[makeNote({ duration })]} />,
         );
+        const band = container.querySelector(
+          "[data-rhythm-band]",
+        ) as HTMLElement;
+        expect(band.getAttribute("data-rhythm-band")).toBe(String(count));
+        expect(band.style.height).toBe(`${RHYTHM_BEAM_BAND_PX}px`);
+        expect(band.style.paddingTop).toBe(`${RHYTHM_BEAM_TOP_GAP_PX}px`);
         const lines = Array.from(container.querySelectorAll("[data-rhythm-line]"));
         expect(lines.length, duration).toBe(count);
         if (count > 0) {
@@ -840,6 +853,182 @@ describe("ScoreView", () => {
       expect(aug?.style.width).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
       expect(aug?.style.height).toBe(`${OCTAVE_DOT_STYLE.sizePx}px`);
       expect(noteColumns(container)[0].textContent).not.toContain("·");
+    });
+  });
+
+  describe("简谱增时线、减时线与减字分层（对照《雪落下的声音》双谱）", () => {
+    it("增时线在数字右侧：全 3 条、二分 1 条、四分及以下 0 条，几何来自常量", () => {
+      const cases = [
+        ["全", 3],
+        ["二分", 1],
+        ["四分", 0],
+        ["八分", 0],
+        ["十六分", 0],
+      ] as const;
+      for (const [duration, dashCount] of cases) {
+        const { container, unmount } = render(
+          <ScoreView notes={[makeNote({ duration, jianpuNumber: "5" })]} />,
+        );
+        const unit = container.querySelector(
+          "[data-jianpu-unit]",
+        ) as HTMLElement;
+        expect(unit.getAttribute("data-duration")).toBe(duration);
+        const group = unit.querySelector(
+          "[data-extension-dashes]",
+        ) as HTMLElement | null;
+        if (dashCount === 0) {
+          expect(group).toBeNull();
+        } else {
+          expect(group).not.toBeNull();
+          expect(group!.getAttribute("data-extension-dashes")).toBe(
+            String(dashCount),
+          );
+          expect(group!.style.gap).toBe(`${EXTENSION_DASH_STYLE.gapPx}px`);
+          expect(group!.style.left).toBe("calc(50% + 12px)");
+          const dashes = Array.from(
+            group!.querySelectorAll("[data-extension-dash]"),
+          ) as HTMLElement[];
+          expect(dashes.length).toBe(dashCount);
+          for (const dash of dashes) {
+            expect(dash.style.width).toBe(`${EXTENSION_DASH_STYLE.widthPx}px`);
+            expect(dash.style.height).toBe(
+              `${RHYTHM_BEAM_STYLE.thicknessPx}px`,
+            );
+          }
+        }
+        unmount();
+      }
+    });
+
+    it("减时线归在简谱单元内、位于减字区域之前；不再画 6px 时值小字标签", () => {
+      const { container } = render(
+        <ScoreView
+          notes={[
+            makeNote({ duration: "八分", jianpuNumber: "5" }),
+            makeNote({ duration: "十六分", jianpuNumber: "3" }),
+          ]}
+        />,
+      );
+      for (const col of noteColumns(container)) {
+        const unit = col.querySelector("[data-jianpu-unit]") as HTMLElement;
+        const jianziRegion = col.querySelector(
+          "[data-jianzi-region]",
+        ) as HTMLElement;
+        const digitBox = unit.querySelector("[data-jianpu-digit]");
+        const band = unit.querySelector("[data-rhythm-band]");
+        expect(digitBox).not.toBeNull();
+        expect(band).not.toBeNull();
+        expect(unit.contains(band)).toBe(true);
+        // 单元内部顺序：数字框在上、减时线带紧随其下（线不能跑到数字上面）
+        expect(
+          digitBox!.compareDocumentPosition(band!) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        // DOM 顺序：简谱单元在前，减字区域在后（减字层再不含减时线）
+        expect(
+          unit.compareDocumentPosition(jianziRegion) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(jianziRegion.querySelector("[data-rhythm-line]")).toBeNull();
+        expect(col.querySelector(".text-\\[6px\\]")).toBeNull();
+        expect(col.textContent).not.toContain("八分");
+        expect(col.textContent).not.toContain("十六分");
+      }
+    });
+
+    it("休止符 0：不画八度点、不摆减字（下方留空），但照画减时线/增时线/附点", () => {
+      const { container } = render(
+        <ScoreView
+          notes={[
+            makeNote({
+              id: "r1",
+              jianpuNumber: "0",
+              jianpuOctave: ",",
+              jianpuDot: true,
+              duration: "八分",
+            }),
+            makeNote({
+              id: "n1",
+              jianpuNumber: "5",
+              jianpuOctave: ",",
+              duration: "四分",
+            }),
+          ]}
+        />,
+      );
+      const [restCol, noteCol] = noteColumns(container) as HTMLElement[];
+      // 休止符不占八度点（哪怕字段残留了低八度标记），但时值记号齐全
+      expect(restCol.querySelector("[data-octave-dots]")).toBeNull();
+      expect(restCol.querySelector("[data-augmentation-dot]")).not.toBeNull();
+      expect(restCol.querySelectorAll("[data-rhythm-line]").length).toBe(1);
+      expect(restCol.textContent).toContain("0");
+      // 哪怕 jianzi 槽位残留了非空状态，休止符下也不摆减字；减字槽仍保留给下一列对齐
+      expect(restCol.querySelector("[data-jianzi-region]")).not.toBeNull();
+      expect(restCol.querySelector("[data-jianzi-block]")).toBeNull();
+      expect(restCol.querySelector("svg")).toBeNull();
+
+      expect(noteCol.querySelector("[data-octave-dots]")).not.toBeNull();
+      expect(noteCol.querySelector("[data-jianzi-block]")).not.toBeNull();
+    });
+
+    it("解析⇄渲染闭环契约：N 条 `_` 解析出的时值就渲染 N 条减时线，`-` 数对应增时线", () => {
+      const cases = [
+        { raw: "5", lines: 0, dashes: 0, isRest: false },
+        { raw: "5_", lines: 1, dashes: 0, isRest: false },
+        { raw: "5__", lines: 2, dashes: 0, isRest: false },
+        { raw: "5 -", lines: 0, dashes: 1, isRest: false },
+        { raw: "5 - - -", lines: 0, dashes: 3, isRest: false },
+        { raw: "5 - -", lines: 0, dashes: 1, isRest: false }, // 附点二分：1 增时线 + 附点
+        { raw: "0_", lines: 1, dashes: 0, isRest: true },
+        { raw: "0 -", lines: 0, dashes: 1, isRest: true },
+      ];
+      for (const c of cases) {
+        const parsed = parseJianpuString(c.raw);
+        expect(parsed.length, c.raw).toBe(1);
+        const item = parsed[0];
+        expect(item.kind, c.raw).toBe(c.isRest ? "rest" : "note");
+
+        const columns: NoteColumn[] = [
+          makeNote({
+            duration: item.duration as Duration,
+            jianpuDot: item.dotted,
+            jianpuNumber: (item.kind === "rest"
+              ? "0"
+              : String(item.number)) as JianpuNumber,
+          }),
+        ];
+        const { container, unmount } = render(
+          <ScoreView notes={columns} beatsPerBar={4} />,
+        );
+        expect(
+          container.querySelectorAll("[data-rhythm-line]").length,
+          `${c.raw} → ${item.duration} 减时线`,
+        ).toBe(c.lines);
+        expect(
+          container.querySelectorAll("[data-extension-dash]").length,
+          `${c.raw} → ${item.duration} 增时线`,
+        ).toBe(c.dashes);
+        if (item.dotted) {
+          expect(
+            container.querySelectorAll("[data-augmentation-dot]").length,
+            `${c.raw} 附点`,
+          ).toBe(1);
+        }
+        if (c.isRest) {
+          expect(container.querySelector("[data-jianzi-block]")).toBeNull();
+        } else {
+          expect(container.querySelector("[data-jianzi-block]")).not.toBeNull();
+        }
+        unmount();
+      }
+    });
+
+    it("jianpuNumber 为 null（未定音高但占时值）时仍画对应减时线且保留 32px 数字框", () => {
+      const { container } = render(
+        <ScoreView notes={[makeNote({ jianpuNumber: null, duration: "八分" })]} />,
+      );
+      expect(container.querySelectorAll("[data-rhythm-line]").length).toBe(1);
+      expect(container.querySelector("[data-jianzi-block]")).not.toBeNull();
     });
   });
 });

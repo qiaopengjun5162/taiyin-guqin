@@ -139,6 +139,36 @@ export const RHYTHM_BEAM_STYLE: RhythmBeamStyle = {
 };
 
 /**
+ * 简谱增时线（数字右侧的短横 `–`）几何（px）。
+ *
+ * 2026-12-27 对照《雪落下的声音》双谱谱例：增时线与数字同一高度、写在右侧，
+ * 每条代表一拍（二分 `5 –`、全 `5 – – –`）；线粗与减时线保持一致（2px）。
+ * 列宽 52px 内：数字中心在 26px，增时线组从 `50% + 12px`（38px）起排，
+ * 3 条总宽 `3*8 + 2*3 = 30px`，末端 68px。起点避开附点圆点右沿（约 34px，
+ * 留 4px 净空），末端与紧凑档（gap 6px）下一列数字左沿（约 79px）留 11px 净空。
+ */
+export interface ExtensionDashStyle {
+  widthPx: number;
+  gapPx: number;
+}
+
+export const EXTENSION_DASH_STYLE: ExtensionDashStyle = {
+  widthPx: 8,
+  gapPx: 3,
+};
+
+/**
+ * 减时线带（紧贴在 32px 数字框下方）的固定总高与顶部间距（px）。
+ *
+ * 固定高度是为了让 0 / 1 / 2 条减时的列**下方减字上沿严格对齐成一行**：
+ * 32px 数字框 + 3px 间距，2 条线高 `2*2 + 3 = 7px`，底余 2px，合计 12px。
+ * 同时低八度点在数字框内 `bottom: 2px`（底沿约 30px），减时线首条从 35px 起，
+ * 两者之间留 5px 净空，竖向拖影下不会先和八度点粘成一团。
+ */
+export const RHYTHM_BEAM_TOP_GAP_PX = 3;
+export const RHYTHM_BEAM_BAND_PX = 12;
+
+/**
  * 简谱八度点 / 附点的几何（px）。同样渲染与实验共用。
  *
  * 旧版用文本字符 `·` / `,` 定位在 `-top-1` / `-bottom-1`：点径与到数字的

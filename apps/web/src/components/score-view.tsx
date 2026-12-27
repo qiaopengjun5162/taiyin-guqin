@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { NoteColumn, Duration, JianpuOctave, LianmeiKind } from "@/lib/types";
-import { getRhythmLineCount } from "@/lib/jianzi";
+import { getRhythmLineCount, getExtensionDashCount } from "@/lib/jianzi";
 import {
   groupIntoBars,
   equalBarWidth,
@@ -10,6 +10,9 @@ import {
   SCORE_JIANZI_FONT_PX,
   RHYTHM_BEAM_STYLE,
   OCTAVE_DOT_STYLE,
+  EXTENSION_DASH_STYLE,
+  RHYTHM_BEAM_BAND_PX,
+  RHYTHM_BEAM_TOP_GAP_PX,
   type Bar,
 } from "@/lib/score-bars";
 import {
@@ -694,21 +697,30 @@ function NoteColumnView({
           />
         )}
 
-        {/* ── 简谱区域 ── */}
+        {/*
+         * ── 简谱区域（音高 + 节奏单元）──
+         *
+         * 数字、八度点、附点、增时线、减时线同属简谱单元：减时线必须紧贴数字下方，
+         * 而不是挂在 52px 高的减字块下面（对照《雪落下的声音》双谱：上简谱、下减字）。
+         */}
         <div
+          data-jianpu-unit=""
+          data-duration={note.duration}
           onMouseEnter={() => setLinkHover("jianpu")}
           onMouseLeave={() => setLinkHover(null)}
-          className={`rounded transition-shadow ${
+          className={`flex flex-col items-center rounded transition-shadow ${
             linkHover === "jianzi"
               ? "ring-1 ring-amber-400/60 bg-amber-50/40"
               : ""
           }`}
         >
           <JianpuView note={note} />
+          <RhythmView duration={note.duration} />
         </div>
 
-        {/* ── 减字区域（忘机减字谱楷体渲染） ── */}
+        {/* ── 减字区域（手指动作指令层；休止符 `0` 下方留空、不摆减字） ── */}
         <div
+          data-jianzi-region=""
           onMouseEnter={() => setLinkHover("jianzi")}
           onMouseLeave={() => setLinkHover(null)}
           /*
@@ -731,11 +743,13 @@ function NoteColumnView({
            * 现在字号 40px、列宽 52px，字占列宽 77%，净空 0.3em——先像一行字，
            * 再谈读谱。列宽与字号必须同改，别只放大字号把列撑开。
            */}
-          <JianziBlock
-            state={jianzi}
-            fontSize={`${SCORE_JIANZI_FONT_PX}px`}
-            compact={compact}
-          />
+          {note.jianpuNumber !== "0" && (
+            <JianziBlock
+              state={jianzi}
+              fontSize={`${SCORE_JIANZI_FONT_PX}px`}
+              compact={compact}
+            />
+          )}
         </div>
 
         {/* ── 谱面结构记号（少息/大息/再作/从头再作/入拍）：减字下方小注释 ── */}
@@ -744,9 +758,6 @@ function NoteColumnView({
             <StructureMarkBadge mark={jianzi.structureMark} />
           </div>
         )}
-
-        {/* ── 节奏线区域 ── */}
-        <RhythmView duration={note.duration} />
       </div>
 
       {/* ── 歌词区域（按字对齐到音符下方；播放时高亮当前字） ── */}
@@ -815,18 +826,25 @@ function octaveDotSpec(
 }
 
 function JianpuView({ note }: { note: NoteColumn }) {
-  const { jianpuNumber, jianpuOctave, jianpuDot } = note;
+  const { jianpuNumber, jianpuOctave, jianpuDot, duration } = note;
   if (!jianpuNumber) {
-    return <div className="h-8" />;
+    return <div className="h-8 w-full" />;
   }
-  const octaveDots = octaveDotSpec(jianpuOctave);
+  // 休止符 `0` 不唱音高，不画八度点；附点与减时/增时线照画（`0_`/`0.` 是合法简谱）。
+  const octaveDots =
+    jianpuNumber === "0" ? null : octaveDotSpec(jianpuOctave);
+  const dashCount = getExtensionDashCount(duration);
   const dotSize = {
     width: OCTAVE_DOT_STYLE.sizePx,
     height: OCTAVE_DOT_STYLE.sizePx,
   };
 
   return (
-    <div className="relative h-8 flex items-center justify-center">
+    // w-full：让绝对定位的八度点与增时线都以「列中心」（也是减字中心）为基准
+    <div
+      data-jianpu-digit=""
+      className="relative h-8 w-full flex items-center justify-center"
+    >
       {/*
        * 高 8（32px）给上下各留 8px：16px 数字居中后，上/下各余 8px 才装得下
        * 直径 4px、净距 2px 的圆点（旧 h-6 只剩 4px，点只能压到数字上沿，
@@ -864,31 +882,67 @@ function JianpuView({ note }: { note: NoteColumn }) {
           />
         )}
       </span>
+      {dashCount > 0 && (
+        /*
+         * 增时线（`5 –` / `5 – – –`）：写在数字右侧同一高度，每条加一拍。
+         * 从 `50% + 12px` 起排，避开附点圆点右沿，也不随附点有无左右漂移。
+         */
+        <span
+          data-extension-dashes={dashCount}
+          className="absolute top-1/2 -translate-y-1/2 flex items-center"
+          style={{
+            left: "calc(50% + 12px)",
+            gap: EXTENSION_DASH_STYLE.gapPx,
+          }}
+        >
+          {Array.from({ length: dashCount }).map((_, i) => (
+            <span
+              key={i}
+              data-extension-dash=""
+              className="bg-stone-700 rounded-full"
+              style={{
+                width: EXTENSION_DASH_STYLE.widthPx,
+                height: RHYTHM_BEAM_STYLE.thicknessPx,
+              }}
+            />
+          ))}
+        </span>
+      )}
     </div>
   );
 }
 
 // ──────────────────────────────────────────────
-// 节奏线（减时线）
+// 减时线带（简谱数字正下方的横线）
 // ──────────────────────────────────────────────
 
+/**
+ * 减时线带 —— 紧贴简谱数字框下方（在 `data-jianpu-unit` 内），不再挂在减字块下面。
+ *
+ * 为什么挪位置：简谱里减时线是「数字的下划线」，属于音高节奏层；减字是手指动作层。
+ * 旧版把它排在减字块之后，线离它修饰的数字隔了一整个减字高度，还靠 6px 小字
+ * （`八分`/`十六分`/`二分`/`全`）说明时值——6px 远低于 10px 可读性底线。
+ * 现在固定带高 `RHYTHM_BEAM_BAND_PX`（12px）：0/1/2 条减时占同一高度，
+ * 下方减字上沿严格对齐成一行（与《雪落下的声音》双谱的行结构一致）。
+ */
 function RhythmView({ duration }: { duration: Duration }) {
   const count = getRhythmLineCount(duration);
-  const isDefault = duration === "四分";
 
   return (
-    <div className="flex flex-col items-center gap-0.5 mt-0.5">
-      {!isDefault && (
-        <span className="text-[6px] text-stone-400/60 leading-none mb-px">
-          {duration}
-        </span>
-      )}
+    <div
+      data-rhythm-band={count}
+      className="flex items-start justify-center"
+      style={{
+        height: RHYTHM_BEAM_BAND_PX,
+        paddingTop: RHYTHM_BEAM_TOP_GAP_PX,
+      }}
+    >
       {count > 0 && (
         /*
          * 几何走 `RHYTHM_BEAM_STYLE`（粗细 2px、净间距 3px），与辨识度实验同源。
          * 旧版 `h-[1.5px]` + `gap-[0.5px]`：1x 屏上 0.5px 缝隙经抗锯齿后覆盖度
-         * 仍高于可见阈值，2 条线（八分）与 3 条线（十六分）在竖向散光拖影下
-         * 全部融成 1 条（实测辨识率 0.50，新参数 1.00）。
+         * 仍高于可见阈值，2 条线与 3 条线在竖向散光拖影下全部融成 1 条
+         * （实测辨识率 0.50，新参数 1.00）。条数本身按标准简谱 0/1/2 画。
          */
         <div
           data-rhythm-beams={count}
