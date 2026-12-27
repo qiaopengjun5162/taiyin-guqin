@@ -47,6 +47,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -292,6 +293,20 @@ function selfTest(base) {
   return bad === 0 ? 0 : 1;
 }
 
+/**
+ * 串联节奏线条契约（verify-rhythm-contract.mjs）：减时/增时线映射在
+ * TS/Rust/Lean 三处重复实现，PR #36 曾因此漂移。GitHub 集成无 workflows
+ * 写权限，无法给 CI 新增独立步骤，故挂在本脚本（CI 已跑）之后串联执行，
+ * 自测模式同样串联其 --self-test。任一失败，本脚本退出码非零。
+ */
+function runRhythmContract() {
+  const { spawnSync } = createRequire(import.meta.url)("node:child_process");
+  const args = [resolve(ROOT, "scripts/verify-rhythm-contract.mjs")];
+  if (process.argv.includes("--self-test")) args.push("--self-test");
+  const r = spawnSync(process.execPath, args, { stdio: "inherit" });
+  return r.status === 0;
+}
+
 function main() {
   const base = readAll();
   // 基线本身必须先绿，否则「变异被抓到」可能只是因为原本就红。
@@ -300,10 +315,12 @@ function main() {
     return report(baseline, "当前契约");
   }
   console.log("✓ 当前契约基线全绿\n");
+  const rhythmOk = runRhythmContract();
   if (process.argv.includes("--self-test")) {
-    return selfTest(base);
+    return selfTest(base) === 0 && rhythmOk ? 0 : 1;
   }
-  return report(baseline, "时值码契约");
+  const code = report(baseline, "时值码契约");
+  return code === 0 && rhythmOk ? 0 : 1;
 }
 
 process.exit(main());
