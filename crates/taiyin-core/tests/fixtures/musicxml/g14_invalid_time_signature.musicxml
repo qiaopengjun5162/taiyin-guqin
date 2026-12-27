@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：拍号 <beats>3+2</beats> 是复合拍，首期整份拒绝。
+
+  锁的是「拍号不认识不猜」：不按 4/4 猜、也不取最后一个拍号读入，显式判
+  invalid_time_signature。断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::time_signature_requires_positive_integers_and_rejects_mid_score_change`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>3+2</beats><beat-type>8</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>

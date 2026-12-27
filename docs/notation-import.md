@@ -52,7 +52,7 @@
 | 适配器 | 输入 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | 简谱数字 | 手敲 / 粘贴 `1 2 3` | ✅ 已在跑（`jianpu_parse.rs`） | 直接产出 `JianpuNote`，**不过**归位 |
-| MusicXML | MuseScore、Finale、Sibelius 等导出 | ✅ 已可用（W4 四条准入全绿） | `musicxml.rs`（22 单测）+ 三页签 + 归因表；19 份夹具经真 WASM 跑通三环，`verify-musicxml` 绿 |
+| MusicXML | MuseScore、Finale、Sibelius 等导出 | ✅ 已可用（W4 四条准入全绿） | `musicxml.rs`（26 单测）+ 三页签 + 归因表；26 份夹具经真 WASM 跑通三环，`verify-musicxml` 绿 |
 | MIDI | DAW 导出 | 排在 MusicXML 之后 | 音高易得，调号信息弱（要按音高类别集合反推） |
 | 图片（OMR） | 拍照 / 扫描纸质谱 | 最后 | 感知问题，见「AI 在哪儿」 |
 
@@ -96,7 +96,7 @@
 | ① 穷举有限域 | 遍历全部调号 × 级数，断言「整音阶都落在网格上」 | `every_key_signature_maps_its_whole_scale_onto_the_grid` 等 |
 | ② 全域往返 | 与消费者互为逆运算，扫全区间而不是抽查 | `midi_round_trips_through_the_playback_contract`（0..=127 × 位移） |
 | ③ 独立实现对拍 | 同一问题两套实现，窗口内逐音比对 | 与 `pitch::frequency_to_jianpu` 对拍 |
-| ④ 金标准曲目 | 真实琴曲、已知正确指法，端到端比对 | **已建**：`tests/fixtures/musicxml/` 19 份夹具（13 构造 + 6 真实琴曲，真实曲每首配 `.SOURCE.md` 记出处）→ `musicxml_golden.rs` 10 条回归 + `verify-musicxml.mjs` 19 条端到端 + 减字黄金集 `ime-golden.json` 111 条 |
+| ④ 金标准曲目 | 真实琴曲、已知正确指法，端到端比对 | **已建**：`tests/fixtures/musicxml/` 26 份夹具（20 构造 + 6 真实琴曲，真实曲每首配 `.SOURCE.md` 记出处）→ `musicxml_golden.rs` 10 条回归 + `verify-musicxml.mjs` 26 条端到端 + 减字黄金集 `ime-golden.json` 111 条 |
 
 另有一条不算测试但更狠的闸门：**变异验证**。新增防线后把实现改坏一次，
 确认对应用例真的红——改不红就说明它不是防线，是装饰。
@@ -108,6 +108,16 @@
   归位按**记号**收，不按内部搜索窗口收（见 `error-ledger.md` L-044）。
 - 定弦只有三种（正调 / 蕤宾 / 慢角）：记谱模型写不出外调空弦的 D♯、F♯，
   往枚举里加变体只会让 `nearest_pitch` 吸附成邻音。
+- 拍号/多谱表/导航/八度移位/提示音符不静默忽略：每个 `<time>` 重置 beats/beat-type
+  （上一小节的值不串到下一拍号），`<beats>` / `<beat-type>` 必须为正整数，`abc`、`3+2`、
+  `4.0`、`0` 判 `invalid_time_signature`，缺任一项或空 `<time>` / 自闭合 `<beats/>` 判
+  `missing_time_signature`（不按 4/4 猜）；重复同一拍号放行，拍号中途变化判 `time_change`
+  （不取最后一个拍号）；`<senza-misura/>`、一个 `<time>` 多个 `<beats>`/`<beat-type>`、
+  嵌套 `<time>`/`<interchangeable>` 判 `unsupported_time_signature`。元素写法
+  `<ending>`/`<segno>`/`<coda>` 与 `<sound>` 的 `fine`/`segno`/`coda` 属性（值非 `"no"`）
+  统一判 `repeat_or_jump`；`<staves>` 大于 1 判 `multiple_staves`（即使音符只写 staff 1），
+  非正整数/空/自闭合判 `invalid_staves`；`<octave-shift>` 判 `octave_shift`（不按未移位
+  音高静默读入），`<cue/>` 提示音符判 `cue_note`。
 - 音高/调号/divisions 元数据不静默回落：`<alter>` 非数字或空判 `invalid_alter`、小数半音
   （微分音，如 `0.5`）判 `unsupported_alter`（`-1.0` 这类整数小数照常收成 `-1`）；
   `<fifths>` 非整数判 `invalid_key_signature`、`<key>` 缺 `<fifths>` 判 `missing_fifths`、
@@ -140,15 +150,15 @@
 `/translate` 五线谱页签是否标「（可用）」由 `musicxml-status.ts` 的
 `MUSICXML_AVAILABLE` 派生，不靠手改文案：
 
-- (a) 适配器单测 + WASM 导出：`cargo nextest run --all-features -E "test(musicxml)"`（22 条）
+- (a) 适配器单测 + WASM 导出：`cargo nextest run --all-features -E "test(musicxml)"`（26 条）
   与 `notation_import_musicxml` 导出；
 - (b) 真实曲金标准：`cargo nextest run --all-features --test musicxml_golden`（10 条）；
-- (c) 声部 / 连音 / 反复 / `<backup>` / 缺 `<duration>` / 表外时值 / 坏音高·音名·八度·
-  越界 MIDI·调号·divisions 元数据显式拒绝：同上 `test(musicxml)` 拒绝用例；
+- (c) 声部 / 连音 / 反复与跳转 / `<backup>` / 缺 `<duration>` / 表外时值 / 坏音高·音名·八度·
+  越界 MIDI·调号·divisions 元数据 / 拍号·多谱表·八度移位·提示音符显式拒绝：同上 `test(musicxml)` 拒绝用例；
 - (d) `IssuesPanel` 逐条归因：`issues-panel.test.tsx`、`translate-page.test.tsx`、
   `musicxml-mode.test.tsx` 20 条定向用例；
-- 端到端：`node scripts/verify-musicxml.mjs` 19 份夹具（13 构造 + 6 真实曲，覆盖双调号对照、
-  三环归因、时值边界与坏音名·八度·越界元数据拒绝）。
+- 端到端：`node scripts/verify-musicxml.mjs` 26 份夹具（20 构造 + 6 真实曲，覆盖双调号对照、
+  三环归因、时值边界与坏音名·八度·越界元数据·拍号·多谱表·导航·八度移位·提示音符拒绝）。
 
 四条全绿 → 页签文案 `五线谱（MusicXML）（可用）`；任一退回把 `MUSICXML_AVAILABLE`
 改 `false`，页签自动标「（开发中）」，`MusicXmlMode` 首行显示
@@ -179,11 +189,12 @@
 
 ## 下一步
 
-1. ~~MusicXML 适配器~~：`musicxml.rs` 已导出 `notation_import_musicxml`，22 条单测 + 19 份夹具守着；
-   `<backup>` / 多声部 / 多谱表 / 连音线 / 反复 / 跳转 / 变调记号 / 坏音高·音名·八度·越界·调号元数据均**显式拒绝**并带 `location`。
+1. ~~MusicXML 适配器~~：`musicxml.rs` 已导出 `notation_import_musicxml`，26 条单测 + 26 份夹具守着；
+   `<backup>` / 多声部 / 多谱表 / 连音线 / 反复与跳转 / 拍号异常与中途变化 / 八度移位 / 提示音符 /
+   变调记号 / 坏音高·音名·八度·越界·调号元数据均**显式拒绝**并带 `location`。
 2. ~~转谱一级页面~~：`/translate` 的「简谱数字 / 五线谱（MusicXML） / 减字文本码」三页签改为
    **数组驱动**（id 只写一遍，面板由 id 派生），未新增页面或路由；点击行为按标签倒推断言（见 L-053）。
-3. ~~金标准曲目~~：19 份夹具（13 构造 + 6 真实琴曲）+ 减字黄金集 111 条，且黄金集是**派生数据**——
+3. ~~金标准曲目~~：26 份夹具（20 构造 + 6 真实琴曲）+ 减字黄金集 111 条，且黄金集是**派生数据**——
    `gen-ime-golden.mjs --check` 逐字节对账，手改夹具即红。
 4. 指法选择规则（勾/抹/剔到底按什么挑）：**未做**，需要先有可评审的音乐规则，不是先写代码。
 5. 连续滑音（绰/注/急）在转谱产出里为 0：**未做**，同上——它是指法规则的一部分，不是渲染问题。

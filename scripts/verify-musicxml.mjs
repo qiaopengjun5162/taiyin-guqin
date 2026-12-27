@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MusicXML 端到端闸门：19 份夹具走真实 WASM 的 import → place → arrange。
+ * MusicXML 端到端闸门：26 份夹具走真实 WASM 的 import → place → arrange。
  *
  * 三环归因各有一条自己的用例：`g5_tie_reject`（适配器环整份拒绝）、
  * `g4_three_rings`（归位 + 编排同框，含休止撑开两套下标）、`real_*`（真实曲的读数）。
@@ -109,6 +109,55 @@ const CASES = [
     file: "g13_invalid_step.musicxml",
     expectFatal: "invalid_step",
     expectFatalMessageIncludes: ["CD", "不按首字母猜"],
+  },
+  {
+    // 适配器环：复合拍 <beats>3+2</beats> 不按 4/4 猜、不取最后一个拍号。
+    name: "g14_invalid_time_signature",
+    file: "g14_invalid_time_signature.musicxml",
+    expectFatal: "invalid_time_signature",
+    expectFatalMessageIncludes: ["3+2", "不按 4/4"],
+  },
+  {
+    // 适配器环：第二小节 <time> 缺 <beats>，不得继承上一小节的 beats=3。
+    name: "g15_missing_time_beats",
+    file: "g15_missing_time_beats.musicxml",
+    expectFatal: "missing_time_signature",
+    expectFatalMessageIncludes: ["<beats>", "不按 4/4"],
+  },
+  {
+    // 适配器环：3/4 → 4/4 中途换拍，不按最后一个拍号静默覆盖。
+    name: "g16_time_change",
+    file: "g16_time_change.musicxml",
+    expectFatal: "time_change",
+    expectFatalMessageIncludes: ["拍号中途变化"],
+  },
+  {
+    // 适配器环：声明 <staves>2</staves> 即多谱表，即使音符只写了 staff 1。
+    name: "g17_multiple_staves",
+    file: "g17_multiple_staves.musicxml",
+    expectFatal: "multiple_staves",
+    expectFatalMessageIncludes: ["<staves>2</staves>", "单谱表"],
+  },
+  {
+    // 适配器环：元素写法 <coda/> 导航记号不被静默忽略。
+    name: "g18_jump_mark",
+    file: "g18_jump_mark.musicxml",
+    expectFatal: "repeat_or_jump",
+    expectFatalMessageIncludes: ["<coda>"],
+  },
+  {
+    // 适配器环：<octave-shift> 八度移位不被静默忽略成未移位音高。
+    name: "g19_octave_shift",
+    file: "g19_octave_shift.musicxml",
+    expectFatal: "octave_shift",
+    expectFatalMessageIncludes: ["<octave-shift>", "不按未移位音高"],
+  },
+  {
+    // 适配器环：<cue/> 提示音符不被当作正常发声音符读入。
+    name: "g20_cue_note",
+    file: "g20_cue_note.musicxml",
+    expectFatal: "cue_note",
+    expectFatalMessageIncludes: ["<cue>"],
   },
   // ── 真实琴曲 ──
   {

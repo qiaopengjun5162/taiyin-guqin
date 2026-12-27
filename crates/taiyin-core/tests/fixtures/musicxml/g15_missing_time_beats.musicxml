@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：第二小节 <time> 只写 <beat-type>8</beat-type>，缺 <beats>。
+
+  此前上一小节的 beats=3 会串下来拼成 "3/8" 静默通过；现在每个 <time> 重置
+  beats/beat-type，缺一项即 missing_time_signature —— 不按 4/4 猜、不继承旧值。
+  断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::time_signature_requires_positive_integers_and_rejects_mid_score_change`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>3</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <attributes>
+        <time><beat-type>8</beat-type></time>
+      </attributes>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
