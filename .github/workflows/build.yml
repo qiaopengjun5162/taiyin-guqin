@@ -277,9 +277,10 @@ jobs:
         run: |
           node scripts/verify-ime-cost.mjs --self-test
           node scripts/verify-ime-cost.mjs
-      - name: Verify MusicXML import (19 fixtures)
-        # 转谱线端到端：真实 WASM 跑 19 份夹具 import→place→arrange
-        # （13 构造 + 6 真实琴曲，含双调号对照、三环同框、适配器拒绝、时值与坏音名·八度·越界元数据拒绝）。
+      - name: Verify MusicXML import (26 fixtures)
+        # 转谱线端到端：真实 WASM 跑 26 份夹具 import→place→arrange
+        # （20 构造 + 6 真实琴曲，含双调号对照、三环同框、适配器拒绝、时值与坏音名·八度·越界元数据拒绝，
+        #  以及拍号·中途换拍·多谱表·导航记号·八度移位·提示音符拒绝）。
         # Rust 测试锁纯函数行为；这里锁「导出到 wasm 后前端真正拿到什么」。
         # fail-closed：任何一份缺失、issues/unplaced 漂移、arrange 空都直接红。
         run: node scripts/verify-musicxml.mjs

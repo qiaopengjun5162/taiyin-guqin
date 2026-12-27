@@ -115,9 +115,11 @@ struct NoteBuf {
 struct Ctx {
     fifths: i8,
     key_seen: Option<i8>,
-    beats: Option<String>,
-    beat_type: Option<String>,
+    beats: Option<u32>,
+    beat_type: Option<u32>,
     time_signature: Option<String>,
+    time_seen: Option<String>,
+    in_time: bool,
     divisions: u32,
     events: Vec<ImportEvent>,
     warnings: Vec<ImportWarning>,
@@ -171,6 +173,18 @@ fn parse_alter(text: &str) -> Result<i8, (&'static str, String)> {
     Ok(value as i8)
 }
 
+fn parse_time_part(label: &str, text: &str) -> Result<u32, (&'static str, String)> {
+    match text.parse::<u32>() {
+        Ok(value) if value > 0 => Ok(value),
+        _ => Err((
+            "invalid_time_signature",
+            format!(
+                "拍号 <{label}>「{text}」不是正整数，无法确定拍号 —— 不按 4/4 猜、不取最后一个拍号，请改写后重导"
+            ),
+        )),
+    }
+}
+
 fn semitone(step: char) -> Option<i32> {
     match step {
         'C' => Some(0),
@@ -221,6 +235,21 @@ impl Ctx {
                 "non_traditional_key",
                 "非传统调号（<key-step>/<key-alter>）首期不支持 —— 不按无升降号猜调",
             ),
+            "time" => {
+                if self.in_time {
+                    self.reject(
+                        "unsupported_time_signature",
+                        "交替拍号（嵌套 <time> / <interchangeable>）首期不支持 —— 不取最后一个拍号读入，请改写后重导",
+                    );
+                }
+                self.in_time = true;
+                self.beats = None;
+                self.beat_type = None;
+            }
+            "senza-misura" => self.reject(
+                "unsupported_time_signature",
+                "散拍/无固定拍（<senza-misura/>）首期不支持 —— 不按 4/4 猜拍号，请改写后重导",
+            ),
             "measure" => {
                 self.measure += 1;
                 self.measure_index = 0;
@@ -239,6 +268,17 @@ impl Ctx {
                 "<backup>/<forward> 表示多声部时间轴，首期不支持",
             ),
             "repeat" => self.reject("repeat_or_jump", "反复记号（<repeat>）首期不支持"),
+            "ending" => self.reject("repeat_or_jump", "反复结尾记号（<ending>）首期不支持"),
+            "segno" => self.reject("repeat_or_jump", "跳转记号（<segno>）首期不支持"),
+            "coda" => self.reject("repeat_or_jump", "跳转记号（<coda>）首期不支持"),
+            "octave-shift" => self.reject(
+                "octave_shift",
+                "八度移位记号（<octave-shift>）首期不支持 —— 不按未移位音高静默读入，请改写后重导",
+            ),
+            "cue" => self.reject(
+                "cue_note",
+                "提示音符（<cue>）首期不支持 —— 不当作正常发声音符读入",
+            ),
             "transpose" => self.reject(
                 "transposing_instrument",
                 "移调乐器（<transpose>）首期不支持",
@@ -252,7 +292,7 @@ impl Ctx {
         attrs.iter().any(|(k, v)| {
             matches!(
                 k.as_str(),
-                "dacapo" | "dalsegno" | "forward-repeat" | "tocoda"
+                "dacapo" | "dalsegno" | "forward-repeat" | "tocoda" | "fine" | "segno" | "coda"
             ) && v != "no"
         })
     }
@@ -301,13 +341,55 @@ impl Ctx {
                 }
                 self.in_key = false;
             }
-            "beats" => self.beats = Some(text),
-            "beat-type" => self.beat_type = Some(text),
+            "beats" => match parse_time_part("beats", &text) {
+                Ok(_) if self.beats.is_some() => self.reject(
+                    "unsupported_time_signature",
+                    "拍号 <time> 含多个 <beats>（交替拍号）首期不支持 —— 不取最后一个拍号读入，请改写后重导",
+                ),
+                Ok(value) => self.beats = Some(value),
+                Err((reason, message)) => self.reject(reason, message),
+            },
+            "beat-type" => match parse_time_part("beat-type", &text) {
+                Ok(_) if self.beat_type.is_some() => self.reject(
+                    "unsupported_time_signature",
+                    "拍号 <time> 含多个 <beat-type>（交替拍号）首期不支持 —— 不取最后一个拍号读入，请改写后重导",
+                ),
+                Ok(value) => self.beat_type = Some(value),
+                Err((reason, message)) => self.reject(reason, message),
+            },
             "time" => {
-                if let (Some(beats), Some(beat_type)) = (&self.beats, &self.beat_type) {
-                    self.time_signature = Some(format!("{beats}/{beat_type}"));
+                match (self.beats.take(), self.beat_type.take()) {
+                    (Some(beats), Some(beat_type)) => {
+                        let signature = format!("{beats}/{beat_type}");
+                        if let Some(seen) = &self.time_seen {
+                            if seen != &signature {
+                                self.reject("time_change", "拍号中途变化首期不支持");
+                            }
+                        } else {
+                            self.time_seen = Some(signature.clone());
+                            self.time_signature = Some(signature);
+                        }
+                    }
+                    _ => self.reject(
+                        "missing_time_signature",
+                        "拍号 <time> 缺少 <beats> 或 <beat-type>，无法确定拍号 —— 不按 4/4 猜，请补全后重导",
+                    ),
                 }
+                self.in_time = false;
             }
+            "staves" => match text.parse::<u32>() {
+                Ok(1) => {}
+                Ok(value) if value > 1 => self.reject(
+                    "multiple_staves",
+                    format!("谱面声明 <staves>{value}</staves>（多谱表），首期只支持单谱表"),
+                ),
+                _ => self.reject(
+                    "invalid_staves",
+                    format!(
+                        "<staves>「{text}」不是正整数，无法确定谱表数 —— 不按 1 猜，请改写后重导"
+                    ),
+                ),
+            },
             "step" => match text.as_str() {
                 "C" | "D" | "E" | "F" | "G" | "A" | "B" => {
                     self.note.step = text.chars().next();
@@ -567,7 +649,8 @@ pub fn import_json(source: &str) -> String {
                         }
                     }
                     "key" | "fifths" | "key-step" | "key-alter" | "alter" | "divisions"
-                    | "step" | "octave" | "duration" => {
+                    | "step" | "octave" | "duration" | "time" | "beats" | "beat-type"
+                    | "staves" => {
                         ctx.start(&name);
                         ctx.end(&name);
                     }
@@ -1202,6 +1285,185 @@ mod tests {
             "非自闭合的 dacapo=\"no\" 也不该当跳转拒掉：{}",
             value
         );
+    }
+
+    #[test]
+    fn time_signature_requires_positive_integers_and_rejects_mid_score_change() {
+        let repeated = format!(
+            concat!(
+                r#"<measure number="1"><attributes><divisions>8</divisions>"#,
+                r#"<time><beats>4</beats><beat-type>4</beat-type></time></attributes>{}</measure>"#,
+                r#"<measure number="2"><attributes>"#,
+                r#"<time><beats>4</beats><beat-type>4</beat-type></time></attributes>{}</measure>"#
+            ),
+            note("C", 4, 8, ""),
+            note("D", 4, 8, "")
+        );
+        let value = parse(&repeated);
+        assert_eq!(value["ok"], true, "重复同一拍号不该被当变化拒掉：{value}");
+        assert_eq!(value["timeSignature"], "4/4");
+
+        for beats in ["abc", "3+2", "4.0", "0"] {
+            let body = measure(&format!(
+                "<attributes><time><beats>{beats}</beats><beat-type>4</beat-type></time></attributes>{}",
+                note("C", 4, 8, "")
+            ));
+            assert_eq!(reason_of(&body), "invalid_time_signature", "beats={beats}");
+        }
+        let bad = parse(&measure(&format!(
+            "<attributes><time><beats>3+2</beats><beat-type>8</beat-type></time></attributes>{}",
+            note("C", 4, 8, "")
+        )));
+        let message = bad["fatal"]["message"].as_str().unwrap_or("");
+        assert!(
+            message.contains("3+2") && message.contains("不按 4/4"),
+            "复合拍要被点名并说明不猜 4/4：{message}"
+        );
+        let bad_beat_type = measure(&format!(
+            "<attributes><time><beats>4</beats><beat-type>8.0</beat-type></time></attributes>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&bad_beat_type), "invalid_time_signature");
+
+        for time in [
+            "<time><beat-type>4</beat-type></time>",
+            "<time><beats>4</beats></time>",
+            "<time></time>",
+            "<time/>",
+        ] {
+            let body = measure(&format!(
+                "<attributes>{time}</attributes>{}",
+                note("C", 4, 8, "")
+            ));
+            assert_eq!(reason_of(&body), "missing_time_signature", "time={time}");
+        }
+        let empty_beats = measure(&format!(
+            "<attributes><time><beats/><beat-type>4</beat-type></time></attributes>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&empty_beats), "invalid_time_signature");
+
+        assert_eq!(
+            reason_of(&measure(&format!(
+                "<attributes><time><senza-misura/></time></attributes>{}",
+                note("C", 4, 8, "")
+            ))),
+            "unsupported_time_signature"
+        );
+        assert_eq!(
+            reason_of(&measure(&format!(
+                "<attributes><time><beats>3</beats><beats>2</beats><beat-type>4</beat-type></time></attributes>{}",
+                note("C", 4, 8, "")
+            ))),
+            "unsupported_time_signature"
+        );
+        assert_eq!(
+            reason_of(&measure(&format!(
+                concat!(
+                    "<attributes><time><beats>3</beats><beat-type>4</beat-type>",
+                    "<interchangeable><time><beats>2</beats><beat-type>4</beat-type></time>",
+                    "</interchangeable></time></attributes>{}"
+                ),
+                note("C", 4, 8, "")
+            ))),
+            "unsupported_time_signature"
+        );
+
+        let two_measures = |first: &str, second: &str| {
+            format!(
+                concat!(
+                    r#"<measure number="1"><attributes><divisions>8</divisions>{}</attributes>{}</measure>"#,
+                    r#"<measure number="2"><attributes>{}</attributes>{}</measure>"#
+                ),
+                first,
+                note("C", 4, 8, ""),
+                second,
+                note("D", 4, 8, "")
+            )
+        };
+        assert_eq!(
+            reason_of(&two_measures(
+                "<time><beats>3</beats><beat-type>4</beat-type></time>",
+                "<time><beats>4</beats><beat-type>4</beat-type></time>"
+            )),
+            "time_change"
+        );
+        assert_eq!(
+            reason_of(&two_measures(
+                "<time><beats>3</beats><beat-type>4</beat-type></time>",
+                "<time><beat-type>8</beat-type></time>"
+            )),
+            "missing_time_signature",
+            "上一小节的 beats=3 不得串到下一拍号变成 3/8"
+        );
+    }
+
+    #[test]
+    fn navigation_marks_in_elements_and_sound_attributes_are_rejected() {
+        for element in [
+            "<barline><ending number=\"1\" type=\"start\"/></barline>",
+            "<direction><direction-type><segno/></direction-type></direction>",
+            "<direction><direction-type><coda/></direction-type></direction>",
+        ] {
+            let body = measure(&format!("{element}{}", note("C", 4, 8, "")));
+            assert_eq!(reason_of(&body), "repeat_or_jump", "element={element}");
+        }
+        for attr in ["fine=\"yes\"", "segno=\"A\"", "coda=\"B\""] {
+            let body = measure(&format!("<sound {attr}/>{}", note("C", 4, 8, "")));
+            assert_eq!(reason_of(&body), "repeat_or_jump", "attr={attr}");
+        }
+        let ok = parse(&measure(&format!(
+            "<sound tempo=\"120\" fine=\"no\" segno=\"no\" coda=\"no\"/>{}",
+            note("C", 4, 8, "")
+        )));
+        assert_eq!(ok["ok"], true, "非导航属性与 =\"no\" 不该误拒：{ok}");
+    }
+
+    #[test]
+    fn declared_staves_and_malformed_staves_are_rejected() {
+        let body = measure(&format!(
+            "<attributes><staves>2</staves></attributes>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&body), "multiple_staves");
+        for staves in ["abc", "0", ""] {
+            let body = measure(&format!(
+                "<attributes><staves>{staves}</staves></attributes>{}",
+                note("C", 4, 8, "")
+            ));
+            assert_eq!(reason_of(&body), "invalid_staves", "staves={staves}");
+        }
+        let self_closing = measure(&format!(
+            "<attributes><staves/></attributes>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&self_closing), "invalid_staves");
+        let one = parse(&measure(&format!(
+            "<attributes><staves>1</staves></attributes>{}",
+            note("C", 4, 8, "")
+        )));
+        assert_eq!(one["ok"], true, "<staves>1</staves> 应放行：{one}");
+    }
+
+    #[test]
+    fn octave_shift_and_cue_notes_are_rejected_not_read_unchanged() {
+        let shift = measure(&format!(
+            "<direction><direction-type><octave-shift type=\"up\" size=\"8\"/></direction-type></direction>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&shift), "octave_shift");
+        let shift_stop = measure(&format!(
+            "<direction><direction-type><octave-shift type=\"stop\"/></direction-type></direction>{}",
+            note("C", 4, 8, "")
+        ));
+        assert_eq!(reason_of(&shift_stop), "octave_shift");
+        let cue = measure(concat!(
+            "<note><pitch><step>C</step><octave>4</octave></pitch>",
+            "<duration>8</duration><type>quarter</type><cue/></note>"
+        ));
+        assert_eq!(reason_of(&cue), "cue_note");
+        let ok = parse(&measure(&note("C", 4, 8, "")));
+        assert_eq!(ok["ok"], true);
     }
 
     #[test]

@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+### MusicXML 拍号、导航与结构记号不静默忽略（2026-12-27）
+
+- 改造前实测（真实 WASM）：`<beats>abc</beats>` 产出 `timeSignature:"abc/4"`；
+  缺 `<beats>`/`<beat-type>`、空 `<time></time>`、自闭合 `<time/>` 都按 `timeSignature:null`
+  照单收；第二小节缺 beats 继承上一小节旧值变成 `3/8`；3/4 → 4/4 取最后一个拍号 `4/4`；
+  `<beats>3+2</beats>` 产出 `3+2/8`；元素 `<ending>`/`<segno>`/`<coda>` 与
+  `<sound fine/segno/coda>` 全 `ok:true`；声明 `<staves>2</staves>`（音符只写 staff 1）
+  `ok:true`；`<octave-shift>` 不改变音高静默读入；`<cue/>` 提示音符被当作正常发声音符。
+- 核心：`musicxml.rs` 收严拍号与结构记号：
+  - 每个 `<time>` 在 start 重置 beats/beat-type，end 用 `take()` 消费，旧值不串到下一拍号；
+  - `<beats>` / `<beat-type>` 必须为正整数，`abc`、`3+2`、`4.0`、`0` 判
+    `invalid_time_signature`（不按 4/4 猜、不取最后一个拍号）；缺任一项、空/自闭合
+    `<time/>`、自闭合 `<beats/>` 等判 `missing_time_signature`；重复同一拍号放行，
+    拍号中途变化判 `time_change`；`<senza-misura/>`、一个 `<time>` 多个 `<beats>`/
+    `<beat-type>`、嵌套 `<time>`/`<interchangeable>` 判 `unsupported_time_signature`；
+  - 元素 `<ending>`/`<segno>`/`<coda>` 与 `<sound>` 的 `fine`/`segno`/`coda` 属性
+    （值非 `"no"`）统一判 `repeat_or_jump`（`fine="no"` 与 `tempo="120"` 仍放行）；
+  - `<staves>` 为 1 放行、大于 1 判 `multiple_staves`（即使音符只写 staff 1），
+    非正整数/空/自闭合判 `invalid_staves`（不按 1 猜）；
+  - `<octave-shift>` 判 `octave_shift`（不按未移位音高静默读入），`<cue/>` 判 `cue_note`
+    （不当作正常发声音符）；
+  - `Event::Empty` 路由加入 `time` / `beats` / `beat-type` / `staves`，自闭合写法走同一校验。
+  单测 22 → 26。
+- 闸门：`verify-musicxml.mjs` 夹具 19 → 26（新增 `g14_invalid_time_signature` /
+  `g15_missing_time_beats` / `g16_time_change` / `g17_multiple_staves` /
+  `g18_jump_mark` / `g19_octave_shift` / `g20_cue_note`）；旧 WASM 跑新闸门 7 条红，
+  重建后 26/26 绿。真实源码变异 8 组（拍号值清理 / 中途换拍 / 拍号解析 / 导航元素 /
+  sound 导航属性 / staves 分支 / octave-shift+cue / 自闭合路由）均红，还原后 26/26 绿
+  （另两次单删 reset、单删 take 因两层互为兜底呈等价绿，已如实记入素材）。
+- WASM 重建：`just rebuild-probe-wasm`（856,841 → 859,306 B，sha256 `91c0b5ba0036…`，
+  三份产物一致），导出面仍 78、体积预算内、探针 7 个校验器通过。
+- 全量验证：`just ci` 全绿（Rust **810 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111 一致，1 条字尾吟猱溢宽已豁免）；`just verify-contracts`
+  全绿；`node scripts/verify-musicxml.mjs` 26/26。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五）、
+  `justfile`、CI step 名、`scripts/verify-gate-coverage.mjs`；素材见
+  `docs/articles/material/2026-12-27-MusicXML拍号导航与八度移位不静默忽略.md`。
+
 ### MusicXML 音名/八度/时值文本不静默截断与越界（2026-12-27）
 
 - 改造前实测（真实 WASM）：`<step>CD</step>` 被 `chars().next()` 截成 C（`ok:true, pitches:[60]`）；

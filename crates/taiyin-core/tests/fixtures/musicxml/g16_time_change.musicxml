@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：拍号中途从 3/4 变成 4/4，首期整份拒绝。
+
+  此前每个 <time> 直接覆盖 timeSignature，前 3/4 的谱被静默标成 4/4；现在显式判
+  time_change（同 key_change 口径）。断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::time_signature_requires_positive_integers_and_rejects_mid_score_change`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>3</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+    <measure number="2">
+      <attributes>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+      </attributes>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
