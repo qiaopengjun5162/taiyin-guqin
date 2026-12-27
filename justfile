@@ -196,7 +196,7 @@ verify-layers:
     node scripts/verify-layers.mjs --self-test
     node scripts/verify-layers.mjs
 
-# MusicXML 端到端闸门：真实 WASM 跑 26 份夹具 import→place→arrange（fail-closed）。
+# MusicXML 端到端闸门：真实 WASM 跑 30 份夹具 import→place→arrange（fail-closed）。
 verify-musicxml:
     node scripts/verify-musicxml.mjs
 

@@ -279,6 +279,22 @@ impl Ctx {
                 "cue_note",
                 "提示音符（<cue>）首期不支持 —— 不当作正常发声音符读入",
             ),
+            "multiple-rest" => self.reject(
+                "multiple_rest",
+                "多小节休止（<multiple-rest>）首期不支持 —— 不把多小节休止压成一小节读入，请展开后重导",
+            ),
+            "measure-repeat" => self.reject(
+                "measure_repeat",
+                "小节重复（<measure-repeat>）首期不支持 —— 不按单小节读入，请展开重复小节后重导",
+            ),
+            "beat-repeat" => self.reject(
+                "beat_repeat",
+                "拍重复（<beat-repeat>）首期不支持 —— 不按单拍读入，请展开重复拍后重导",
+            ),
+            "slash" => self.reject(
+                "slash_notation",
+                "斜线节奏记谱（<slash>）首期不支持 —— 没有具体音高，不猜测读入，请改写后重导",
+            ),
             "transpose" => self.reject(
                 "transposing_instrument",
                 "移调乐器（<transpose>）首期不支持",
@@ -1464,6 +1480,60 @@ mod tests {
         assert_eq!(reason_of(&cue), "cue_note");
         let ok = parse(&measure(&note("C", 4, 8, "")));
         assert_eq!(ok["ok"], true);
+    }
+
+    #[test]
+    fn compressed_measure_notation_is_rejected_not_read_as_one_measure() {
+        let cases = [
+            (
+                "<multiple-rest>8</multiple-rest>",
+                "multiple_rest",
+                "不把多小节休止压成一小节",
+            ),
+            (
+                "<measure-repeat type=\"start\">1</measure-repeat>",
+                "measure_repeat",
+                "不按单小节读入",
+            ),
+            (
+                "<beat-repeat type=\"start\">1</beat-repeat>",
+                "beat_repeat",
+                "不按单拍读入",
+            ),
+            ("<slash type=\"start\"/>", "slash_notation", "没有具体音高"),
+            (
+                "<slash type=\"stop\"></slash>",
+                "slash_notation",
+                "没有具体音高",
+            ),
+        ];
+        for (element, reason, message_part) in cases {
+            let body = measure(&format!(
+                concat!(
+                    "<attributes><divisions>8</divisions><key><fifths>-1</fifths></key>",
+                    "<time><beats>4</beats><beat-type>4</beat-type></time>",
+                    "<measure-style>{}</measure-style></attributes>{}"
+                ),
+                element,
+                note("F", 4, 8, "")
+            ));
+            let value = parse(&body);
+            assert_eq!(value["ok"], false, "{element} 应整份拒绝：{value}");
+            assert_eq!(value["fatal"]["reason"], reason, "{element}");
+            let message = value["fatal"]["message"].as_str().unwrap_or("");
+            assert!(
+                message.contains(message_part),
+                "{element} 文案缺少「{message_part}」：{message}"
+            );
+        }
+        let ok = parse(&measure(&format!(
+            concat!(
+                "<attributes><divisions>8</divisions><key><fifths>-1</fifths></key>",
+                "<time><beats>4</beats><beat-type>4</beat-type></time></attributes>{}"
+            ),
+            note("F", 4, 8, "")
+        )));
+        assert_eq!(ok["ok"], true, "普通小节应放行：{ok}");
     }
 
     #[test]

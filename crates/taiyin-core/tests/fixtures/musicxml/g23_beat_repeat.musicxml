@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：<beat-repeat type="start">1</beat-repeat> 拍重复，首期整份拒绝。
+
+  此前 <measure-style> 被静默忽略，重复拍只按单拍读入；现在判 beat_repeat。
+  断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::compressed_measure_notation_is_rejected_not_read_as_one_measure`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <measure-style><beat-repeat type="start">1</beat-repeat></measure-style>
+      </attributes>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>8</duration><type>quarter</type></note>
+    </measure>
+  </part>
+</score-partwise>
