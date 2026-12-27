@@ -6,6 +6,7 @@ import {
   jianziToText,
   parseJianziText,
   getRhythmLineCount,
+  getExtensionDashCount,
   durationToBeats,
   pitchSlide,
   SLIDE_MARKS,
@@ -399,12 +400,22 @@ describe("parseJianziText", () => {
 });
 
 describe("getRhythmLineCount", () => {
-  it("returns correct lines per duration", () => {
+  it("returns standard jianpu reduction line counts (四分 0、八分 1、十六分 2)", () => {
     expect(getRhythmLineCount("全")).toBe(0);
     expect(getRhythmLineCount("二分")).toBe(0);
-    expect(getRhythmLineCount("四分")).toBe(1);
-    expect(getRhythmLineCount("八分")).toBe(2);
-    expect(getRhythmLineCount("十六分")).toBe(3);
+    expect(getRhythmLineCount("四分")).toBe(0);
+    expect(getRhythmLineCount("八分")).toBe(1);
+    expect(getRhythmLineCount("十六分")).toBe(2);
+  });
+});
+
+describe("getExtensionDashCount", () => {
+  it("returns extension dashes per duration (全 3、二分 1、其余 0)", () => {
+    expect(getExtensionDashCount("全")).toBe(3);
+    expect(getExtensionDashCount("二分")).toBe(1);
+    expect(getExtensionDashCount("四分")).toBe(0);
+    expect(getExtensionDashCount("八分")).toBe(0);
+    expect(getExtensionDashCount("十六分")).toBe(0);
   });
 });
 

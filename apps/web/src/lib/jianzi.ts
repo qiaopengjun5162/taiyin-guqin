@@ -234,18 +234,45 @@ export function parseJianziText(text: string): JianziState | null {
 // 时值换算（纯算术，留在前端）
 // ──────────────────────────────────────────────
 
-/** 根据时值获取减时线数量。 */
+/**
+ * 减时线条数（画在简谱数字**正下方**的横线）：四分 0、八分 1、十六分 2。
+ *
+ * 2026-12-27 前这里写成「四分 1、八分 2、十六分 3」（Rust `rhythm_line_count` 同样多 1），
+ * 与同一仓库解析器 `jianpu_parse.rs` 的语法（`5_` = 八分、`5__` = 十六分）正好差一条线：
+ * 结果每个四分音符在谱面上都被画成八分音符的时值。曾误以为旧单测断言的「四分 1」是
+ * 领域约定，未与解析器对账——现已由「`parseJianpuString` 带 N 条 `_` 的时值 ⇄ 渲染 N 条
+ * 减时线」的端到端契约测试钉死。
+ */
 export function getRhythmLineCount(duration: Duration): number {
   switch (duration) {
     case "全":
     case "二分":
-      return 0;
     case "四分":
-      return 1;
+      return 0;
     case "八分":
-      return 2;
+      return 1;
     case "十六分":
+      return 2;
+  }
+}
+
+/**
+ * 增时线条数（写在简谱数字**右侧同一高度**的短横 `–`，每条加一拍）：
+ * 全 3（`5 – – –` = 数字本身 1 拍 + 3 条 = 4 拍）、二分 1（`5 –`）、四分及以下 0。
+ *
+ * 附点由数字右侧的附点圆点表示（如附点二分 = `5 –` 加附点圆点），与增时线正交；
+ * 不再用减字下方的 6px 时值小字标签代替增时线。
+ */
+export function getExtensionDashCount(duration: Duration): number {
+  switch (duration) {
+    case "全":
       return 3;
+    case "二分":
+      return 1;
+    case "四分":
+    case "八分":
+    case "十六分":
+      return 0;
   }
 }
 

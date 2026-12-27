@@ -437,14 +437,17 @@ pub fn parse_jianzi_text(text: &str) -> Option<JianziState> {
 // 时值
 // ──────────────────────────────────────────────
 
-/// 根据时值获取减时线数量。
+/// 减时线条数（简谱数字下方的横线）：四分 0、八分 1、十六分 2、三十二分 3。
+///
+/// 2026-12-27 前写成「四分 1、八分 2、十六分 3、三十二分 4」，与
+/// `jianpu_parse` 的输入语法（一条 `_` = 八分、两条 `__` = 十六分）矛盾；
+/// 已对齐标准简谱并由 `rhythm_line_counts` 与解析器对账测试钉死。
 pub fn rhythm_line_count(duration: &str) -> u8 {
     match duration {
-        "全" | "二分" => 0,
-        "四分" => 1,
-        "八分" => 2,
-        "十六分" => 3,
-        "三十二分" => 4,
+        "全" | "二分" | "四分" => 0,
+        "八分" => 1,
+        "十六分" => 2,
+        "三十二分" => 3,
         _ => 0,
     }
 }
@@ -819,10 +822,40 @@ mod tests {
     fn rhythm_line_counts() {
         assert_eq!(rhythm_line_count("全"), 0);
         assert_eq!(rhythm_line_count("二分"), 0);
-        assert_eq!(rhythm_line_count("四分"), 1);
-        assert_eq!(rhythm_line_count("八分"), 2);
-        assert_eq!(rhythm_line_count("十六分"), 3);
-        assert_eq!(rhythm_line_count("三十二分"), 4);
+        assert_eq!(rhythm_line_count("四分"), 0);
+        assert_eq!(rhythm_line_count("八分"), 1);
+        assert_eq!(rhythm_line_count("十六分"), 2);
+        assert_eq!(rhythm_line_count("三十二分"), 3);
+        assert_eq!(rhythm_line_count("未知时值"), 0);
+    }
+
+    /// 解析器认几条 `_`（减时线），`rhythm_line_count` 就必须给这个时值画几条线。
+    /// 防的就是「解析器一套语义、渲染器另一套语义」各自单测都绿。
+    #[test]
+    fn rhythm_line_count_agrees_with_jianpu_parser() {
+        use crate::jianpu_parse::{ParsedItem, parse_jianpu};
+        let cases = [
+            ("5", 0),
+            ("5_", 1),
+            ("5__", 2),
+            ("0", 0),
+            ("0_", 1),
+            ("0__", 2),
+        ];
+        for (token, lines) in cases {
+            let parsed = parse_jianpu(token);
+            assert_eq!(parsed.len(), 1, "{token} 应解析为一项");
+            let duration = match &parsed[0] {
+                ParsedItem::Note { duration, .. } | ParsedItem::Rest { duration, .. } => {
+                    duration.as_str()
+                }
+            };
+            assert_eq!(
+                rhythm_line_count(duration),
+                lines,
+                "片段 {token} 解析为 {duration}，减时线应为 {lines} 条"
+            );
+        }
     }
 
     #[test]
