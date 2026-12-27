@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  适配器环构造样本：<multiple-rest>8</multiple-rest> 多小节休止，首期整份拒绝。
+
+  此前 <measure-style> 被静默忽略，多小节休止被压成一小节普通休止读入；现在判
+  multiple_rest，不把多小节休止压成一小节。断言见 `verify-musicxml.mjs` 与
+  `musicxml.rs::compressed_measure_notation_is_rejected_not_read_as_one_measure`。
+  来源：构造，非曲集。
+-->
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>qin</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>8</divisions>
+        <key><fifths>-1</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <measure-style><multiple-rest>8</multiple-rest></measure-style>
+      </attributes>
+      <note><rest measure="yes"/><duration>32</duration><type>whole</type></note>
+    </measure>
+  </part>
+</score-partwise>

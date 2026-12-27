@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### MusicXML 压缩记谱不静默忽略（2026-12-27）
+
+- 改造前实测（真实 WASM）：`<measure-style>` 里的 `<multiple-rest>8</multiple-rest>`、
+  `<measure-repeat type="start">1</measure-repeat>`、`<beat-repeat type="start">1</beat-repeat>`、
+  自闭合与配对的 `<slash>` 全部 `ok:true`，被静默读成一小节普通休止/音符。
+- 核心：`musicxml.rs` 在 `start()` 显式拒绝 `<measure-style>` 的压缩记谱子元素——
+  `<multiple-rest>` 判 `multiple_rest`（不把多小节休止压成一小节）、`<measure-repeat>` 判
+  `measure_repeat`（不按单小节读入）、`<beat-repeat>` 判 `beat_repeat`（不按单拍读入）、
+  `<slash>` 判 `slash_notation`（没有具体音高，不猜测读入）；配对与自闭合写法统一走同一校验，
+  整份拒绝并带 `location: measure N`。单测 26 → 27。
+- 闸门：`verify-musicxml.mjs` 夹具 26 → 30（新增 `g21_multiple_rest` / `g22_measure_repeat` /
+  `g23_beat_repeat` / `g24_slash_notation`）；旧 WASM 跑新闸门 4 条红，重建后 30/30 绿。
+  真实源码变异 4 组（逐条删掉四个拒绝分支）全红，源码 `cmp` 还原后 27/27 绿。
+- WASM 重建：`just rebuild-probe-wasm`（859,306 → 860,011 B，sha256 `87a6b27f1ba4…`，
+  三份产物一致），导出面仍 78、体积预算内、探针 7 个校验器通过。
+- 全量验证：`just ci` 全绿（Rust **811 passed**、前端 144 文件 / **1935 passed**、
+  `verify-ime-render` 111/111 一致）；`just verify-contracts` 全绿；
+  `node scripts/verify-musicxml.mjs` 30/30。
+- 文档同步：`docs/notation-import.md`、`docs/architecture/borrowings.md`（四之五）、
+  `justfile`、CI step 名、`scripts/verify-gate-coverage.mjs`；素材见
+  `docs/articles/material/2026-12-27-MusicXML压缩记谱不静默忽略.md`。
+
 ### MusicXML 拍号、导航与结构记号不静默忽略（2026-12-27）
 
 - 改造前实测（真实 WASM）：`<beats>abc</beats>` 产出 `timeSignature:"abc/4"`；
