@@ -1346,9 +1346,10 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   top: 44%;
   transform: translateY(-50%);
   writing-mode: vertical-rl;
-  font-family: var(--font-serif);
-  font-size: 13px;
-  letter-spacing: 0.52em;
+  /* 竖排题字同走毛笔体，与大标题同一支笔；字号略放大补毛笔体小字发虚 */
+  font-family: var(--font-calligraphy), "KaiTi", "STKaiti", serif;
+  font-size: 16px;
+  letter-spacing: 0.42em;
   color: rgba(230, 196, 135, 0.82);
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
   pointer-events: none;
@@ -1373,12 +1374,15 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   position: relative;
   z-index: 2;
   margin-top: clamp(1.2rem, 3.5vh, 2.2rem);
-  font-family: var(--font-serif);
-  font-size: clamp(32px, 9vw, 92px);
-  font-weight: 700;
+  /* 毛笔质感：大标题走马善政体（已由 layout 加载 --font-calligraphy），
+     向 MuseScore 插件的手写减字看齐。单字重字体禁止伪粗体——
+     font-weight 700 会把笔锋糊成一团；字距也收紧，毛笔字本身带气口。 */
+  font-family: var(--font-calligraphy), "KaiTi", "STKaiti", serif;
+  font-size: clamp(36px, 10vw, 104px);
+  font-weight: 400;
   line-height: 1.12;
-  letter-spacing: 0.16em;
-  text-indent: 0.16em;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
   color: #f7f1e3;
   text-shadow: 0 3px 26px rgba(0, 0, 0, 0.85), 0 0 44px rgba(201, 169, 110, 0.28);
   animation: ty-rise 0.9s var(--ty-ease) 90ms both;
