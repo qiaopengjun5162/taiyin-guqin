@@ -38,6 +38,8 @@ const PROMISED = [
   // 旋律法 / 徽分检查
   "analyzeMelodySync",
   "analyzeHuifenSync",
+  // 四行对齐
+  "formatAlignedRows",
   // 字典 / 联袂 / 连打
   "getJianziDictionary",
   "normalizeLianmei",
