@@ -305,6 +305,20 @@ pub fn clear_lianmei(input_json: &str) -> String {
     }
 }
 
+/// 联袂导入自动识别 —— 只给候选，不自动成组（ADR-0004）。
+///
+/// 输入 JSON: `{"notes":[{"id":"a","toneType":"按","stringNumber":4,"freq":196.0}]}`
+/// 输出 JSON: `{"candidates":[{kind,headIndex,memberIndexes,relation,confidence,reason}]}`
+///
+/// 频率由调用方按定弦算好传入；候选确认后走 `link_lianmei` 成组。
+#[wasm_bindgen]
+pub fn detect_lianmei_candidates(input_json: &str) -> String {
+    match crate::lianmei::detect_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
 /// 简谱字符串解析 —— 纯字符串转结构，逻辑只在 Rust 一份。
 ///
 /// 时值名 + 附点 → 拍数。**前端 `durationToBeats` 的唯一实现。**
