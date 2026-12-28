@@ -453,14 +453,19 @@ pub fn rhythm_line_count(duration: &str) -> u8 {
 }
 
 /// 时值 → 拍数（四分音符为一拍）；附点加一半。
+///
+/// 共同定义域（全/二分/四分/八分/十六分）委托
+/// [`crate::jianpu_parse::duration_to_beats`]，时值表只保留一份真相，
+/// 防两处各改一处、单测各自全绿的漂移（减时线事故同型）。
+/// 解析层拒绝的三类输入保留本函数的历史兜底语义，播放/导出路径
+/// 依赖它不中断：三十二分 = 0.125、附点全音符 = 6、未知时值 = 1。
 pub fn duration_to_beats(duration: &str, dotted: bool) -> f64 {
+    if let Some(beats) = crate::jianpu_parse::duration_to_beats(duration, dotted) {
+        return beats;
+    }
     let base = match duration {
-        "全" => 4.0,
-        "二分" => 2.0,
-        "四分" => 1.0,
-        "八分" => 0.5,
-        "十六分" => 0.25,
         "三十二分" => 0.125,
+        "全" => 4.0,
         _ => 1.0,
     };
     if dotted { base * 1.5 } else { base }
@@ -816,6 +821,24 @@ mod tests {
         assert_eq!(duration_to_beats("八分", false), 0.5);
         assert_eq!(duration_to_beats("全", false), 4.0);
         assert_eq!(duration_to_beats("三十二分", false), 0.125);
+        // 解析层拒绝的三类输入，历史兜底语义钉死不许悄悄变：
+        assert_eq!(duration_to_beats("三十二分", true), 0.1875);
+        assert_eq!(duration_to_beats("全", true), 6.0);
+        assert_eq!(duration_to_beats("未知时值", false), 1.0);
+        assert_eq!(duration_to_beats("未知时值", true), 1.5);
+    }
+
+    /// 共同定义域上必须与解析层逐项一致——委托实现若被改回自带时值表，
+    /// 两处漂移时这条对账先红。
+    #[test]
+    fn duration_to_beats_agrees_with_jianpu_parser() {
+        for name in ["全", "二分", "四分", "八分", "十六分"] {
+            for dotted in [false, true] {
+                if let Some(expected) = crate::jianpu_parse::duration_to_beats(name, dotted) {
+                    assert_eq!(duration_to_beats(name, dotted), expected, "{name} dotted={dotted}");
+                }
+            }
+        }
     }
 
     #[test]
