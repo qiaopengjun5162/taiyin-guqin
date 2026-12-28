@@ -25,7 +25,9 @@ use serde::{Deserialize, Serialize};
 use crate::jianzi_text::{
     JianziState, duration_to_beats, is_complete, is_known_right_action, jianzi_to_text,
 };
-use crate::pitch::{PitchContext, PitchQuery, PitchTuning, ToneType, frequency_of, query_to_jianpu};
+use crate::pitch::{
+    PitchContext, PitchQuery, PitchTuning, ToneType, frequency_of, query_to_jianpu,
+};
 use crate::score_text::{TextNote, duration_is_exportable};
 
 /// 一个部件槽（以字编字的拆解结果）。
@@ -342,7 +344,11 @@ fn derive(note: &TextNote, ctx: PitchContext, tuning_id: &str) -> Derived {
     } else {
         TraceStep {
             stage: "fingering",
-            status: if right.is_none() { "missing" } else { "invalid" },
+            status: if right.is_none() {
+                "missing"
+            } else {
+                "invalid"
+            },
             detail: match right {
                 None => "缺右手指法".to_string(),
                 Some(r) if !is_known_right_action(r) => format!("右手指法『{r}』不在已知指法表里"),
@@ -534,7 +540,10 @@ pub fn aligned_document(
         readability: if columns.is_empty() {
             100
         } else {
-            (columns.iter().map(|c| u32::from(c.readability)).sum::<u32>()
+            (columns
+                .iter()
+                .map(|c| u32::from(c.readability))
+                .sum::<u32>()
                 / columns.len() as u32) as u8
         },
         clear: count("clear"),
@@ -569,7 +578,8 @@ pub fn format_json(input_json: &str) -> Result<String, String> {
     let doc = aligned_document(
         &req.notes,
         req.tuning_id.as_deref().unwrap_or("zhengdiao"),
-        req.concert_pitch.unwrap_or(crate::pitch::CONCERT_PITCH_DEFAULT),
+        req.concert_pitch
+            .unwrap_or(crate::pitch::CONCERT_PITCH_DEFAULT),
         req.beats_per_bar.unwrap_or(4.0),
     )?;
     serde_json::to_string_pretty(&doc).map_err(|e| format!("四行对齐序列化失败：{e}"))
@@ -636,7 +646,11 @@ mod tests {
         assert_eq!(col.staff, None, "缺徽位推不出音高，不许猜");
         let pitch = col.trace.iter().find(|s| s.stage == "pitch").unwrap();
         assert_eq!(pitch.status, "missing");
-        assert!(pitch.detail.contains("components"), "应指出断环：{}", pitch.detail);
+        assert!(
+            pitch.detail.contains("components"),
+            "应指出断环：{}",
+            pitch.detail
+        );
         assert!(pitch.next_action.is_some());
         assert!(col.readability < 85);
     }
