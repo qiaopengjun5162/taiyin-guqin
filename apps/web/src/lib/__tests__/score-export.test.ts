@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
 import {
+  formatAlignedRows,
   formatScoreAsStructured,
   formatScoreAsText,
   downloadTextFile,
@@ -462,6 +463,39 @@ describe("formatScoreAsStructured", () => {
         makeNote({ duration: "三十二分" as NoteColumn["duration"] }),
       ]),
     ).toThrow(/第 1 个音.*三十二分/);
+  });
+});
+
+describe("formatAlignedRows", () => {
+  it("四行同列对齐，缺徽位时回溯指出断环而不猜音高", () => {
+    const doc = formatAlignedRows([
+      makeNote({ jianpuNumber: "5" }),
+      makeNote({
+        id: "n2",
+        jianpuNumber: null,
+        jianzi: {
+          ...createEmptyState(),
+          toneType: "按",
+          leftFinger: "大",
+          rightAction: "勾",
+          stringNumber: "四",
+        },
+      }),
+    ]);
+    expect(doc.rows.staff).toHaveLength(2);
+    expect(doc.rows.tab[0]).toBe("散·1弦");
+    expect(doc.columns[0].jianpuSource).toBe("score");
+    expect(doc.columns[1].staff).toBeNull();
+    const pitch = doc.columns[1].trace.find((s) => s.stage === "pitch");
+    expect(pitch?.status).toBe("missing");
+    expect(pitch?.nextAction).toBeTruthy();
+    expect(doc.summary.caveat).toContain("代理");
+  });
+
+  it("未知定弦报错，不回落正调", () => {
+    expect(() =>
+      formatAlignedRows([makeNote()], { tuningId: "nope" }),
+    ).toThrow(/未知定弦/);
   });
 });
 

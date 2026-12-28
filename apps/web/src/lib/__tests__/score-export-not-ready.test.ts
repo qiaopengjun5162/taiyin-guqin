@@ -11,6 +11,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  formatAlignedRows,
   formatScoreAsStructured,
   formatScoreAsText,
 } from "../score-export";
@@ -38,6 +39,12 @@ describe("formatScoreAsText 引擎未就绪", () => {
 
   it("空谱也一样抛错（不因为「没音符」就放过）", () => {
     expect(() => formatScoreAsText([])).toThrow(/核心/);
+  });
+});
+
+describe("formatAlignedRows 引擎未就绪", () => {
+  it("抛错，而不是给一份残缺的四行对齐", () => {
+    expect(() => formatAlignedRows([oneNote])).toThrow(/核心/);
   });
 });
 

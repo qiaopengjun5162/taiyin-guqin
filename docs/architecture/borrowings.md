@@ -640,6 +640,27 @@ bbox 有序且与控制点外包框差 ≤2 / 量纲（|坐标| ≤2×UPEM 且 U
 
 ---
 
+## 四之七、GuqinTabs 四行对齐 × 探元回溯 × Astigmo 评分：合成一个出口
+
+> 出处：公众号《12个古琴网站，一千年前的曲子现在还能弹》推荐的 GuqinTabs
+> （五线谱 / 简谱 / 减字谱 / TAB 四行对齐、点小节试听）；探元与 Astigmo
+> 见四之五、四之六。
+
+太音原有文本对照谱是「简谱 / 减字 / 歌词 / 减字码」四行，缺 GuqinTabs 的
+**五线音名行**与 **TAB 弦徽行**——会读五线谱的人、只认弦徽位置的人都得
+自己换算。本轮把三条线索合成一个核心出口 `aligned_rows.rs`
+（WASM `format_aligned_rows`，前端薄壳 `formatAlignedRows`）：
+
+| 线索 | 落地形状 |
+| --- | --- |
+| GuqinTabs 四行对齐 | 每音一列派生 staff / jianpu / jianzi / tab 四格，四行数组与列等长、缺失 `null` 占位不错位；小节/分段口径与结构化导出一致 |
+| 探元以字编字 + 错误回溯 | 每列带 7 槽部件清单（必需标记随音色变）；五环回溯「部件 → 指法 → 弦序/徽位 → 定弦 → 音高」，断环带 `nextAction`；推不出音高给 `null` 不猜，未知定弦整份报错不回落正调。完整 MEI 仍是非目标 |
+| Astigmo 可读性评分 | 确定性罚项代理分（缺行、部件不全、音分偏差、字宽），分 clear/review/hard 排审查顺序；`summary.caveat` 随数据声明阈值与样本同源，不当客观结论。人的口味仍放外层批量送审（任务 9.3） |
+
+简谱行没标注时由音高反推并标 `jianpuSource: derived`，不冒充谱面标注；
+休止符 staff 行写 `rest`、其余行占位。验证：核心 4 测试（四行对齐与部件
+拆解、缺徽位回溯断环、未知定弦/坏时值拒绝、JSON 桥）+ 前端薄壳 3 测试。
+
 ## 五、参考
 
 - [alephpi/jianzipu · dev_guide.md](https://github.com/alephpi/jianzipu/blob/master/dev_guide.md) — 减字谱文法、术语表、布局/字形分层

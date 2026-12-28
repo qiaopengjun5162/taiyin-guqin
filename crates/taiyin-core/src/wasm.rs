@@ -894,6 +894,17 @@ pub fn parse_structured_json(input_json: &str) -> Result<String, JsError> {
     crate::structured_export::parse_json(input_json).map_err(|e| JsError::new(&e))
 }
 
+/// 四行对齐视图：五线音名 / 简谱 / 减字 / TAB（弦·徽）同列派生。
+///
+/// 输入 `{"notes":[...],"tuningId":"zhengdiao","beatsPerBar":4}`（notes 与
+/// 文本导出同形）；输出每音一列（四行格子 + 部件清单 + 五环回溯 +
+/// 可读性代理分）与四行数组。推不出音高时格子为 `null` 并在回溯里指出
+/// 断在哪一环，不静默猜；未知定弦直接报错，不回落正调。
+#[wasm_bindgen]
+pub fn format_aligned_rows(input_json: &str) -> Result<String, JsError> {
+    crate::aligned_rows::format_json(input_json).map_err(|e| JsError::new(&e))
+}
+
 // ──────────────────────────────────────────────
 // 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
 // ──────────────────────────────────────────────

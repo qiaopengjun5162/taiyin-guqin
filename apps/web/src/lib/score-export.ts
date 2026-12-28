@@ -143,6 +143,89 @@ export function formatScoreAsStructured(
   return getWasmSync().format_score_structured(JSON.stringify(payload));
 }
 
+export interface AlignedRowsOptions {
+  /** 定弦标识（如 `zhengdiao` / `ruibin`），未知定弦核心直接报错。 */
+  tuningId?: string;
+  beatsPerBar?: number;
+}
+
+export interface AlignedColumn {
+  index: number;
+  bar: number;
+  sectionOrdinal: number;
+  staff: string | null;
+  jianpu: string | null;
+  jianpuSource: "score" | "derived" | "rest" | "missing";
+  jianzi: string | null;
+  tab: string | null;
+  components: Array<{
+    slot: string;
+    value: string | null;
+    required: boolean;
+  }>;
+  trace: Array<{
+    stage: string;
+    status: string;
+    detail: string;
+    nextAction?: string;
+  }>;
+  frequencyHz: number | null;
+  centsDeviation: number | null;
+  readability: number;
+  readabilityBand: "clear" | "review" | "hard";
+}
+
+export interface AlignedRowsDocument {
+  tuningId: string;
+  rows: {
+    staff: Array<string | null>;
+    jianpu: Array<string | null>;
+    jianzi: Array<string | null>;
+    tab: Array<string | null>;
+  };
+  columns: AlignedColumn[];
+  summary: {
+    noteCount: number;
+    readability: number;
+    clear: number;
+    review: number;
+    hard: number;
+    caveat: string;
+  };
+}
+
+/**
+ * 四行对齐视图：五线音名 / 简谱 / 减字 / TAB（弦·徽）同列派生。
+ *
+ * 核心在 `aligned_rows.rs`：每列带部件清单、五环回溯（部件→指法→弦徽→
+ * 定弦→音高）与可读性代理分。推不出音高的格子是 `null` 并指出断环，
+ * 不静默猜；可读性分是内部代理指标（见 summary.caveat），不是客观结论。
+ */
+export function formatAlignedRows(
+  notes: NoteColumn[],
+  options: AlignedRowsOptions = {},
+): AlignedRowsDocument {
+  if (!isWasmReady()) {
+    throw new Error("四行对齐核心还没加载好，请稍候重试");
+  }
+  const payload = {
+    notes: notes.map((n) => ({
+      jianpuNumber: n.jianpuNumber,
+      jianpuOctave: n.jianpuOctave,
+      duration: n.duration,
+      jianpuDot: n.jianpuDot,
+      lyric: n.lyric ?? null,
+      jianzi: n.jianzi,
+      section: n.section ?? null,
+    })),
+    tuningId: options.tuningId ?? "zhengdiao",
+    beatsPerBar: options.beatsPerBar ?? 4,
+  };
+  return JSON.parse(
+    getWasmSync().format_aligned_rows(JSON.stringify(payload)),
+  ) as AlignedRowsDocument;
+}
+
 /**
  * 纸上段头该怎么写：`["一、引子", "二", …]`，与 `titles` 一一对应。
  *
