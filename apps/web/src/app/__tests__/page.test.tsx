@@ -167,6 +167,11 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
     // 深入说明折起来，不占首屏
     expect(screen.getByText("第一次用？看这几行")).toBeTruthy();
+    // 录入引导指向可见的录入框；部件点选默认折叠，必须把「展开」说出来，
+    // 不能写「下面键盘点几下」让用户去找一个收起来的控件
+    expect(container.textContent).toContain("在框里打缩写");
+    expect(container.textContent).toContain("展开录入框下方的「按部件点选」");
+    expect(container.textContent).not.toContain("下面键盘点几下");
     // 「打谱」两义必须当场说破（ADR-0004 / pitch 2.1）：琴人问「你替谁做判断」，
     // 软件用户问「能不能出 PDF」。两句都在，别只在文档里说。
     expect(screen.getByText(/琴人说的打谱，是对着古谱考订版本/)).toBeTruthy();
@@ -216,10 +221,23 @@ describe("Home（主页面冒烟）", () => {
     }
     vi.stubGlobal("AudioContext", FakeAudioContext);
 
-    render(<Home />);
+    const { container } = render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "先听一首" }));
     await waitFor(() => expect(screen.getByLabelText("停止播放")).toBeTruthy());
     expect(start).toHaveBeenCalled();
+    // 谱面区内要有就地反馈：正在播放指示 + 停止按钮（控制台在下面一屏，
+    // 只靠它等于点了没反馈）。状态条在导出根之外，截图不带它。
+    const status = container.querySelector("[data-playing-status]");
+    expect(status).not.toBeNull();
+    expect(status!.textContent).toContain("正在播放");
+    expect(container.querySelector("#score-area")!.contains(status)).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByLabelText("停止播放（谱面区）"));
+    await waitFor(() =>
+      expect(container.querySelector("[data-playing-status]")).toBeNull(),
+    );
+    expect(screen.getByLabelText("播放")).toBeTruthy();
   });
 
   it("单字引导卡已移除，敲单字的能力仍在键盘区", () => {

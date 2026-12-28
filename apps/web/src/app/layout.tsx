@@ -100,7 +100,17 @@ export const viewport: Viewport = {
  * 署名换成自己的——既违反 OFL，也让「字是谁做的」在开发者工具里消失。
  * 现在原样分发官方文件，族名照抄，署名在页脚与 public/fonts/README.md。
  */
-const JIANZI_FONT_CSS = `@font-face{font-family:"WangJiJianZiPuKaiTi";src:url("${BASE_PATH}/fonts/WangJiJianZiPuKaiTi.ttf") format("truetype");font-weight:normal;font-style:normal;font-display:swap}`;
+const JIANZI_FONT_URL = `${BASE_PATH}/fonts/WangJiJianZiPuKaiTi.ttf`;
+/*
+ * `font-display: block` + 下面的 preload，而不是 `swap`：
+ * 这支字体不是正文字体，减字字形靠它的 GSUB 连字拼出来。`swap` 期间
+ * 回退字体会把连字前的部件汉字（「散挑二」这类）原样画出来——用户先
+ * 看到一排散开的汉字、字体到了再跳变成减字，等于首屏把核心渲染的
+ * 底图露出来闪一下。`block` 在阻塞期内不画字（浏览器超时后仍会
+ * 回退+交换，不会无限空白），preload 又让 1.2MB 的字体与 HTML 并行
+ * 下载，阻塞期通常短到无感。
+ */
+const JIANZI_FONT_CSS = `@font-face{font-family:"WangJiJianZiPuKaiTi";src:url("${JIANZI_FONT_URL}") format("truetype");font-weight:normal;font-style:normal;font-display:block}`;
 
 /**
  * 首帧语言标记。
@@ -153,6 +163,19 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${notoSerifSC.variable} ${maShanZheng.variable} h-full antialiased`}
     >
       <head>
+        {/*
+         * 减字谱楷体预加载：不预加载的话浏览器要等样式表解析、谱面文字
+         * 排版时才发现要下这支 1.2MB 字体，`font-display: block` 的
+         * 阻塞期就被拉长。`crossOrigin` 必须写——字体请求恒为 CORS
+         * 模式，preload 不带它会被当成另一份资源重复下载。
+         */}
+        <link
+          rel="preload"
+          href={JIANZI_FONT_URL}
+          as="font"
+          type="font/ttf"
+          crossOrigin="anonymous"
+        />
         {/* 减字谱楷体：路径随部署根变化，见 JIANZI_FONT_CSS 注释 */}
         <style dangerouslySetInnerHTML={{ __html: JIANZI_FONT_CSS }} />
         {/* 首帧语言：见 LOCALE_BOOT_SCRIPT 注释 */}

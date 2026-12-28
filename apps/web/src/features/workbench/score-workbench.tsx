@@ -1728,6 +1728,47 @@ export function ScoreWorkbench() {
                 )}
               </div>
             )}
+            {/*
+             * 播放状态条（谱面区内、导出根 #score-area 之外）。
+             *
+             * 此前播放的唯一反馈是逐音高亮 + 一屏之下的控制台里播放键
+             * 变「停止」。「先听一首」点完谱面换成示例曲、声音响起来，
+             * 视线还停在纸面上的人看不到状态、也找不到停在哪——高亮
+             * 一格在整张纸上太弱。现在谱面顶部常驻一条：正在播放 +
+             * 第几音 + 就地停止。进度数字 aria-hidden：它每音一变，
+             * 进读屏就是每音念一遍；role=status 只报「正在播放」。
+             */}
+            {isPlaying && score.length > 0 && (
+              <div
+                data-playing-status
+                className="no-print flex items-center justify-between gap-3 border-b border-stone-200/80 bg-amber-700/[0.06] px-4 py-2 sm:px-8"
+              >
+                <p
+                  role="status"
+                  className="flex min-w-0 items-center gap-2 text-[13px] tracking-wider text-amber-900"
+                >
+                  <span
+                    aria-hidden
+                    className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--vermillion)] motion-reduce:animate-none"
+                  />
+                  <span className="truncate">
+                    正在播放
+                    {scoreTitle ? `《${scoreTitle}》` : ""}
+                  </span>
+                  <span aria-hidden className="shrink-0 text-stone-500">
+                    第 {(playingIndex ?? 0) + 1} / {score.length} 音
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  aria-label="停止播放（谱面区）"
+                  className="min-h-[36px] shrink-0 rounded-lg border border-amber-800/40 px-3 text-[13px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
+                >
+                  ■ 停止
+                </button>
+              </div>
+            )}
             <div
               id="score-area"
               ref={exportRef}
@@ -1882,7 +1923,11 @@ export function ScoreWorkbench() {
                       ·
                       想先听：点「先听一首」，听听减字谱能变成什么声音（合成音，听的是音高与节奏，不是演奏录音）
                     </li>
-                    <li>· 想自己打：下面键盘点几下就出一个字</li>
+                    <li>
+                      ·
+                      想自己打：点「开始打谱」跳到录入框，在框里打缩写（如
+                      g4）或汉字（如大九勾四），回车就出一个字；想用鼠标点选部件，展开录入框下方的「按部件点选」
+                    </li>
                     <li>
                       ·
                       整段简谱录入、查音位、调音、练琴记录：用顶部导航进对应页面
@@ -1955,7 +2000,7 @@ export function ScoreWorkbench() {
           {/* ── 主卡片 —— 宣纸质感 ── */}
           <div
             id="keyboard-area"
-            className="no-print mt-5 w-full scroll-mt-[72px] rounded-xl border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30 ty-panel"
+            className="no-print mt-5 w-full rounded-xl border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30 ty-panel"
           >
             {/* 卡片顶部装饰线（朱砂色） */}
             <div className="ty-panel-accent" />

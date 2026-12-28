@@ -56,8 +56,9 @@ export function useScoreEditing({
    *   ① 顶栏是 `sticky h-14`（56px），`scrollIntoView` 不知道它，内容被压在下面；
    *   ② 卡片自身 `p-5`（20px）+ 上边距，容器顶部对齐到视口顶部会留下一条空带。
    *
-   * 用 `scroll-margin-top`（见 #keyboard-area 的 CSS）一次解决：浏览器把
-   * 「sticky 导航高度 + 一个呼吸间距」算作滚动留白，无论导航以后变多高都不用改 JS。
+   * 用全局 `html { scroll-padding-top: 72px }`（globals.css）一次解决：
+   * 浏览器把「sticky 导航高度 + 一个呼吸间距」算作滚动留白，所有锚点
+   * 共用一份，区块上不要再叠 scroll-mt（会双倍留白）。
    */
   function jumpToKeyboard() {
     const el = document.getElementById("keyboard-area");

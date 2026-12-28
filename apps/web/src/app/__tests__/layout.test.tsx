@@ -96,6 +96,23 @@ describe("首帧内联脚本", () => {
     expect(html).toContain('font-family:"WangJiJianZiPuKaiTi"');
   });
 
+  it("减字字体预加载 + font-display:block，不露回退底图闪烁", () => {
+    // swap 期间回退字体会把连字前的部件汉字（散挑二）画出来再跳变；
+    // block 阻塞期内不画字，preload 让字体与 HTML 并行下载缩短阻塞期。
+    expect(html).toContain("font-display:block");
+    expect(html).not.toContain("font-display:swap");
+    const preload = /<link[^>]*rel="preload"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(preload).toContain('href="/fonts/WangJiJianZiPuKaiTi.ttf"');
+    expect(preload).toContain('as="font"');
+    expect(preload).toContain('type="font/ttf"');
+    // 字体请求恒为 CORS 模式，preload 不带 crossorigin 会重复下载一份
+    expect(preload).toContain('crossorigin="anonymous"');
+    // preload 必须在 @font-face 之前，浏览器扫到 head 就开始下
+    expect(html.indexOf('rel="preload"')).toBeLessThan(
+      html.indexOf("@font-face"),
+    );
+  });
+
   it("语言脚本先改 lang / data-locale，再交给 React", () => {
     expect(html).toContain("taiyin.locale");
     expect(html).toContain("dataset.locale");
