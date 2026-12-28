@@ -835,7 +835,11 @@ mod tests {
         for name in ["全", "二分", "四分", "八分", "十六分"] {
             for dotted in [false, true] {
                 if let Some(expected) = crate::jianpu_parse::duration_to_beats(name, dotted) {
-                    assert_eq!(duration_to_beats(name, dotted), expected, "{name} dotted={dotted}");
+                    assert_eq!(
+                        duration_to_beats(name, dotted),
+                        expected,
+                        "{name} dotted={dotted}"
+                    );
                 }
             }
         }
