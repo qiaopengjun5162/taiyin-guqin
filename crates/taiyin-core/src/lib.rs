@@ -29,6 +29,7 @@ pub mod board;
 pub mod concordance;
 pub mod describe;
 pub mod explain;
+pub mod huifen;
 pub mod ime;
 pub mod jianpu;
 pub mod jianpu_parse;
