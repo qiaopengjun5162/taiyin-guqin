@@ -261,11 +261,9 @@ mod tests {
     fn tuning_confusion_detected_for_ba_hui_san_fen() {
         let report = analyze_huifen(&query(8, Some(0.3))).unwrap();
         assert!(
-            report
-                .tuning_confusion
-                .iter()
-                .any(|c| c.tuning == PitchTuning::QingShang
-                    || c.tuning == PitchTuning::QiLiang),
+            report.tuning_confusion.iter().any(|c| {
+                c.tuning == PitchTuning::QingShang || c.tuning == PitchTuning::QiLiang
+            }),
             "应检出紧二弦定弦候选：{:?}",
             report.tuning_confusion
         );
@@ -291,10 +289,10 @@ mod tests {
     #[test]
     fn invalid_inputs_yield_none() {
         assert!(analyze_huifen(&query(14, None)).is_none());
-        assert!(analyze_huifen(&HuifenQuery {
+        let bad_string = HuifenQuery {
             string_number: 0,
             ..query(7, None)
-        })
-        .is_none());
+        };
+        assert!(analyze_huifen(&bad_string).is_none());
     }
 }
