@@ -198,4 +198,43 @@ describe("我的减字：单字存图（笔记 / 课件配图）", () => {
     fireEvent.click(screen.getByRole("button", { name: "存为图片 大九勾四" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/存图失败/);
   });
+
+  it("拖卡片到谱面音符上松手触发 onDrop，拖后的 click 被吞掉", () => {
+    saveJianzi(anYin);
+    const onPick = vi.fn();
+    const onDrop = vi.fn();
+    render(
+      <>
+        <div data-note-column data-note-index={2} />
+        <SavedJianziBar current={empty} onPick={onPick} onDrop={onDrop} />
+      </>,
+    );
+    const column = document.querySelector("[data-note-column]") as HTMLElement;
+    column.getBoundingClientRect = () =>
+      ({ left: 100, width: 60, top: 0, height: 80, right: 160, bottom: 80, x: 100, y: 0, toJSON: () => ({}) }) as DOMRect;
+    document.elementFromPoint = () => column;
+
+    const card = screen.getByRole("button", { name: "填入 大九勾四" });
+    fireEvent.pointerDown(card, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(card, { clientX: 130, clientY: 40, pointerId: 1 });
+    expect(document.querySelector("[data-drag-ghost]")).not.toBeNull();
+    fireEvent.pointerUp(card, { clientX: 130, clientY: 40, pointerId: 1 });
+    expect(onDrop).toHaveBeenCalledWith(anYin, { index: 2, mode: "replace" });
+    fireEvent.click(card);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it("小幅移动仍是点按填入，不触发拖拽", () => {
+    saveJianzi(anYin);
+    const onPick = vi.fn();
+    const onDrop = vi.fn();
+    render(<SavedJianziBar current={empty} onPick={onPick} onDrop={onDrop} />);
+    const card = screen.getByRole("button", { name: "填入 大九勾四" });
+    fireEvent.pointerDown(card, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(card, { clientX: 12, clientY: 11, pointerId: 1 });
+    fireEvent.pointerUp(card, { clientX: 12, clientY: 11, pointerId: 1 });
+    fireEvent.click(card);
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(onPick).toHaveBeenCalledWith(anYin);
+  });
 });

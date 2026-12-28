@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type SetStateAction } from "react";
-import type { NoteColumn } from "@/lib/types";
+import type { JianziState, NoteColumn } from "@/lib/types";
+import {
+  applyJianziDrop,
+  type JianziDropTarget,
+} from "@/lib/drag-drop-jianzi";
 import {
   clearLianmei,
   lianmeiRelation,
@@ -187,6 +191,20 @@ export function useScoreEditing({
     return { relation, description };
   })();
 
+  /**
+   * 常用减字卡片拖到谱面：插入或替换（落点语义见 drag-drop-jianzi）。
+   * 插入会让编辑索引错位、替换可能换掉正在编辑的音——两种都退出编辑态，
+   * 与拖时值同一口径，避免键盘旧状态确认时覆盖刚拖好的结果。
+   */
+  function handleDropJianzi(state: JianziState, target: JianziDropTarget) {
+    commitScore((prev) =>
+      normalizeLianmei(
+        applyJianziDrop(prev, state, target, () => crypto.randomUUID()),
+      ),
+    );
+    setEditingIndex(null);
+  }
+
   function handleRemove(id: string) {
     const removedIdx = score.findIndex((n) => n.id === id);
     // 删掉组首会让成员变成孤儿、删掉中间音会把组打断——都要顺手解组，
@@ -215,5 +233,6 @@ export function useScoreEditing({
     handleSectionTitleChange,
     lianmeiRelationInfo,
     handleRemove,
+    handleDropJianzi,
   };
 }
