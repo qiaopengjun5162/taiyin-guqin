@@ -41,6 +41,16 @@
   --font-calligraphy: "Ma Shan Zheng", "KaiTi", "STKaiti", serif;
 }
 
+/*
+ * 锚点跳转预留吸顶导航高度：顶栏 `sticky h-14`（56px，site-nav.tsx），
+ * 再留 16px 呼吸。写在 `html` 的 scroll-padding 上一次覆盖所有锚点
+ * （#main-content 跳过链接、#keyboard-area、#sec-console …），
+ * 各区块不必再各自写 scroll-mt——两处都写会叠加成双倍留白。
+ */
+html {
+  scroll-padding-top: 72px;
+}
+
 /* ── 墨色渐变背景 + 暗弦纹（七弦） + 岳山意象 ── */
 body {
   background:
