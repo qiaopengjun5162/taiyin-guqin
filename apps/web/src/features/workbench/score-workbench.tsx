@@ -105,6 +105,7 @@ import {
   useScoreEditing,
 } from "./use-score-editing";
 import { MelodyHuifenPanel } from "./melody-huifen-panel";
+import { AlignedRowsPanel } from "./aligned-rows-panel";
 
 /**
  * 把任意 catch 到的错误翻成一句给用户看的话。
@@ -2168,6 +2169,16 @@ export function ScoreWorkbench() {
               notes={score}
               tuning={tuning}
               editingIndex={editingIndex}
+              wasmReady={wasmState === "ready"}
+            />
+            {/*
+             * 四行对齐（五线/简谱/减字/TAB）：默认折叠，长在旋律法面板之下，
+             * 同样不进 #score-area。推不出显示「—」+回溯下一步，不猜。
+             */}
+            <AlignedRowsPanel
+              notes={score}
+              tuningId={tuning}
+              beatsPerBar={beatsPerBar}
               wasmReady={wasmState === "ready"}
             />
           </div>

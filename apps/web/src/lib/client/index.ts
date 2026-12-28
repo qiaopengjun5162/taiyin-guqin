@@ -212,3 +212,15 @@ export type {
   RecognizeSheetCell,
   RecognizeSheetResponse,
 } from "@/lib/api";
+
+// ──────────────────────────────────────────────
+// 四行对齐（五线 / 简谱 / 减字 / TAB）
+//
+// 派生在核心 aligned_rows.rs；面板只经门面拿薄壳与类型。
+// 引擎未就绪或产物缺导出时薄壳抛错，面板显示原因，不编造。
+// ──────────────────────────────────────────────
+export {
+  formatAlignedRows,
+  type AlignedRowsDocument,
+  type AlignedColumn,
+} from "@/lib/score-export";

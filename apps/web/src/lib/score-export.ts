@@ -221,8 +221,17 @@ export function formatAlignedRows(
     tuningId: options.tuningId ?? "zhengdiao",
     beatsPerBar: options.beatsPerBar ?? 4,
   };
+  const fn = (
+    getWasmSync() as unknown as Record<string, unknown>
+  ).format_aligned_rows;
+  if (typeof fn !== "function") {
+    // 提交态 .wasm 产物比源码旧时的诚实降级：说清缺什么，不抛英文 TypeError。
+    throw new Error(
+      "当前核心产物缺少 format_aligned_rows 导出（.wasm 产物比源码旧，需重建 WASM 后刷新）",
+    );
+  }
   return JSON.parse(
-    getWasmSync().format_aligned_rows(JSON.stringify(payload)),
+    (fn as (input: string) => string)(JSON.stringify(payload)),
   ) as AlignedRowsDocument;
 }
 
