@@ -1536,13 +1536,17 @@ export function ScoreWorkbench() {
            * 名字与一句话——对标站的首屏都是这样：udywang 首屏是三组词，
            * 古琴大师首屏是一句「静下心，听懂一张琴」。首屏不是摘要，是门。
            */}
-          <header className="mb-5">
-            <h1 className="font-serif text-[26px] font-bold tracking-[0.06em] text-[#f3e9d6] sm:text-[30px]">
-              太音 · 古琴打谱
-            </h1>
-            <p className="mt-1.5 text-[15px] tracking-[0.08em] text-[#c9a96e]/85">
-              把看不懂的老谱，变成能弹的曲子
-            </p>
+          <header className="ty-hero mb-6">
+            <div className="ty-hero-moon" aria-hidden />
+            <div className="ty-hero-qin" aria-hidden>
+              {Array.from({ length: 13 }, (_, i) => (
+                <i key={i} className="ty-hero-hui" style={{ left: `${8 + i * 7}%` }} />
+              ))}
+            </div>
+            <p className="ty-hero-eyebrow">TAIYIN · GUQIN NOTATION STUDIO</p>
+            <h1 className="ty-hero-title">太音 · 古琴打谱</h1>
+            <p className="ty-hero-sub">把看不懂的老谱，变成能弹的曲子</p>
+            <p className="ty-hero-note">减字输入 · 打完能听 · 离线分享 · 记谱正确性可证明</p>
           </header>
           {/*
            * ── 首屏：一句话 + 两个按钮（2026-11-18 按「一句话原则」重写） ──
@@ -1871,14 +1875,14 @@ export function ScoreWorkbench() {
                   <button
                     type="button"
                     onClick={handleListenExample}
-                    className="min-h-[46px] flex-1 rounded-lg bg-amber-800 px-4 text-[15px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900"
+                    className="ty-cta-primary min-h-[48px] flex-1 rounded-full px-4 text-[15px] tracking-[0.14em]"
                   >
                     先听一首
                   </button>
                   <button
                     type="button"
                     onClick={jumpToKeyboard}
-                    className="min-h-[46px] flex-1 rounded-lg border border-amber-700/40 px-4 text-[15px] tracking-[0.1em] text-amber-900 transition-colors hover:bg-amber-700/10"
+                    className="ty-cta-ghost min-h-[48px] flex-1 rounded-full px-4 text-[15px] tracking-[0.14em]"
                   >
                     开始打谱
                   </button>
