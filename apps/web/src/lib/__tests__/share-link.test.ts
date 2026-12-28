@@ -5,7 +5,15 @@
  * 已有 query/hash 的清理，以及空值 / 编码边界。
  */
 import { describe, it, expect } from "vitest";
-import { buildScoreShareUrl, readSharedScoreId } from "../share-link";
+import {
+  buildScoreCodeShareUrl,
+  buildScoreShareUrl,
+  decodeScoreShareCode,
+  encodeScoreShareCode,
+  readSharedScoreCode,
+  readSharedScoreId,
+  type SharedScorePayload,
+} from "../share-link";
 
 describe("readSharedScoreId", () => {
   it("取出 ?score= 的 id", () => {
@@ -57,5 +65,60 @@ describe("buildScoreShareUrl", () => {
   it("href 是解析不了的垃圾时，也不抛错，退化为相对链接", () => {
     // 兜底路径用 encodeURIComponent（%20），不是 URLSearchParams 的 +
     expect(buildScoreShareUrl("a b", "::::not a url::::")).toBe("?score=a%20b");
+  });
+});
+
+const payload: SharedScorePayload = {
+  v: 1,
+  title: "仙翁操",
+  tuning: "zhengdiao",
+  notes: [
+    {
+      id: "n1",
+      jianpuNumber: "1",
+      jianpuOctave: "",
+      jianpuDot: false,
+      duration: "四分",
+      jianzi: {
+        toneType: "散", rhythmMode: null, leftFinger: null, hui: null,
+        fen: null, slide: null, rightAction: "勹", stringNumber: "四",
+      },
+    },
+  ],
+};
+
+describe("离线分享码（?s=）", () => {
+  it("编码→解码 round-trip 还原曲谱", () => {
+    const code = encodeScoreShareCode(payload);
+    expect(code).not.toBeNull();
+    expect(decodeScoreShareCode(code!)).toEqual(payload);
+  });
+
+  it("分享码是 URL 安全字符集", () => {
+    expect(encodeScoreShareCode(payload)).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
+  it("构造链接保留 basePath 且只带 ?s=，打开可恢复", () => {
+    const url = buildScoreCodeShareUrl(payload, "https://h/taiyin-guqin/?foo=1#x");
+    expect(url).toMatch(/^https:\/\/h\/taiyin-guqin\/\?s=[A-Za-z0-9_-]+$/);
+    expect(readSharedScoreCode(new URL(url!).search)).toEqual(payload);
+  });
+
+  it("畸形输入返回 null 不抛错", () => {
+    expect(decodeScoreShareCode("")).toBeNull();
+    expect(decodeScoreShareCode("!!!not-base64!!!")).toBeNull();
+    expect(decodeScoreShareCode("aGVsbG8")).toBeNull(); // "hello" 非 JSON 载荷
+    expect(readSharedScoreCode("?s=garbage")).toBeNull();
+    expect(readSharedScoreCode("")).toBeNull();
+  });
+
+  it("空谱/版本不符拒绝载入", () => {
+    const empty = encodeScoreShareCode({ ...payload, notes: [] });
+    expect(decodeScoreShareCode(empty!)).toBeNull();
+  });
+
+  it("定弦非法时回退正调而不是拒绝整首谱", () => {
+    const code = encodeScoreShareCode({ ...payload, tuning: "bogus" as never });
+    expect(decodeScoreShareCode(code!)?.tuning).toBe("zhengdiao");
   });
 });

@@ -23,7 +23,7 @@ import {
   writeDraft,
   type ScoreDraft,
 } from "./draft-store";
-import { readSharedScoreId } from "./share-link";
+import { readSharedScoreCode, readSharedScoreId } from "./share-link";
 import type { NoteColumn, ScoreMeta } from "./types";
 import type { TuningId } from "./tuning";
 
@@ -62,6 +62,7 @@ export function useScoreDraft({
   useEffect(() => {
     // 分享直达（?score=）本身就是「载入一份内容」，此时再弹草稿提示会互相打架
     if (readSharedScoreId(window.location.search) !== null) return;
+    if (readSharedScoreCode(window.location.search) !== null) return;
     const draft = readDraft();
     if (!draft || draft.notes.length === 0) return;
     // 把「外部存储里的草稿」搬进 React 状态，正是 effect 存在的意义
