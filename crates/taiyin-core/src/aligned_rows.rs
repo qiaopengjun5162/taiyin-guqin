@@ -141,17 +141,29 @@ pub(crate) fn cn_num(s: &str) -> Option<u8> {
     })
 }
 
-/// 分位 → 占相邻两徽间隔的比例。收「六分」「六」「半」三种写法。
+/// 分位 → 占相邻两徽间隔的比例。口径见 ADR-0005
+/// （`docs/adr/0005-fen-bare-number-semantics.md`）：
+/// 规范写法「六分」「半」不变；裸整数按「几分」读（`1` = 一分 = 0.1，
+/// 与「一分」「一」等价，`10` = 十分 = 1.0）；带小数点按比例读
+/// （`0.6`、`1.0`）。越界（`11`、`1.5`、负数、十一分以上）显式拒绝
+/// 返回 `None`，不外推、不静默吸附到下一徽。
 pub(crate) fn fen_fraction(fen: &str) -> Option<f64> {
     let t = fen.trim();
     if t == "半" {
         return Some(0.5);
     }
-    if let Ok(v) = t.parse::<f64>() {
-        // 裸数字按「几分」读（6 → 0.6）；已是小数（0.6）原样收。
-        return Some(if v > 1.0 { v / 10.0 } else { v });
+    if let Ok(n) = t.parse::<u8>() {
+        // 裸整数是分位计数，不是比例：1 → 0.1（旧口径误读为 1.0，
+        // 与 TAB 行显示的「1分」自相矛盾，ADR-0005 订正）。
+        return (n <= 10).then(|| f64::from(n) / 10.0);
     }
-    cn_num(t.trim_end_matches('分')).map(|n| f64::from(n) / 10.0)
+    if let Ok(v) = t.parse::<f64>() {
+        // 带小数点才是比例本身（0.6）；超出 0..=1 不是合法分位。
+        return (0.0..=1.0).contains(&v).then_some(v);
+    }
+    cn_num(t.trim_end_matches('分'))
+        .filter(|n| *n <= 10)
+        .map(|n| f64::from(n) / 10.0)
 }
 
 fn nonempty(v: &Option<String>) -> Option<&str> {
@@ -708,22 +720,32 @@ mod tests {
         // 同一分位三种写法必须同值，否则 TAB 行与音高会各算各的
         for (cn, n) in [("一", 1.0), ("二", 2.0), ("六", 6.0), ("九", 9.0)] {
             let expected = n / 10.0;
-            // 裸数字 "1" 是已知边界歧义（见下），不在等价表里
-            let mut spellings = vec![format!("{cn}分"), cn.to_string(), format!("{expected}")];
-            if n > 1.0 {
-                spellings.push(format!("{}", n as u8));
-            }
+            // ADR-0005：裸整数按「几分」读，"1" 与「一分」同值，
+            // 不再是旧口径下误读为 1.0（下一徽）的例外。
+            let spellings = vec![
+                format!("{cn}分"),
+                cn.to_string(),
+                format!("{expected}"),
+                format!("{}", n as u8),
+            ];
             for spelling in spellings {
                 let got = fen_fraction(&spelling).unwrap_or_else(|| panic!("{spelling}"));
                 assert!((got - expected).abs() < 1e-12, "{spelling} -> {got}");
             }
         }
-        // 已知边界（本 PR 只钉死不改语义）：裸 "1" 按小数原样收 = 1.0，
-        // 与 "一分"=0.1 不等价；"2".."9" 则按几分读。改口径需单独决策。
-        assert_eq!(fen_fraction("1"), Some(1.0));
+        assert_eq!(fen_fraction("1"), fen_fraction("一分"));
+        // 整徽与十分：裸整数 0 / 10 与带小数点的比例 1.0 各归其位
+        assert_eq!(fen_fraction("0"), Some(0.0));
+        assert_eq!(fen_fraction("10"), Some(1.0));
+        assert_eq!(fen_fraction("十分"), Some(1.0));
+        assert_eq!(fen_fraction("1.0"), Some(1.0));
         assert_eq!(fen_fraction("半"), Some(0.5));
         assert_eq!(fen_fraction(" 半 "), Some(0.5));
-        for bad in ["", " ", "分", "abc", "六徽"] {
+        // 越界显式拒绝：不外推到下一徽之后、不静默当整徽
+        for bad in [
+            "", " ", "分", "abc", "六徽", "11", "99", "-1", "1.5", "6.0", "十一分", "inf",
+            "NaN",
+        ] {
             assert_eq!(fen_fraction(bad), None, "{bad:?}");
         }
     }
@@ -782,6 +804,10 @@ mod tests {
         };
         assert_eq!(tab_cell(&pressed("六分")).as_deref(), Some("4弦·9徽六分"));
         assert_eq!(tab_cell(&pressed("六")).as_deref(), Some("4弦·9徽六分"));
+        // ADR-0005：裸 "1" 显示为「1分」，音高口径必须同为一分（0.1），
+        // 不许再出现「看是一分、算作下一徽」的自相矛盾
+        assert_eq!(tab_cell(&pressed("1")).as_deref(), Some("4弦·9徽1分"));
+        assert_eq!(fen_fraction("1"), Some(0.1));
         assert_eq!(tab_cell(&pressed("半")).as_deref(), Some("4弦·9徽半"));
         // 缺徽位只剩弦；徽位不可解析同样不编造徽格
         let no_hui = state(serde_json::json!({"toneType":"按","stringNumber":"四"}));
