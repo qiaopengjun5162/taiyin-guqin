@@ -386,4 +386,38 @@ mod tests {
         assert_eq!(name, "B♭4");
         assert_eq!(cents, -50);
     }
+
+    proptest::proptest! {
+        /// 频率翻倍 = MIDI +12（一个八度），任意正频率成立。
+        #[test]
+        fn octave_doubling_adds_twelve_midi(freq in 20.0f64..8000.0) {
+            let diff = freq_to_midi(freq * 2.0, 440.0) - freq_to_midi(freq, 440.0);
+            proptest::prop_assert!((diff - 12.0).abs() < 1e-9, "diff={diff}");
+        }
+
+        /// 音分偏差永远落在 [-50, 50]，不会显示出「+73 音分」这种假音名。
+        #[test]
+        fn cents_always_within_half_semitone(midi in 0.0f64..127.0) {
+            let (_, cents) = midi_to_note(midi);
+            proptest::prop_assert!((-50..=50).contains(&cents), "cents={cents}");
+        }
+
+        /// 拖动位置任意越界都夹进 [0.01, 0.95]，且按音频率随 ratio 单调不减、
+        /// 恒不低于空弦（按弦只会升调）。
+        #[test]
+        fn drag_ratio_clamped_and_freq_monotonic(
+            string_index in 0u8..7,
+            r1 in -5.0f64..5.0,
+            r2 in -5.0f64..5.0,
+        ) {
+            let (lo, hi) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
+            let a = board_dot_at(string_index, lo, ToneType::按, ctx()).unwrap();
+            let b = board_dot_at(string_index, hi, ToneType::按, ctx()).unwrap();
+            proptest::prop_assert!((0.01..=0.95).contains(&a.ratio));
+            proptest::prop_assert!((0.01..=0.95).contains(&b.ratio));
+            proptest::prop_assert!(b.freq >= a.freq, "{} < {}", b.freq, a.freq);
+            let open = open_string_frequency(string_index + 1, ctx()).unwrap();
+            proptest::prop_assert!(a.freq >= open);
+        }
+    }
 }
