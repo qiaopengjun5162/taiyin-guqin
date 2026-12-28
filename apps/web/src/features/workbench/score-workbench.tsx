@@ -106,6 +106,7 @@ import {
 } from "./use-score-editing";
 import { MelodyHuifenPanel } from "./melody-huifen-panel";
 import { AlignedRowsPanel } from "./aligned-rows-panel";
+import { AnnotationPanel } from "./annotation-panel";
 
 /**
  * 把任意 catch 到的错误翻成一句给用户看的话。
@@ -2179,6 +2180,17 @@ export function ScoreWorkbench() {
               notes={score}
               tuningId={tuning}
               beatsPerBar={beatsPerBar}
+              wasmReady={wasmState === "ready"}
+            />
+            {/*
+             * 谱面批注：打谱体悟挂谱字，key 按曲名切本地保存桶。
+             * 同样不进 #score-area——批注随 Markdown 导出，不进截图。
+             */}
+            <AnnotationPanel
+              key={scoreTitle}
+              noteCount={score.length}
+              title={scoreTitle}
+              editingIndex={editingIndex}
               wasmReady={wasmState === "ready"}
             />
           </div>

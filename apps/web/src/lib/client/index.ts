@@ -131,6 +131,17 @@ export {
 } from "@/lib/taiyin-wasm";
 
 // ──────────────────────────────────────────────
+// 谱面批注（打谱体悟挂谱字；校验/分组/Markdown 在核心 annotation.rs）
+// ──────────────────────────────────────────────
+export {
+  formatAnnotations,
+  formatAnnotationsSync,
+  type AnnotationKind,
+  type ScoreAnnotation,
+  type AnnotationReport,
+} from "@/lib/taiyin-wasm";
+
+// ──────────────────────────────────────────────
 // 联袂指法（成组 / 解组 / 音程判定）
 // ──────────────────────────────────────────────
 export {
