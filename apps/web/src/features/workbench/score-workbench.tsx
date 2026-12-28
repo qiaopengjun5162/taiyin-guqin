@@ -62,7 +62,12 @@ import {
 import { scoreFingerprint, confirmDiscard } from "@/lib/unsaved-guard";
 import { clearDraft, formatDraftAge } from "@/lib/draft-store";
 import { EXAMPLE_SCORES, findExampleScore } from "@/lib/example-scores";
-import { buildScoreShareUrl, readSharedScoreId } from "@/lib/share-link";
+import {
+  buildScoreCodeShareUrl,
+  buildScoreShareUrl,
+  readSharedScoreCode,
+  readSharedScoreId,
+} from "@/lib/share-link";
 import { getStoredAuthor } from "@/lib/settings";
 import { setDiagnosticContext } from "@/lib/diagnostics";
 import { forgetMyScore, isMyScore, rememberMyScore } from "@/lib/owner-token";
@@ -534,6 +539,24 @@ export function ScoreWorkbench() {
   // 分享直达：URL 带 ?score=<id> 时自动加载该社区谱（仅首次挂载执行一次）
   useEffect(() => {
     if (sharedLoadedRef.current) return;
+    // 离线分享码（?s=）：曲谱就在链接里，不需要后端，优先载入
+    const coded = readSharedScoreCode(window.location.search);
+    if (coded) {
+      sharedLoadedRef.current = true;
+      // 与下方社区谱载入同形：状态搬运放进异步回调，不在 effect 里同步 setState
+      void (async () => {
+        commitScore(() => coded.notes);
+        commitScoreTitle(coded.title);
+        commitScoreMeta(coded.meta ?? {});
+        setTuning(coded.tuning);
+        setCurrentScoreId(null);
+        setSavedFingerprint(
+          scoreFingerprint(coded.title, coded.notes, coded.tuning, coded.meta),
+        );
+        showInfo(`已载入分享的《${coded.title}》`);
+      })();
+      return;
+    }
     const sharedId = readSharedScoreId(window.location.search);
     if (!sharedId) return;
     sharedLoadedRef.current = true;
@@ -819,16 +842,25 @@ export function ScoreWorkbench() {
   }
 
   /**
-   * 复制当前谱的分享直达链接（`?score=<id>`）。
-   * 只有已发布到社区（有服务器 id）的谱才可分享——本机 id 换设备打不开。
+   * 复制当前谱的分享链接：已发布到社区走 `?score=<id>` 短链接；
+   * 本机/未发布谱走离线分享码 `?s=<code>`（吸收拼字台思路，曲谱编码进 URL）。
    */
   async function handleShareScore() {
-    // 本机谱不能分享：`?score=local-…` 在别的设备上打开必然 404
-    if (storageMode !== "server" || !currentScoreId || currentIsLocal) {
-      showError("请先「发布到社区」，再分享链接");
+    // 已发布到社区的谱走短链接；本机/未发布谱走离线分享码（曲谱编码进 URL）
+    const url =
+      storageMode === "server" && currentScoreId && !currentIsLocal
+        ? buildScoreShareUrl(currentScoreId)
+        : buildScoreCodeShareUrl({
+            v: 1,
+            title: scoreTitle,
+            tuning,
+            meta: scoreMeta,
+            notes: score,
+          });
+    if (!url) {
+      showError("这首谱太长，链接装不下，请先「发布到社区」再分享");
       return;
     }
-    const url = buildScoreShareUrl(currentScoreId);
     try {
       await navigator.clipboard.writeText(url);
       showInfo("分享链接已复制");
@@ -1235,7 +1267,7 @@ export function ScoreWorkbench() {
       if (currentScoreId === id) {
         setScore([]);
         setScoreTitle(UNTITLED_TITLE);
-        setCurrentScoreId(null);
+          setCurrentScoreId(null);
         setScoreMeta({});
         // 删掉当前谱后编辑区回到空谱，应算「干净」——否则关页会莫名拦一次
         setSavedFingerprint(scoreFingerprint(UNTITLED_TITLE, [], tuning));

@@ -45,3 +45,115 @@ export function buildScoreShareUrl(id: string, href?: string): string {
     return `?score=${encodeURIComponent(id)}`;
   }
 }
+
+// ──────────────────────────────────────────────
+// 离线分享码（吸收减字拼字台 Skatophagos/Jianzipu 的 URL 分享码思路）
+// ──────────────────────────────────────────────
+//
+// 上面的 `?score=<id>` 依赖社区后端：本机谱、未发布谱分享不出去，
+// 对方没后端地址也打不开。离线分享码把曲谱本身编码进 URL（`?s=<code>`），
+// 打开链接即恢复曲谱，不需要服务器、不需要账号——老师把一首谱发给学生，
+// 学生点开就能看、能听、能改。代价是 URL 随曲谱变长，长谱请走社区分享。
+
+import { DEFAULT_TUNING, isTuningId, type TuningId } from "./tuning";
+import type { NoteColumn, ScoreMeta } from "./types";
+
+/** 离线分享码载荷（版本化，旧链接永远可解）。 */
+export interface SharedScorePayload {
+  v: 1;
+  title: string;
+  tuning: TuningId;
+  meta?: ScoreMeta;
+  notes: NoteColumn[];
+}
+
+/** 分享码长度上限：超过多半是长谱，URL 会被聊天软件截断，宁可明确拒绝。 */
+export const MAX_SHARE_CODE_LENGTH = 30000;
+/** 载荷音符数上限：防畸形/恶意链接把页面拖死。 */
+const MAX_SHARED_NOTES = 2000;
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlToBytes(code: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) return null;
+  const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  try {
+    const bin = atob(padded);
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/** 把曲谱编码成离线分享码；太长返回 null（调用方提示改走社区分享）。 */
+export function encodeScoreShareCode(payload: SharedScorePayload): string | null {
+  const json = JSON.stringify(payload);
+  const code = bytesToBase64Url(new TextEncoder().encode(json));
+  return code.length <= MAX_SHARE_CODE_LENGTH ? code : null;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** 解码分享码；任何畸形输入返回 null，绝不抛错、绝不半载入。 */
+export function decodeScoreShareCode(code: string): SharedScorePayload | null {
+  if (!code || code.length > MAX_SHARE_CODE_LENGTH) return null;
+  const bytes = base64UrlToBytes(code.trim());
+  if (!bytes) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || raw.v !== 1) return null;
+  if (typeof raw.title !== "string" || !Array.isArray(raw.notes)) return null;
+  if (raw.notes.length === 0 || raw.notes.length > MAX_SHARED_NOTES) return null;
+  for (const note of raw.notes) {
+    if (!isRecord(note) || !isRecord(note.jianzi)) return null;
+    if (typeof note.id !== "string" || typeof note.duration !== "string") return null;
+  }
+  return {
+    v: 1,
+    title: raw.title.slice(0, 200),
+    tuning: isTuningId(raw.tuning) ? raw.tuning : DEFAULT_TUNING,
+    meta: isRecord(raw.meta) ? (raw.meta as ScoreMeta) : undefined,
+    notes: raw.notes as NoteColumn[],
+  };
+}
+
+/** 从 query string 取离线分享码载荷；没有或畸形返回 null。 */
+export function readSharedScoreCode(search: string): SharedScorePayload | null {
+  try {
+    const code = new URLSearchParams(search).get("s");
+    return code ? decodeScoreShareCode(code) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 构造离线分享链接（`?s=<code>`）；曲谱太长返回 null。 */
+export function buildScoreCodeShareUrl(
+  payload: SharedScorePayload,
+  href?: string,
+): string | null {
+  const code = encodeScoreShareCode(payload);
+  if (!code) return null;
+  const base = href ?? (typeof window !== "undefined" ? window.location.href : "");
+  if (!base) return `?s=${code}`;
+  try {
+    const url = new URL(base);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("s", code);
+    return url.toString();
+  } catch {
+    return `?s=${code}`;
+  }
+}
