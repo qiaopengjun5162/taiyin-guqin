@@ -40,6 +40,8 @@ const PROMISED = [
   "analyzeHuifenSync",
   // 四行对齐
   "formatAlignedRows",
+  // 跟弹动态谱
+  "buildFollowScore",
   // 谱面批注
   "formatAnnotationsSync",
   // 字典 / 联袂 / 连打
