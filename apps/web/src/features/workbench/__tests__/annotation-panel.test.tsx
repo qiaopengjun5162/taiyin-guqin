@@ -95,8 +95,10 @@ describe("AnnotationPanel", () => {
 
   it("导出走核心 Markdown（下载文件名带曲名）", () => {
     const createObjectURL = vi.fn(() => "blob:mock");
-    URL.createObjectURL = createObjectURL;
-    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", {
+      createObjectURL,
+      revokeObjectURL: vi.fn(),
+    });
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});
@@ -109,5 +111,6 @@ describe("AnnotationPanel", () => {
     expect(createObjectURL).toHaveBeenCalled();
     expect(click).toHaveBeenCalled();
     click.mockRestore();
+    vi.unstubAllGlobals();
   });
 });
