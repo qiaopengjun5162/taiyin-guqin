@@ -165,7 +165,7 @@ export function SiteNav() {
           className="flex shrink-0 items-center gap-2.5"
           aria-label={t("nav.brandHome")}
         >
-          <span className="ty-seal !h-8 !w-8 !border-2 !text-[13px]">太音</span>
+          <span className="ty-seal shrink-0 whitespace-nowrap !h-8 !w-8 !border-2 !text-[12px]">太音</span>
           <span className="hidden text-[14px] font-bold tracking-[0.14em] text-[#f3e9d6] sm:block">
             {t("nav.brandSuffix")}
           </span>

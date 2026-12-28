@@ -536,3 +536,28 @@ describe("SaveLoadToolbar 引擎未就绪", () => {
     expect(onExportMidi).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("SaveLoadToolbar 空谱禁用态不误导", () => {
+  it("导出不可打开、分享禁用且都写明先打一个音", () => {
+    const onShare = vi.fn();
+    const { container, getByLabelText } = render(
+      <SaveLoadToolbar
+        title=""
+        onTitleChange={vi.fn()}
+        onSave={vi.fn()}
+        onLoad={vi.fn()}
+        onShare={onShare}
+        onExportPng={vi.fn()}
+        hasNotes={false}
+        saveStatus="idle"
+      />,
+    );
+    const summary = getByLabelText("导出曲谱");
+    expect(summary.getAttribute("aria-disabled")).toBe("true");
+    expect(summary.className).toContain("cursor-not-allowed");
+    fireEvent.click(summary);
+    expect(container.querySelector("details")?.open).toBeFalsy();
+    expect((getByLabelText("复制分享链接") as HTMLButtonElement).disabled).toBe(true);
+    expect(container.textContent).toContain("先打一个音");
+  });
+});
