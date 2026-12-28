@@ -315,6 +315,204 @@ pub fn relation_fits(kind: LianmeiKind, rel: LianmeiRelation) -> bool {
 }
 
 // ──────────────────────────────────────────────
+// 导入自动识别（只给候选，不自动成组）
+// ──────────────────────────────────────────────
+//
+// 背景：联袂四种此前只能手动成组（0.43.0），导入的谱（文本码 / 识别 /
+// MusicXML 转入）里联袂关系是丢的——`docs/competitive-analysis.md` 把
+// 「导入自动识别待做」挂了很久。
+//
+// 为什么只给候选、不直接成组：按音→散音同度在普通旋律里极常见，
+// 它既可能是同声，也可能只是旋律走到了空弦上。谱面本身不带「带起」
+// 标记时，任何自动判定都是猜。按 ADR-0004「自动化只给候选，不替琴人
+// 做打谱判断」，这里输出带理由与置信度的候选，确认后走既有的
+// [`link_lianmei`] 成组——识别层不新造一套成组模型。
+//
+// 判据（成公亮《减字谱指法符号简释》定义，见文件头）：
+// - 放合：按（弦 s）→ 散（同弦 s，放开空弦）→ 按（相邻弦，与空弦同度或高八度）
+// - 应合：按 → 散 → 按（与首音同弦走手，与散音同度；首音与散音不同度，走手才成立）
+// - 分开：按 → 按 → 按（同弦，首尾同度、中间异音：上一位再复下）
+// - 同声：按 → 散（异弦，同度：带起的同时右弹空弦）
+// 三音型优先于两音型（更具体）；候选互不重叠，贪心左→右。
+// 泛音不参与（联袂是按/散的力学）；已成组的音不参与；
+// 音高算不出的音不参与——宁可漏报，不可拿猜的同度凑候选。
+
+/// 参与自动识别的音符视图：音色 + 弦序 + 频率 + 是否已在组内。
+///
+/// 频率由调用方按定弦算好再传（核心库已有 `pitch::frequency_of`），
+/// 本层不持有定弦状态，与 [`LianmeiNote`] 同样的薄视图思路。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DetectNote {
+    pub id: String,
+    /// 音色：「散」/「按」/「泛」。
+    #[serde(rename = "toneType")]
+    pub tone_type: String,
+    /// 弦序 1–7；缺失则该音不参与识别。
+    #[serde(rename = "stringNumber", default)]
+    pub string_number: Option<u8>,
+    /// 频率 Hz；缺失或非法则该音不参与识别。
+    #[serde(default)]
+    pub freq: Option<f64>,
+    /// 是否已在某个联袂组里（导入时已有标记的谱不重复识别）。
+    #[serde(rename = "alreadyLinked", default)]
+    pub already_linked: bool,
+}
+
+/// 一条联袂候选：形状对上了，但成不成组由琴人确认。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LianmeiCandidate {
+    pub kind: LianmeiKind,
+    #[serde(rename = "headIndex")]
+    pub head_index: usize,
+    #[serde(rename = "memberIndexes")]
+    pub member_indexes: Vec<usize>,
+    /// 组首与末音的频率关系（同度 / 八度）。
+    pub relation: LianmeiRelation,
+    /// 置信度：「高」= 形状很难由普通旋律偶然凑出；「中」= 形状对但旋律也能解释。
+    pub confidence: String,
+    /// 人话理由，逐条说清判据，供确认 UI 直接展示。
+    pub reason: String,
+}
+
+fn usable(n: &DetectNote) -> bool {
+    !n.already_linked
+        && n.string_number.is_some()
+        && matches!(n.freq, Some(f) if f.is_finite() && f > 0.0)
+}
+
+fn is_an(n: &DetectNote) -> bool {
+    usable(n) && n.tone_type == "按"
+}
+
+fn is_san(n: &DetectNote) -> bool {
+    usable(n) && n.tone_type == "散"
+}
+
+/// 扫描导入的音符序列，给出联袂候选（不修改输入、不成组）。
+pub fn detect_lianmei_candidates(notes: &[DetectNote]) -> Vec<LianmeiCandidate> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < notes.len() {
+        let a = &notes[i];
+        if !is_an(a) {
+            i += 1;
+            continue;
+        }
+        let (Some(sa), fa) = (a.string_number, a.freq) else {
+            i += 1;
+            continue;
+        };
+        let b = notes.get(i + 1);
+        let c = notes.get(i + 2);
+
+        // 三音型优先：放合 / 应合 / 分开
+        if let (Some(b), Some(c)) = (b, c) {
+            let rel_ac = lianmei_relation(fa, c.freq);
+            // 放合：按 → 同弦散（放开）→ 相邻弦按（同度或高八度相应）
+            if is_san(b)
+                && b.string_number == Some(sa)
+                && is_an(c)
+                && matches!(c.string_number, Some(sc) if sc.abs_diff(sa) == 1)
+            {
+                let rel_bc = lianmei_relation(b.freq, c.freq);
+                if relation_fits(LianmeiKind::放合, rel_bc) {
+                    out.push(LianmeiCandidate {
+                        kind: LianmeiKind::放合,
+                        head_index: i,
+                        member_indexes: vec![i + 1, i + 2],
+                        relation: rel_bc,
+                        confidence: "高".to_string(),
+                        reason: format!(
+                            "按音后同弦放开空弦，再按相邻弦与空弦{}相应——放合的完整形状",
+                            if rel_bc == LianmeiRelation::八度 {
+                                "高八度"
+                            } else {
+                                "同度"
+                            }
+                        ),
+                    });
+                    i += 3;
+                    continue;
+                }
+            }
+            // 应合：按 → 散 → 同弦按走手与散音同度（首音与散音不同度，走手才有意义）
+            if is_san(b)
+                && is_an(c)
+                && c.string_number == Some(sa)
+                && lianmei_relation(fa, b.freq) == LianmeiRelation::不合
+                && lianmei_relation(c.freq, b.freq) == LianmeiRelation::同度
+            {
+                out.push(LianmeiCandidate {
+                    kind: LianmeiKind::应合,
+                    head_index: i,
+                    member_indexes: vec![i + 1, i + 2],
+                    relation: LianmeiRelation::同度,
+                    confidence: "中".to_string(),
+                    reason: "按音后弹散音，左指在同弦走手到与散音同度——应合的形状".to_string(),
+                });
+                i += 3;
+                continue;
+            }
+            // 分开：同弦按 → 按（异音）→ 按（与首音同度）：上一位再复下
+            if is_an(b)
+                && is_an(c)
+                && b.string_number == Some(sa)
+                && c.string_number == Some(sa)
+                && rel_ac == LianmeiRelation::同度
+                && lianmei_relation(fa, b.freq) == LianmeiRelation::不合
+            {
+                out.push(LianmeiCandidate {
+                    kind: LianmeiKind::分开,
+                    head_index: i,
+                    member_indexes: vec![i + 1, i + 2],
+                    relation: LianmeiRelation::同度,
+                    confidence: "中".to_string(),
+                    reason: "同弦三按首尾同度、中间异音——分开「上一位再复下」的形状".to_string(),
+                });
+                i += 3;
+                continue;
+            }
+        }
+
+        // 两音型：同声（按 → 异弦散，同度）
+        if let Some(b) = b
+            && is_san(b)
+            && b.string_number != Some(sa)
+            && lianmei_relation(fa, b.freq) == LianmeiRelation::同度
+        {
+            out.push(LianmeiCandidate {
+                kind: LianmeiKind::同声,
+                head_index: i,
+                member_indexes: vec![i + 1],
+                relation: LianmeiRelation::同度,
+                confidence: "中".to_string(),
+                reason: "按音后紧跟异弦散音且同度——可能是带起同声，也可能只是旋律走到空弦"
+                    .to_string(),
+            });
+            i += 2;
+            continue;
+        }
+
+        i += 1;
+    }
+    out
+}
+
+/// 输入 JSON：`{"notes":[{"id":"a","toneType":"按","stringNumber":4,"freq":196.0}]}`。
+/// 输出：`{"candidates":[...]}`。只给候选，确认后由调用方走 `link_json` 成组。
+pub fn detect_json(input_json: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Request {
+        notes: Vec<DetectNote>,
+    }
+    let req: Request =
+        serde_json::from_str(input_json).map_err(|e| format!("请求体解析失败：{e}"))?;
+    let candidates = detect_lianmei_candidates(&req.notes);
+    serde_json::to_string(&serde_json::json!({ "candidates": candidates }))
+        .map_err(|e| e.to_string())
+}
+
+// ──────────────────────────────────────────────
 // JSON 桥接（WASM / HTTP 共用）
 // ──────────────────────────────────────────────
 
@@ -666,5 +864,141 @@ mod tests {
     fn options_json_lists_four() {
         let v: serde_json::Value = serde_json::from_str(&options_json()).unwrap();
         assert_eq!(v["options"].as_array().unwrap().len(), 4);
+    }
+
+    // ── 导入自动识别 ──
+
+    fn dn(id: &str, tone: &str, string: u8, freq: f64) -> DetectNote {
+        DetectNote {
+            id: id.to_string(),
+            tone_type: tone.to_string(),
+            string_number: Some(string),
+            freq: Some(freq),
+            already_linked: false,
+        }
+    }
+
+    #[test]
+    fn detect_tongsheng_an_then_san_unison_other_string() {
+        // 按四弦 196Hz → 散三弦同度：同声候选
+        let notes = vec![dn("a", "按", 4, 196.0), dn("b", "散", 3, 196.0)];
+        let got = detect_lianmei_candidates(&notes);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].kind, LianmeiKind::同声);
+        assert_eq!(got[0].member_indexes, vec![1]);
+        assert_eq!(got[0].confidence, "中");
+    }
+
+    #[test]
+    fn detect_same_string_san_is_not_tongsheng() {
+        // 同弦散音是带起本身，不是同声（右手无处同时弹空弦）
+        let notes = vec![dn("a", "按", 4, 196.0), dn("b", "散", 4, 196.0)];
+        assert!(detect_lianmei_candidates(&notes).is_empty());
+    }
+
+    #[test]
+    fn detect_fanghe_octave_high_confidence() {
+        // 按四弦 → 放开四弦散音 98Hz → 按五弦 196Hz（高八度相应）
+        let notes = vec![
+            dn("a", "按", 4, 147.0),
+            dn("b", "散", 4, 98.0),
+            dn("c", "按", 5, 196.0),
+        ];
+        let got = detect_lianmei_candidates(&notes);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].kind, LianmeiKind::放合);
+        assert_eq!(got[0].relation, LianmeiRelation::八度);
+        assert_eq!(got[0].confidence, "高");
+        assert_eq!(got[0].member_indexes, vec![1, 2]);
+    }
+
+    #[test]
+    fn detect_fanghe_requires_adjacent_string() {
+        // 第三音跳到七弦：不是放合（也不该退化成同声——散音与首音同弦）
+        let notes = vec![
+            dn("a", "按", 4, 147.0),
+            dn("b", "散", 4, 98.0),
+            dn("c", "按", 7, 196.0),
+        ];
+        assert!(detect_lianmei_candidates(&notes).is_empty());
+    }
+
+    #[test]
+    fn detect_yinghe_walk_to_match_open_string() {
+        // 按四弦 220 → 散三弦 196 → 同弦走手按 196 与散音合
+        let notes = vec![
+            dn("a", "按", 4, 220.0),
+            dn("b", "散", 3, 196.0),
+            dn("c", "按", 4, 196.0),
+        ];
+        let got = detect_lianmei_candidates(&notes);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].kind, LianmeiKind::应合);
+    }
+
+    #[test]
+    fn detect_fenkai_same_string_return() {
+        // 同弦三按：196 → 220（上一位）→ 196（复下）
+        let notes = vec![
+            dn("a", "按", 4, 196.0),
+            dn("b", "按", 4, 220.0),
+            dn("c", "按", 4, 196.0),
+        ];
+        let got = detect_lianmei_candidates(&notes);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].kind, LianmeiKind::分开);
+    }
+
+    #[test]
+    fn detect_plain_melody_no_candidate() {
+        // 普通旋律：音高各异、无同度关系
+        let notes = vec![
+            dn("a", "按", 4, 196.0),
+            dn("b", "按", 5, 220.0),
+            dn("c", "散", 3, 174.61),
+            dn("d", "泛", 4, 392.0),
+        ];
+        assert!(detect_lianmei_candidates(&notes).is_empty());
+    }
+
+    #[test]
+    fn detect_skips_already_linked_and_unknown_freq() {
+        let mut linked = dn("a", "按", 4, 196.0);
+        linked.already_linked = true;
+        let notes = vec![linked, dn("b", "散", 3, 196.0)];
+        assert!(detect_lianmei_candidates(&notes).is_empty());
+
+        let mut no_freq = dn("a", "按", 4, 196.0);
+        no_freq.freq = None;
+        let notes = vec![no_freq, dn("b", "散", 3, 196.0)];
+        assert!(detect_lianmei_candidates(&notes).is_empty());
+    }
+
+    #[test]
+    fn detect_candidates_do_not_overlap() {
+        // 放合三音之后紧跟一个同声形状：两条候选、互不重叠
+        let notes = vec![
+            dn("a", "按", 4, 147.0),
+            dn("b", "散", 4, 98.0),
+            dn("c", "按", 5, 196.0),
+            dn("d", "按", 4, 196.0),
+            dn("e", "散", 3, 196.0),
+        ];
+        let got = detect_lianmei_candidates(&notes);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].kind, LianmeiKind::放合);
+        assert_eq!(got[1].kind, LianmeiKind::同声);
+        assert_eq!(got[1].head_index, 3);
+    }
+
+    #[test]
+    fn detect_json_round_trips() {
+        let out = detect_json(
+            r#"{"notes":[{"id":"a","toneType":"按","stringNumber":4,"freq":196.0},{"id":"b","toneType":"散","stringNumber":3,"freq":196.0}]}"#,
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["candidates"][0]["kind"], serde_json::json!("同声"));
+        assert_eq!(v["candidates"][0]["headIndex"], serde_json::json!(0));
     }
 }
