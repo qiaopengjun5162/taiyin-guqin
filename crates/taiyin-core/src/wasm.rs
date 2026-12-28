@@ -351,6 +351,21 @@ pub fn analyze_huifen(input_json: &str) -> String {
     }
 }
 
+/// 谱面批注 —— 打谱体悟挂谱字、随导出带出，只记录不改谱。
+///
+/// 输入 JSON: `{"noteCount":…, "title":"…", "annotations":
+///   [{"noteIndex":0,"kind":"reason|lineage|alternative|note",
+///     "text":"…","author":"…"}]}`
+/// 输出 JSON: `{"count":…, "groups":[{noteIndex, annotations}],
+///   "markdown":"…"}`；空正文/越界序号返回指名错误。
+#[wasm_bindgen]
+pub fn format_annotations(input_json: &str) -> String {
+    match crate::annotation::format_annotations_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
 /// 简谱字符串解析 —— 纯字符串转结构，逻辑只在 Rust 一份。
 ///
 /// 时值名 + 附点 → 拍数。**前端 `durationToBeats` 的唯一实现。**
