@@ -60,7 +60,23 @@ function clampRatio(v: number): number {
   return Math.min(0.95, Math.max(0.01, v));
 }
 
-export function QinBoard() {
+export interface QinBoardHighlight {
+  kind: NoteType;
+  /** 「一」…「七」 */
+  stringNumber: string;
+  /** 1–13；散音为 null */
+  hui: number | null;
+}
+
+export function QinBoard({
+  highlight,
+  onPick,
+}: {
+  /** 谱面选中音的位置：琴面同步高亮弦位徽位 */
+  highlight?: QinBoardHighlight | null;
+  /** 点琴面落点时回调（供录入区填入） */
+  onPick?: (dot: BoardDot) => void;
+} = {}) {
   const { tuning, concertPitch } = usePitchContext();
   const [mode, setMode] = useState<NoteType>("按");
   const [active, setActive] = useState<BoardDot | null>(null);
@@ -136,8 +152,9 @@ export function QinBoard() {
       if (!ctx) return;
       if (ctx.state === "suspended") void ctx.resume();
       schedulePluck(ctx, dot.freq, ctx.currentTime + 0.01, 0.6, dot.kind);
+      onPick?.(dot);
     },
-    [ensureCtx],
+    [ensureCtx, onPick],
   );
 
   /** 走手音：一条持续音，频率跟着手指走。与点弦的拨弦是两种声音。 */
@@ -330,22 +347,28 @@ export function QinBoard() {
           const isSame = focusMidi !== null && Math.round(dot.midi) === Math.round(focusMidi);
           const dim = focusMidi !== null && !isSame;
           const isActive = active?.key === dot.key;
+          const isHighlighted =
+            highlight != null &&
+            dot.kind === highlight.kind &&
+            dot.stringNumber === highlight.stringNumber &&
+            dot.hui === highlight.hui;
           const cx = dot.hui == null ? SCATTER_X : huiX(dot.ratio);
           const cy = stringY(dot.stringIndex);
           return (
             <circle
               key={dot.key}
               data-testid="qin-board-dot"
+              data-highlighted={isHighlighted || undefined}
               data-key={dot.key}
               role="button"
               tabIndex={0}
               aria-label={`${dot.stringNumber}弦${dot.hui == null ? "散音" : `${huiNumeral(dot.hui)}徽`} ${dot.noteName}`}
               cx={cx}
               cy={cy}
-              r={isSame || isActive ? 6.5 : 4.5}
+              r={isHighlighted ? 8 : isSame || isActive ? 6.5 : 4.5}
               fill={dot.kind === "泛" ? "transparent" : isSame ? "#b03a2e" : "#8a5a2b"}
-              stroke={isActive ? "#b03a2e" : dot.kind === "泛" ? "#8a5a2b" : "none"}
-              strokeWidth={isActive ? 2 : 1.2}
+              stroke={isHighlighted ? "#b8860b" : isActive ? "#b03a2e" : dot.kind === "泛" ? "#8a5a2b" : "none"}
+              strokeWidth={isHighlighted ? 3 : isActive ? 2 : 1.2}
               opacity={dim ? 0.22 : 1}
               style={{ cursor: "pointer" }}
               onClick={() => playDot(dot)}

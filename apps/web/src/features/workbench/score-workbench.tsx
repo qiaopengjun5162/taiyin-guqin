@@ -12,6 +12,8 @@ import {
 import Link from "next/link";
 import { ScoreView } from "@/components/score-view";
 import { ImeKeyboard } from "@/features/input/ime-keyboard";
+import { QinBoard } from "@/components/qin-board";
+import type { JianziState } from "@/lib/types";
 import { PhrasePractice } from "@/components/phrase-practice";
 import { FollowPlayPanel } from "@/components/follow-play-panel";
 import { SkipLink, SiteFooter, BackToTop } from "@/components/page-chrome";
@@ -323,6 +325,24 @@ export function ScoreWorkbench() {
     lianmeiRelationInfo,
     handleRemove,
   } = useScoreEditing({ score, commitScore, setScore, tuning, concertPitch });
+  // 琴面联动：点琴面把位置填入录入区；选中谱字时琴面高亮其弦位徽位。
+  const [boardSeed, setBoardSeed] = useState<{
+    revision: number;
+    state: JianziState;
+  } | null>(null);
+  const boardHighlight = (() => {
+    if (editingIndex === null) return null;
+    const j = score[editingIndex]?.jianzi;
+    if (!j?.toneType || !j.stringNumber) return null;
+    const huiNum = j.hui
+      ? ["一","二","三","四","五","六","七","八","九","十","十一","十二","十三"].indexOf(j.hui) + 1
+      : null;
+    return {
+      kind: j.toneType,
+      stringNumber: j.stringNumber,
+      hui: huiNum && huiNum > 0 ? huiNum : null,
+    };
+  })();
 
   /**
    * 纸上要印的段号（`noteIndex → 一、入慢`）。
@@ -2136,7 +2156,36 @@ export function ScoreWorkbench() {
                   editingIndex !== null ? score[editingIndex] : undefined
                 }
                 onAppend={handleAppend}
+                boardSeed={boardSeed}
               />
+              <details className="mt-3 border-t border-stone-200/70 pt-3">
+                <summary className="cursor-pointer select-none text-[12px] tracking-wider text-amber-800">
+                  琴面联动 · 点弦定徽填入录入区，选中谱字琴面高亮
+                </summary>
+                <div className="mt-2">
+                  <QinBoard
+                    highlight={boardHighlight}
+                    onPick={(dot) =>
+                      setBoardSeed((prev) => ({
+                        revision: (prev?.revision ?? 0) + 1,
+                        state: {
+                          toneType: dot.kind,
+                          rhythmMode: null,
+                          leftFinger: dot.kind === "散" ? null : "大",
+                          hui:
+                            dot.hui == null
+                              ? null
+                              : ["一","二","三","四","五","六","七","八","九","十","十一","十二","十三"][dot.hui - 1],
+                          fen: null,
+                          slide: null,
+                          rightAction: "挑",
+                          stringNumber: dot.stringNumber,
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              </details>
               {/*
                * 指路从卡顶搬到卡底（2026-12-03）。
                *

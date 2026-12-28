@@ -137,6 +137,8 @@ function ChoiceGroup({
 export interface ImeKeyboardProps {
   onAppend?: (note: NoteColumn) => void;
   defaultNote?: NoteColumn;
+  /** 琴面点选填入：revision 变化时把该减字状态装入录入区 */
+  boardSeed?: { revision: number; state: JianziState } | null;
 }
 
 /**
@@ -149,6 +151,7 @@ export interface ImeKeyboardProps {
 export function ImeKeyboard({
   onAppend,
   defaultNote,
+  boardSeed,
 }: ImeKeyboardProps): ReactNode {
   const config = useMemo(() => ime.config(), []);
   const [initial] = useState(() => {
@@ -250,6 +253,16 @@ export function ImeKeyboard({
     }
     detailsRef.current!.open = Boolean(defaultNote);
   }, [defaultNote, editingId, dispatch]);
+
+  const boardSeedRevision = boardSeed?.revision ?? 0;
+  const seenBoardSeedRef = useRef(0);
+  useEffect(() => {
+    if (!boardSeed || boardSeed.revision === seenBoardSeedRef.current) return;
+    seenBoardSeedRef.current = boardSeed.revision;
+    dispatch({ type: "EditFrom", state: domainToWire({ ...boardSeed.state }) });
+    syncInput(jianziToText(boardSeed.state));
+    if (detailsRef.current) detailsRef.current.open = true;
+  }, [boardSeed, boardSeedRevision, dispatch, syncInput]);
 
   const viewState = useMemo<JianziState>(() => {
     if (snapshot) return wireToDomain(snapshot.state);
