@@ -107,6 +107,7 @@ import {
 import { MelodyHuifenPanel } from "./melody-huifen-panel";
 import { AlignedRowsPanel } from "./aligned-rows-panel";
 import { AnnotationPanel } from "./annotation-panel";
+import { DapuLogPanel } from "./dapu-log-panel";
 
 /**
  * 把任意 catch 到的错误翻成一句给用户看的话。
@@ -2193,6 +2194,8 @@ export function ScoreWorkbench() {
               editingIndex={editingIndex}
               wasmReady={wasmState === "ready"}
             />
+            {/* 打谱日志：记整轮取舍，与挂谱字的批注互补；不进截图。 */}
+            <DapuLogPanel title={scoreTitle} />
           </div>
 
           {/* 2026-11-28：「只想记一个字」引导已移除。它和主路径平排在首屏，
