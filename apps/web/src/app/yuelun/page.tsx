@@ -127,7 +127,7 @@ export default function YuelunPage() {
         {/* ── 页脚：返回编辑器 ── */}
         <Link
           href="/"
-          className="no-print mt-8 text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
+          className="ty-touch-link no-print mt-8 text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
         >
           ← 回到减字谱编辑器
         </Link>

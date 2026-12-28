@@ -170,6 +170,12 @@ verify-ime-mobile:
     node scripts/verify-ime-mobile.mjs --self-test
     node scripts/verify-ime-mobile.mjs
 
+# 全站移动端触控走查（12 路由 390×844：目标 ≥44px / 输入字号 ≥16px / 无横溢）。
+# 需先 pnpm --filter web build；模拟视口级，真机手感未验。
+verify-mobile-touch:
+    node scripts/verify-mobile-touch.mjs --self-test
+    node scripts/verify-mobile-touch.mjs
+
 # SVG 降级路径结构自检（碎屑 / 断笔 / 空笔画 / bbox 对账 / 量纲；纯 Node、不碰浏览器）。
 verify-svg-structure:
     node scripts/verify-svg-structure.mjs --self-test

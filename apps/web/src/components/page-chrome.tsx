@@ -27,7 +27,7 @@ export function SkipLink() {
   return (
     <a
       href="#main-content"
-      className="no-print fixed left-4 top-4 z-[60] -translate-y-24 rounded border border-amber-700/40 bg-[var(--paper)] px-3 py-2 text-[12px] text-[var(--ink)] shadow-lg transition-transform focus:translate-y-0"
+      className="ty-touch-link no-print fixed left-4 top-4 z-[60] -translate-y-24 rounded border border-amber-700/40 bg-[var(--paper)] px-3 py-2 text-[12px] text-[var(--ink)] shadow-lg transition-transform focus:translate-y-0"
     >
       {t("chrome.skip")}
     </a>
@@ -101,7 +101,7 @@ export function BackToTop() {
       type="button"
       onClick={scrollToTop}
       aria-label={t("chrome.backToTop")}
-      className="no-print fixed bottom-6 right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(201,169,110,0.4)] bg-[rgba(23,16,11,0.85)] text-amber-200/90 shadow-lg shadow-black/50 backdrop-blur-xl transition-colors hover:text-amber-50 hover:border-[rgba(201,169,110,0.7)]"
+      className="ty-safe-fixed-bottom no-print fixed z-50 flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(201,169,110,0.4)] bg-[rgba(23,16,11,0.85)] text-amber-200/90 shadow-lg shadow-black/50 backdrop-blur-xl transition-colors hover:text-amber-50 hover:border-[rgba(201,169,110,0.7)]"
     >
       <span aria-hidden className="text-[16px] leading-none">
         ↑
