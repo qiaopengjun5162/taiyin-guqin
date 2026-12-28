@@ -78,6 +78,9 @@ export const viewport: Viewport = {
   // 全站是深墨底。声明 light 会让浏览器把表单控件、滚动条、默认焦点框
   // 按浅色主题绘制，在深底上发白/发灰，也与 themeColor 矛盾。
   colorScheme: "dark",
+  // 刘海/Home 指示条：cover 让页面铺满，刘海与指示条的避让由
+  // globals.css 的 env(safe-area-inset-*) 负责（桌面 inset 恒 0）。
+  viewportFit: "cover",
 };
 
 /**

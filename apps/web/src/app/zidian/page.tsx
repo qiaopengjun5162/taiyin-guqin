@@ -127,19 +127,19 @@ export default function ZidianPage() {
         <div className="mt-8 flex flex-col items-center gap-2">
           <Link
             href="/"
-            className="text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
+            className="ty-touch-link text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
           >
             ← 回到减字谱编辑器
           </Link>
           <Link
             href="/jianzipu"
-            className="text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
+            className="ty-touch-link text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
           >
             减字谱 · 科普
           </Link>
           <Link
             href="/yuelun"
-            className="text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
+            className="ty-touch-link text-[11px] tracking-[0.15em] text-amber-700/40 hover:text-amber-100/70 transition-colors underline underline-offset-2"
           >
             乐论 · 《荀子》读书
           </Link>

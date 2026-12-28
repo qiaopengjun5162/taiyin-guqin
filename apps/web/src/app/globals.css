@@ -560,15 +560,69 @@ input[type="range"]::-webkit-slider-thumb {
  * 为什么只调 min-height / min-width、不动字号和 padding：
  * 视觉密度保持不变（这些按钮本来就密排），只把**可点范围**撑到够用即可。
  * 行内链接（`<a>` 在正文里）不在此列——撑高会打乱段落行距。
+ *
+ * 2026-12-28 系统走查（390×844 / 360×740，12 路由，scripts/verify-mobile-touch.mjs）
+ * 发现上一版只覆盖 button/select，漏了四类同样要靠手指点的目标：
+ * 顶栏/页脚链接与折叠标题 summary（36/20px）、文本输入框（34–41px）、
+ * 滑杆 range（6px 高，拇指只能蹭）、独立成行的返回链接（21px）。
+ * 下面把它们补齐；正文行内链接仍豁免（WCAG 目标尺寸的 inline 例外）。
+ * 同轮还量到所有文本输入字号 13–15px：iOS Safari 聚焦 <16px 输入框会
+ * 自动放大整页且不缩回，打谱打到一半版面就漂了，所以触屏下输入字号
+ * 抬到 16px（只影响触屏，桌面字号不变）。
  */
 @media (pointer: coarse) {
   button,
   [role="button"],
   input[type="checkbox"],
   input[type="radio"],
-  select {
+  select,
+  summary,
+  textarea,
+  input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="hidden"],
+      [type="file"]
+    ) {
     min-height: 44px;
+  }
+  button,
+  [role="button"],
+  select {
     min-width: 44px;
+  }
+  /* 折叠标题：撑高后文字垂直居中，不然 44px 盒子里字贴顶。 */
+  summary {
+    display: flex;
+    align-items: center;
+  }
+  /* 顶栏/页脚链接是导航目标不是正文行内链接：撑到 44px 高。
+   * 顶栏 h-14=56px，44px 的 pill 放得下，不改顶栏高度。 */
+  header a,
+  footer a,
+  .ty-touch-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  header a,
+  footer a {
+    min-width: 44px;
+    justify-content: center;
+  }
+  /* 滑杆轨道只有 6px，命中区靠 min-height 撑；轨道本身仍细。 */
+  input[type="range"] {
+    min-height: 44px;
+  }
+  /* iOS 聚焦自动缩放的下限是 16px，见上方走查记录。 */
+  /* !important 是故意的：上面可读性兜底层用 [class~="text-[11px]"] 属性
+   * 选择器把 select 字号钉在 14px，特异性高于元素选择器；不加就量到
+   * 13/14px，iOS 照样缩放。只在 coarse 下生效，桌面不受影响。 */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
   /* 复选框/单选框本身很小，撑 44px 会破坏布局；用透明的伪元素扩大命中区即可。 */
   input[type="checkbox"],
@@ -581,8 +635,33 @@ input[type="range"]::-webkit-slider-thumb {
   input[type="radio"]::after {
     content: "";
     position: absolute;
-    inset: -14px;
+    /* 13px 本体 + 两侧 16px = 45px 有效命中（-14 时只有 41px，闸门量出） */
+    inset: -16px;
   }
+  /* 吸底确认条（sticky bottom）+ 回到顶部按钮会盖住锚点/聚焦落点：
+   * 给滚动留出底部余量，浏览器把目标滚到吸底条上方而不是底下。 */
+  html {
+    scroll-padding-bottom: 88px;
+  }
+}
+
+/*
+ * 安全区（刘海 / Home 指示条）：viewport 已声明 viewport-fit=cover
+ * （layout.tsx），不写 env() 的话横屏与 PWA 全屏时顶栏贴刘海、
+ * 吸底条与回到顶部按钮压在 Home 指示条上。桌面 inset 恒为 0，
+ * 这几条在桌面上是恒等式，不改变桌面布局。
+ */
+header.ty-nav-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.ty-safe-bottom {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+}
+.ty-safe-fixed-bottom {
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  right: calc(1.5rem + env(safe-area-inset-right, 0px));
 }
 
 /* 禁用态不再淡到 1.17:1：仍明显变灰、但读得出字，并统一「禁止」指针。

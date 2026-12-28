@@ -485,7 +485,7 @@ export function ImeKeyboard({
             />
           </div>
 
-          <div className="sticky bottom-0 z-10 flex gap-3 w-full bg-[#f5efe6]/95 py-2 backdrop-blur">
+          <div className="ty-safe-bottom sticky bottom-0 z-10 flex gap-3 w-full bg-[#f5efe6]/95 pt-2 backdrop-blur">
             <button
               type="button"
               onClick={handleReset}
