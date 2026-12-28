@@ -77,11 +77,17 @@ pub struct MelodyReport {
     pub caveat: &'static str,
 }
 
-const CAVEAT: &str =
-    "音区比例与腔音密度是旋律法教学经验值（声六七成韵三四成），非律学定律；警告只供打谱审查参考，不拦截、不改谱";
+const CAVEAT: &str = "音区比例与腔音密度是旋律法教学经验值（声六七成韵三四成），非律学定律；警告只供打谱审查参考，不拦截、不改谱";
 
 fn string_of(note: &MelodyNote) -> Option<u8> {
-    note.jianzi.string_number.as_deref()?.trim().parse().ok()
+    let raw = note.jianzi.string_number.as_deref()?.trim();
+    // 前端 JianziState 的弦序是汉字（一..七），与徽位同口径；
+    // 只认阿拉伯数字会让整谱音区恒为 0%（2026-12-28 接前端时发现）。
+    const CN: [&str; 7] = ["一", "二", "三", "四", "五", "六", "七"];
+    if let Some(i) = CN.iter().position(|c| *c == raw) {
+        return Some((i + 1) as u8);
+    }
+    raw.parse().ok()
 }
 
 fn hui_of(note: &MelodyNote) -> Option<f64> {
@@ -374,6 +380,20 @@ mod tests {
             1,
             "连续跪指只警告一次"
         );
+    }
+
+    #[test]
+    fn chinese_string_numbers_count_toward_registers() {
+        // 前端真实载荷：弦序是汉字。只认数字时这里 percent 全为 0。
+        let notes: Vec<String> = (0..8)
+            .map(|_| {
+                r#"{"duration":"四分","jianzi":{"toneType":"按","leftFinger":"大","hui":"九","rightAction":"挑","stringNumber":"三"}}"#
+                    .to_string()
+            })
+            .collect();
+        let r = report(&notes);
+        assert_eq!(r["registers"][1]["count"], 8);
+        assert_eq!(r["registers"][1]["percent"], 100.0);
     }
 
     #[test]

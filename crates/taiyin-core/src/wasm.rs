@@ -319,6 +319,38 @@ pub fn detect_lianmei_candidates(input_json: &str) -> String {
     }
 }
 
+/// 旋律法检查 —— 音区比例 / 腔音密度 / 指法可弹性，只警告不改谱。
+///
+/// 输入 JSON: `{"notes":[{"duration":"四分","jianpuDot":false,
+///   "jianzi":{"toneType":"按","leftFinger":"大","hui":"九","slide":"吟",
+///   "rightAction":"挑","stringNumber":"三"}}]}`
+/// （弦序汉字与阿拉伯数字都认，与前端 `JianziState` 同形。）
+/// 输出 JSON: `{"noteCount":…,"registers":[{register,count,percent,
+///   targetPercent}],"cavityCount":…,"pressedCount":…,"cavityPercent":…,
+///   "warnings":[{kind,noteIndex,message}],"caveat":"…"}`
+/// `caveat` 随数据一起走：比例是教学经验值，展示时必须带上。
+#[wasm_bindgen]
+pub fn analyze_melody(input_json: &str) -> String {
+    match crate::melody::analyze_melody_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
+/// 徽分按音分析 —— 特殊徽分不自动校正，只报告偏差与可能解释。
+///
+/// 输入 JSON: `{"stringNumber":2,"hui":8,"fenFraction":0.3,
+///   "tuning":"zhengdiao","material":"steel"}`（tuning 为 pitch 层 id，
+///   material 为 steel/silk/unknown，均可缺省。）
+/// 输出 JSON: camelCase 报告，`suggestedCorrection` 恒为 `null`。
+#[wasm_bindgen]
+pub fn analyze_huifen(input_json: &str) -> String {
+    match crate::huifen::analyze_huifen_json(input_json) {
+        Ok(s) => s,
+        Err(e) => json_error(&e),
+    }
+}
+
 /// 简谱字符串解析 —— 纯字符串转结构，逻辑只在 Rust 一份。
 ///
 /// 时值名 + 附点 → 拍数。**前端 `durationToBeats` 的唯一实现。**

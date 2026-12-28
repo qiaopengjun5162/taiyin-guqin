@@ -104,6 +104,7 @@ import {
   SECTION_TITLE_MAX,
   useScoreEditing,
 } from "./use-score-editing";
+import { MelodyHuifenPanel } from "./melody-huifen-panel";
 
 /**
  * 把任意 catch 到的错误翻成一句给用户看的话。
@@ -2158,6 +2159,17 @@ export function ScoreWorkbench() {
                 onRedo={redo}
               />
             </div>
+            {/*
+             * 旋律法与徽分检查（只警告、不改谱）：长在谱面卡内、工具栏之下，
+             * 因为它审的就是上面这张谱；空谱时面板自己不渲染。
+             * 不进 #score-area——检查结论不是谱面内容，不该被导出截图带走。
+             */}
+            <MelodyHuifenPanel
+              notes={score}
+              tuning={tuning}
+              editingIndex={editingIndex}
+              wasmReady={wasmState === "ready"}
+            />
           </div>
 
           {/* 2026-11-28：「只想记一个字」引导已移除。它和主路径平排在首屏，

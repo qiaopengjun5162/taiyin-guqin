@@ -64,6 +64,7 @@ pub struct HuifenQuery {
 
 /// 定弦混淆候选：换这种定弦，同一音高落在哪个徽分上。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TuningConfusionCandidate {
     pub tuning: PitchTuning,
     /// 该定弦下等音高的分位比例（同徽内）。
@@ -72,6 +73,7 @@ pub struct TuningConfusionCandidate {
 
 /// 徽分分析报告。原徽分原样回显，永不给出校正值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HuifenReport {
     /// 原样保留的徽位——分析不改谱。
     pub hui: u8,
@@ -202,6 +204,46 @@ pub fn analyze_huifen(query: &HuifenQuery) -> Option<HuifenReport> {
     })
 }
 
+/// JSON 桥接入口（WASM / HTTP 共用），与 `pitch::frequency_json` 同口径：
+/// 定弦收前端 `TuningId` 字符串、经 `pitch::parse_tuning` 解析，
+/// 未知定弦报错而不是静默回落正调（回落会让混淆检测整段算错且不报错）。
+///
+/// 输入 `{"stringNumber":2,"hui":8,"fenFraction":0.3,"tuning":"zhengdiao",
+/// "material":"steel"}`；`tuning` 缺省正调，`material` 缺省 `unknown`
+/// （`steel` / `silk` / `unknown`），`fenFraction` 缺省或 `null` 按整徽。
+/// 输出 camelCase 报告，`suggestedCorrection` 恒为 `null`。
+pub fn analyze_huifen_json(input_json: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Request {
+        string_number: u8,
+        hui: u8,
+        #[serde(default)]
+        fen_fraction: Option<f64>,
+        #[serde(default)]
+        tuning: Option<String>,
+        #[serde(default)]
+        material: StringMaterial,
+    }
+
+    let req: Request =
+        serde_json::from_str(input_json).map_err(|e| format!("徽分分析参数解析失败：{e}"))?;
+    let tuning = match req.tuning.as_deref() {
+        Some(s) => crate::pitch::parse_tuning(s).ok_or_else(|| format!("未知定弦：{s}"))?,
+        None => PitchTuning::ZhengDiao,
+    };
+    let query = HuifenQuery {
+        string_number: req.string_number,
+        hui: req.hui,
+        fen_fraction: req.fen_fraction,
+        tuning,
+        material: req.material,
+    };
+    let report = analyze_huifen(&query)
+        .ok_or_else(|| "徽分分析参数不合法：弦序须 1..=7、徽位须 1..=13".to_string())?;
+    serde_json::to_string(&report).map_err(|e| format!("徽分报告序列化失败：{e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +326,49 @@ mod tests {
         let high = analyze_huifen(&query(11, Some(0.5))).unwrap();
         assert!(low.rounding_uncertainty_cents > 0.0);
         assert!(high.rounding_uncertainty_cents > low.rounding_uncertainty_cents);
+    }
+
+    /// JSON 入口：camelCase 出参、校正值恒 null、弦材与定弦 id 都认。
+    #[test]
+    fn json_entry_camel_case_and_never_corrects() {
+        let out = analyze_huifen_json(
+            r#"{"stringNumber":2,"hui":8,"fenFraction":0.3,"tuning":"zhengdiao","material":"steel"}"#,
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["isSpecial"], true);
+        assert_eq!(v["suggestedCorrection"], serde_json::Value::Null);
+        assert!(v["tensionHint"].as_str().unwrap().contains("钢弦"));
+        assert!(v["verdict"].as_str().unwrap().contains("不自动校正"));
+        // 混淆候选的定弦以 pitch 层 id 回出，前端可直接查定弦表。
+        let tunings: Vec<&str> = v["tuningConfusion"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["tuning"].as_str().unwrap())
+            .collect();
+        assert!(
+            tunings.contains(&"qingshang") || tunings.contains(&"qiliang"),
+            "候选定弦应为 id 形式：{tunings:?}"
+        );
+    }
+
+    #[test]
+    fn json_entry_defaults_and_errors() {
+        // tuning/material/fenFraction 全缺省：正调 + 未知弦材 + 整徽。
+        let out = analyze_huifen_json(r#"{"stringNumber":2,"hui":7}"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["isSpecial"], false);
+        assert!(v["tensionHint"].as_str().unwrap().contains("未知"));
+        // 未知定弦报错，不静默回落正调。
+        assert!(
+            analyze_huifen_json(r#"{"stringNumber":2,"hui":8,"tuning":"bogus"}"#)
+                .unwrap_err()
+                .contains("未知定弦")
+        );
+        // 非法弦序/徽位报错，不猜。
+        assert!(analyze_huifen_json(r#"{"stringNumber":0,"hui":8}"#).is_err());
+        assert!(analyze_huifen_json(r#"{"stringNumber":2,"hui":14}"#).is_err());
     }
 
     #[test]
