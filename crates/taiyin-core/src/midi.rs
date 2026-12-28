@@ -474,4 +474,215 @@ mod tests {
         assert_eq!(hex(&bytes), GOLDEN_HEX);
         assert_eq!(from_hex(GOLDEN_HEX), bytes);
     }
+
+    /// 独立 VLQ 解码（标准读法），不复用被测的 `vlq`——
+    /// 拿编码器自己的逆运算钉自己，钉不出档位错误。
+    fn vlq_decode(bytes: &[u8]) -> u32 {
+        bytes
+            .iter()
+            .fold(0u32, |acc, b| (acc << 7) | u32::from(b & 0x7f))
+    }
+
+    /// 独立 SMF 轨道解析：按 delta VLQ + 事件逐个走，
+    /// 走不完或走过头都返回 Err。事件记为 (绝对 tick, 状态/类型, 数据)。
+    fn parse_track(body: &[u8]) -> Result<Vec<(i64, u8, Vec<u8>)>, String> {
+        let mut events = Vec::new();
+        let mut pos = 0usize;
+        let mut tick: i64 = 0;
+        while pos < body.len() {
+            // delta-time VLQ
+            let mut delta: u32 = 0;
+            loop {
+                let b = *body.get(pos).ok_or("delta VLQ 截断")?;
+                pos += 1;
+                delta = (delta << 7) | u32::from(b & 0x7f);
+                if b & 0x80 == 0 {
+                    break;
+                }
+                if pos > body.len() {
+                    return Err("delta VLQ 不终止".into());
+                }
+            }
+            tick += i64::from(delta);
+            let status = *body.get(pos).ok_or("事件截断")?;
+            pos += 1;
+            if status == 0xff {
+                let kind = *body.get(pos).ok_or("meta 类型截断")?;
+                pos += 1;
+                let mut len: u32 = 0;
+                loop {
+                    let b = *body.get(pos).ok_or("meta 长度截断")?;
+                    pos += 1;
+                    len = (len << 7) | u32::from(b & 0x7f);
+                    if b & 0x80 == 0 {
+                        break;
+                    }
+                }
+                let end = pos + len as usize;
+                let payload = body.get(pos..end).ok_or("meta 载荷越界")?.to_vec();
+                pos = end;
+                events.push((tick, kind, payload));
+            } else if status & 0xf0 == 0xc0 {
+                let data = *body.get(pos).ok_or("program 数据截断")?;
+                pos += 1;
+                if data >= 0x80 {
+                    return Err("program 数据字节带高位".into());
+                }
+                events.push((tick, status, vec![data]));
+            } else if status & 0xf0 == 0x90 || status & 0xf0 == 0x80 {
+                let d1 = *body.get(pos).ok_or("音符数据截断")?;
+                let d2 = *body.get(pos + 1).ok_or("音符数据截断")?;
+                pos += 2;
+                if d1 >= 0x80 || d2 >= 0x80 {
+                    return Err("音符数据字节带高位".into());
+                }
+                events.push((tick, status, vec![d1, d2]));
+            } else {
+                return Err(format!("未知状态字节 {status:#04x}"));
+            }
+        }
+        if pos != body.len() {
+            return Err("轨道解析未恰好走完".into());
+        }
+        Ok(events)
+    }
+
+    proptest::proptest! {
+        // 性质：任意 u32 的 VLQ 编码可被标准读法解回原值，
+        // 且是最小编码（长度档位与数值大小严格对应，
+        // 除末字节外都带续读位）——与 Lean `Midi.lean` 的
+        // vlq_roundtrip / vlq_length_* / vlq_dropLast_ge_128 同一规格。
+        #[test]
+        fn vlq_roundtrips_for_any_u32(value in proptest::prelude::any::<u32>()) {
+            let bytes = vlq(value);
+            proptest::prop_assert_eq!(vlq_decode(&bytes), value);
+            let expected_len = match value {
+                0..=127 => 1,
+                128..=16383 => 2,
+                16384..=2_097_151 => 3,
+                2_097_152..=268_435_455 => 4,
+                _ => 5,
+            };
+            proptest::prop_assert_eq!(bytes.len(), expected_len);
+            for b in &bytes[..bytes.len() - 1] {
+                proptest::prop_assert!(b & 0x80 != 0, "非末字节必须带续读位");
+            }
+            proptest::prop_assert!(bytes[bytes.len() - 1] & 0x80 == 0, "末字节不得带续读位");
+        }
+
+        // 性质：任意合法乐谱与极端选项，产物都是结构自洽的 SMF——
+        // 头字段、MTrk 声明长度、独立解析恰好走完、以 EOT 收尾；
+        // 开音 tick 与谱面累计时值逐一对齐（休止只推进时间）；
+        // 关音落在 (开音, 开音+时值] 内（gate 夹紧，不粘连不抹除）；
+        // 力度只取散/按/泛三档，通道/音色/tempo 按夹紧规则落位。
+        #[test]
+        fn smf_structure_always_consistent(
+            specs in proptest::collection::vec(
+                (0usize..8, 0usize..5, proptest::prelude::any::<bool>(),
+                 0usize..4, proptest::prelude::any::<bool>()),
+                0..40,
+            ),
+            bpm in 1.0f64..1000.0,
+            gate in -1.0f64..2.0,
+            channel in -5.0f64..20.0,
+            program in -10.0f64..200.0,
+            beats_per_bar in 0.0f64..40.0,
+        ) {
+            const DURATIONS: [&str; 5] = ["全", "二分", "四分", "八分", "十六分"];
+            const TONES: [Option<&str>; 4] = [None, Some("散"), Some("按"), Some("泛")];
+            let mut notes = Vec::new();
+            // 期望的开音 (tick, 时值 span, 力度)，按谱面累计独立算
+            let mut expected_ons: Vec<(i64, i64, u8)> = Vec::new();
+            let mut cursor: i64 = 0;
+            for (i, (number_idx, dur_idx, dotted, tone_idx, lyric)) in specs.iter().enumerate() {
+                // 附点全音符按约定被拒，生成域里避开（见 jianpu_parse 测试）
+                let dotted = *dotted && *dur_idx != 0;
+                let number = if *number_idx == 0 {
+                    None
+                } else {
+                    Some(number_idx.to_string())
+                };
+                let mut n = note(&format!("n{i}"), number.as_deref(), DURATIONS[*dur_idx]);
+                n.jianpu_dot = dotted;
+                n.jianzi.tone_type = TONES[*tone_idx].map(|s| s.to_string());
+                if *lyric {
+                    n.lyric = Some("关".to_string());
+                }
+                let beats = duration_to_beats(DURATIONS[*dur_idx], dotted).unwrap();
+                let span = (beats * f64::from(TICKS_PER_QUARTER)).round() as i64;
+                if number.is_some() {
+                    expected_ons.push((cursor, span, velocity_for(TONES[*tone_idx])));
+                }
+                cursor += span;
+                notes.push(n);
+            }
+            let options = MidiOptions {
+                bpm,
+                gate,
+                channel,
+                program,
+                beats_per_bar,
+                ..MidiOptions::default()
+            };
+            let bytes = encode_smf(&notes, &options).unwrap();
+
+            // 头：MThd / 长度 6 / format 0 / 1 轨 / 480 tpq
+            proptest::prop_assert_eq!(&bytes[0..4], b"MThd");
+            proptest::prop_assert_eq!(u32::from_be_bytes(bytes[4..8].try_into().unwrap()), 6);
+            proptest::prop_assert_eq!(u16::from_be_bytes(bytes[8..10].try_into().unwrap()), 0);
+            proptest::prop_assert_eq!(u16::from_be_bytes(bytes[10..12].try_into().unwrap()), 1);
+            proptest::prop_assert_eq!(
+                u16::from_be_bytes(bytes[12..14].try_into().unwrap()),
+                TICKS_PER_QUARTER
+            );
+            proptest::prop_assert_eq!(&bytes[14..18], b"MTrk");
+            let declared = u32::from_be_bytes(bytes[18..22].try_into().unwrap()) as usize;
+            proptest::prop_assert_eq!(declared, bytes.len() - 22);
+
+            let events = parse_track(&bytes[22..]).map_err(proptest::test_runner::TestCaseError::fail)?;
+            // 以 End of Track 收尾，且只出现一次
+            proptest::prop_assert_eq!(events.last().map(|e| e.1), Some(0x2f));
+            proptest::prop_assert_eq!(events.iter().filter(|e| e.1 == 0x2f).count(), 1);
+
+            let want_channel = channel.round().clamp(0.0, 15.0) as u8;
+            // tempo meta 与 bpm 换算一致
+            let tempo = events.iter().find(|e| e.1 == 0x51).expect("tempo 事件丢了");
+            let want_us = (60_000_000.0 / bpm.max(1.0)).round().max(1.0) as u32;
+            let got_us = (u32::from(tempo.2[0]) << 16)
+                | (u32::from(tempo.2[1]) << 8)
+                | u32::from(tempo.2[2]);
+            proptest::prop_assert_eq!(got_us, want_us & 0xff_ffff);
+            // 拍号分子夹紧
+            let sig = events.iter().find(|e| e.1 == 0x58).expect("拍号事件丢了");
+            proptest::prop_assert_eq!(sig.2[0], beats_per_bar.round().clamp(1.0, 32.0) as u8);
+            // 音色事件：通道与音色号夹紧
+            let prog = events
+                .iter()
+                .find(|e| e.1 & 0xf0 == 0xc0)
+                .expect("音色事件丢了");
+            proptest::prop_assert_eq!(prog.1, 0xc0 | want_channel);
+            proptest::prop_assert_eq!(prog.2[0], program.round().clamp(0.0, 127.0) as u8);
+
+            let ons: Vec<&(i64, u8, Vec<u8>)> =
+                events.iter().filter(|e| e.1 & 0xf0 == 0x90).collect();
+            let offs: Vec<&(i64, u8, Vec<u8>)> =
+                events.iter().filter(|e| e.1 & 0xf0 == 0x80).collect();
+            proptest::prop_assert_eq!(ons.len(), expected_ons.len());
+            proptest::prop_assert_eq!(offs.len(), expected_ons.len());
+            for ((on, off), (want_tick, span, want_vel)) in
+                ons.iter().zip(offs.iter()).zip(expected_ons.iter())
+            {
+                proptest::prop_assert_eq!(on.0, *want_tick, "开音 tick 与谱面累计不对齐");
+                proptest::prop_assert_eq!(on.1, 0x90 | want_channel);
+                proptest::prop_assert_eq!(off.1, 0x80 | want_channel);
+                proptest::prop_assert_eq!(on.2[0], off.2[0], "开/关音高号必须配对");
+                proptest::prop_assert_eq!(on.2[1], *want_vel, "力度档位不对");
+                proptest::prop_assert!(
+                    off.0 > on.0 && off.0 <= on.0 + span,
+                    "关音 {} 不在 (开音 {}, +span {}] 内",
+                    off.0, on.0, span
+                );
+            }
+        }
+    }
 }
