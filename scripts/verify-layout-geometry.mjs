@@ -134,7 +134,9 @@ export function collectBreakage() {
     const r = el.getBoundingClientRect();
     // 装饰性 SVG / 滤镜层允许溢出（它们本来就不参与排版）
     if (el.closest("svg") && el.tagName !== "svg") continue;
-    if (el.tagName === "SVG" && el.getAttribute("aria-hidden") === "true") continue;
+    // SVG 元素的 tagName 是小写 "svg"（不像 HTML 元素大写）——写 "SVG" 永不命中，
+    // 装饰性 aria-hidden 琴身放大裁切时会被误报 overflow/clipped（2026-12-28 实测）。
+    if (el.tagName === "svg" && el.getAttribute("aria-hidden") === "true") continue;
 
     /*
      * ① 横向溢出视口 —— **但要区分「可滚动」与真溢出**。

@@ -59,7 +59,7 @@ describe("metadata / viewport", () => {
   });
 
   it("深浅色与 PWA 图标都指向同一套颜色/路径", () => {
-    expect(viewport.themeColor).toBe("#1c1b1a");
+    expect(viewport.themeColor).toBe("#0b0908");
     expect(viewport.colorScheme).toBe("dark");
 
     const icons = metadata.icons as {

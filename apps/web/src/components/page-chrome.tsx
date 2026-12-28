@@ -37,9 +37,9 @@ export function SkipLink() {
 export function SiteFooter() {
   const t = useT();
   return (
-    <footer className="no-print mt-auto w-full border-t border-amber-700/15 px-4 py-6">
-      <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3">
-        <p className="text-center text-[14px] tracking-[0.12em] text-stone-500">
+    <footer className="no-print mt-auto w-full border-t border-[rgba(201,169,110,0.16)] bg-[rgba(11,9,8,0.5)] px-4 py-12">
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4">
+        <p className="text-center font-serif text-[15px] tracking-[0.3em] text-[rgba(232,217,184,0.8)]">
           {t("chrome.footer.tagline")}
         </p>
         <button
@@ -101,7 +101,7 @@ export function BackToTop() {
       type="button"
       onClick={scrollToTop}
       aria-label={t("chrome.backToTop")}
-      className="no-print fixed bottom-6 right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-amber-700/40 bg-[#211f1c]/90 text-amber-200/80 shadow-lg shadow-black/40 backdrop-blur transition-colors hover:text-amber-100 hover:border-amber-600/60"
+      className="no-print fixed bottom-6 right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-[rgba(201,169,110,0.4)] bg-[rgba(23,16,11,0.85)] text-amber-200/90 shadow-lg shadow-black/50 backdrop-blur-xl transition-colors hover:text-amber-50 hover:border-[rgba(201,169,110,0.7)]"
     >
       <span aria-hidden className="text-[16px] leading-none">
         ↑

@@ -49,7 +49,7 @@ describe("PWA manifest", () => {
     const m = buildManifest("");
     expect(m.display).toBe("standalone");
     expect(m.background_color).toBe("#f5efe6");
-    expect(m.theme_color).toBe("#1c1b1a");
+    expect(m.theme_color).toBe("#0b0908");
   });
 });
 

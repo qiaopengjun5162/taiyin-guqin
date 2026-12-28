@@ -78,10 +78,19 @@ const check = (name, ok, detail = "") => {
   }
 };
 
+/** 开页并预置「引导已看过」，理由见下。 */
+async function openPage(browser, opts) {
+  const page = await browser.newPage(opts);
+  await page.addInitScript(() => {
+    try { localStorage.setItem("taiyin-tour-done", "1"); } catch {}
+  });
+  return page;
+}
+
 /** 桌面：渲染 + 可见性 + 布局溢出。 */
 async function desktop(browser) {
   console.log("\n=== 桌面 1440×1000 ===");
-  const page = await browser.newPage({
+  const page = await openPage(browser, {
     viewport: { width: 1440, height: 1000 },
   });
   const errors = [];
@@ -472,7 +481,7 @@ async function desktop(browser) {
  */
 async function seqArrange(browser) {
   console.log("\n=== 序列编排 · 说人话 ===");
-  const page = await browser.newPage({
+  const page = await openPage(browser, {
     viewport: { width: 1440, height: 1000 },
   });
   const errors = [];
@@ -550,7 +559,7 @@ async function seqArrange(browser) {
  */
 async function editingControls(browser) {
   console.log("\n=== 撤销 / 重做 / 节拍器 ===");
-  const page = await browser.newPage({
+  const page = await openPage(browser, {
     viewport: { width: 1440, height: 1000 },
   });
   await page.goto(BASE, { waitUntil: "networkidle", timeout: 60000 });
@@ -562,6 +571,9 @@ async function editingControls(browser) {
     page.evaluate(() => document.querySelectorAll("[data-note-column]").length);
   const n0 = await count();
 
+  // 删音按钮自防误删起只在编辑态出现：先点一个谱字进编辑，再删
+  await page.locator("[data-note-column]").first().click();
+  await page.waitForTimeout(400);
   await page.getByLabel("删除此音").first().click();
   await page.waitForTimeout(500);
   const n1 = await count();
@@ -605,6 +617,9 @@ async function editingControls(browser) {
 async function mobile(browser) {
   console.log("\n=== 移动端 iPhone 13（390×664）===");
   const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+  await ctx.addInitScript(() => {
+    try { localStorage.setItem("taiyin-tour-done", "1"); } catch {}
+  });
   const page = await ctx.newPage();
   await page.goto(BASE, { waitUntil: "networkidle", timeout: 60000 });
   await page.waitForTimeout(1800);
@@ -637,17 +652,22 @@ async function mobile(browser) {
     `${small.length} 个偏小：${small.slice(0, 5).join("、")}`,
   );
 
-  // 键盘位置：不该被引导卡片推到一屏之外
-  const keyboardTop = await page.evaluate(() => {
+  // 键盘可达：2026-12-28 全屏 hero 后键盘不在首屏，判据改成
+  // 「hero 单主按钮一键把键盘滚进视口」——主操作一次点击可达。
+  const cta = page.getByRole("button", { name: "开始打谱" });
+  const ctaTop = await cta.evaluate((el) => el.getBoundingClientRect().top);
+  await cta.click();
+  await page.waitForTimeout(900);
+  const keyboardInView = await page.evaluate(() => {
     const el = document.querySelector("#keyboard-area");
-    return el
-      ? Math.round(el.getBoundingClientRect().top + window.scrollY)
-      : null;
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.top < window.innerHeight && r.bottom > 0;
   });
   check(
-    `减字键盘在首屏内可达（top=${keyboardTop}px）`,
-    keyboardTop !== null && keyboardTop < 900,
-    "主操作被介绍卡片推得太远，用户要滚好几屏才能开始打谱",
+    `hero 主按钮一键直达减字键盘（ctaTop=${Math.round(ctaTop)}px）`,
+    ctaTop < 664 && keyboardInView,
+    "首屏没有可达的主操作，或点完键盘没进视口",
   );
 
   // 移动端也要能真的打出一个字
@@ -705,7 +725,7 @@ async function subPages(browser) {
   ];
 
   for (const [path, name, mustContain] of pages) {
-    const page = await browser.newPage({
+    const page = await openPage(browser, {
       viewport: { width: 1440, height: 1000 },
     });
     const errors = [];
@@ -812,7 +832,7 @@ async function subPages(browser) {
  */
 async function translateTabs(browser) {
   console.log("\n=== 录入页签 · 三选互斥 ===");
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const page = await openPage(browser, { viewport: { width: 1440, height: 1000 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${BASE}/translate`, {

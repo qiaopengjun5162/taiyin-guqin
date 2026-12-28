@@ -208,7 +208,7 @@ export function SaveLoadToolbar({
               title={
                 canUndo ? t("toolbar.undoTitle") : t("toolbar.undoDisabled")
               }
-              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[42px] rounded-full border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               ← {t("toolbar.undo")}
             </button>
@@ -220,7 +220,7 @@ export function SaveLoadToolbar({
               title={
                 canRedo ? t("toolbar.redoTitle") : t("toolbar.redoDisabled")
               }
-              className="min-h-[40px] rounded-lg border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-[42px] rounded-full border border-stone-300 px-3 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t("toolbar.redo")} →
             </button>
@@ -233,7 +233,7 @@ export function SaveLoadToolbar({
             onChange={(e) => onTitleChange(e.target.value)}
             onBlur={onTitleBlur}
             aria-label="曲谱名称"
-            className="w-full rounded-lg border border-stone-300/80 bg-transparent px-3 py-2 text-[15px] tracking-wider text-stone-900 outline-none transition-colors placeholder:text-stone-400 focus:border-amber-700/60"
+            className="w-full rounded-full border border-stone-300/80 bg-transparent px-4 py-2 text-[15px] tracking-wider text-stone-900 outline-none transition-colors placeholder:text-stone-400 focus:border-amber-700/60"
             placeholder={t("toolbar.titlePlaceholder")}
           />
         </div>
@@ -260,7 +260,7 @@ export function SaveLoadToolbar({
                   ? t("toolbar.saveTitleServer")
                   : t("toolbar.saveTitleBrowser")
             }
-            className="min-h-[40px] rounded-lg bg-amber-800 px-4 text-[14px] tracking-wider text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
+            className="ty-cta-primary min-h-[42px] rounded-full px-5 text-[14px] disabled:opacity-40"
           >
             {saveStatus === "saving"
               ? t("toolbar.saving")
@@ -277,7 +277,7 @@ export function SaveLoadToolbar({
         <button
           onClick={onLoad}
           aria-label="加载曲谱"
-          className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
+          className="min-h-[42px] rounded-full border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
         >
           {t("toolbar.load")}
         </button>
@@ -290,7 +290,7 @@ export function SaveLoadToolbar({
             title={
               hasNotes || canShare ? t("toolbar.shareTitle") : "先打一个音，才能复制链接发给琴友"
             }
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-55 disabled:hover:border-stone-300 disabled:hover:text-stone-600"
+            className="min-h-[42px] rounded-full border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-55 disabled:hover:border-stone-300 disabled:hover:text-stone-600"
           >
             {t("toolbar.share")}
             {!hasNotes && !canShare && (
@@ -309,7 +309,7 @@ export function SaveLoadToolbar({
               }
             }}
             aria-label="加载示例"
-            className="min-h-[40px] rounded-lg border border-stone-300 bg-transparent px-2 text-[14px] tracking-wider text-stone-600 outline-none transition-colors hover:border-stone-500 hover:text-stone-900"
+            className="min-h-[42px] rounded-full border border-stone-300 bg-transparent px-2 text-[14px] tracking-wider text-stone-600 outline-none transition-colors hover:border-stone-500 hover:text-stone-900"
           >
             <option value="">{t("toolbar.examples")}</option>
             {examples.map((ex) => (

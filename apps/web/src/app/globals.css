@@ -26,10 +26,22 @@
   --vermillion: #c23b22;
   --gold: #c9a96e;
   --string-gray: #8b8378;
-  /* 科技感新增：青碧（jade）辉光 */
-  --jade: #57e3d4;
-  --jade-deep: #2dd4bf;
-  --jade-glow: rgba(87, 227, 212, 0.5);
+  /* 唐琴漆色：栗壳 / 深栗 / 漆黑。参考故宫唐琴（九霄环佩、大圣遗音）
+     的栗壳色漆与蛇腹断纹——全站只用黑、米纸、金、朱砂、栗漆五色，
+     不再引入青碧科技辉光，第一眼先是琴，不是仪表盘。 */
+  --lacquer: #2c1a10;
+  --lacquer-deep: #17100b;
+  --lacquer-black: #0b0908;
+  --chestnut: #4a2c1a;
+  /* 旧 token 保留名义兼容（组件里仍有引用），色值已并入金系 */
+  --jade: #c9a96e;
+  --jade-deep: #b8860b;
+  --jade-glow: rgba(201, 169, 110, 0.5);
+  /* 统一圆角与影子：卡片只用这两档，不再各写一套 */
+  --ty-radius-card: 1.75rem;
+  --ty-radius-panel: 1.25rem;
+  --ty-shadow-card: 0 32px 64px -32px rgba(0, 0, 0, 0.8), 0 12px 28px -18px rgba(0, 0, 0, 0.55);
+  --ty-shadow-panel: 0 24px 48px -28px rgba(0, 0, 0, 0.75);
 }
 
 @theme inline {
@@ -55,12 +67,9 @@ html {
 body {
   /* 不再铺贯穿全页的竖弦纹/左侧金线：它们会横切正文与卡片边缘，
      线上检查实测叠字。弦意象只留在 hero 内部（.ty-hero-qin，已避开文字区）。 */
-  background: radial-gradient(
-    ellipse 80% 60% at 50% 40%,
-    #2a2825 0%,
-    #1c1b1a 60%,
-    #121110 100%
-  );
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(74, 44, 26, 0.5) 0%, transparent 60%),
+    radial-gradient(ellipse 80% 60% at 50% 40%, #241a12 0%, #14100c 58%, #0b0908 100%);
   color: var(--paper);
   font-family: var(--font-sans);
   min-height: 100dvh;
@@ -192,11 +201,68 @@ body::after {
  */
 .ty-panel {
   position: relative;
-  border: 1px solid rgba(201, 169, 110, 0.38);
-  box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 252, 240, 0.55);
-  backdrop-filter: blur(10px) saturate(1.08);
-  -webkit-backdrop-filter: blur(10px) saturate(1.08);
-  animation: ty-rise 0.5s ease both;
+  border: 1px solid rgba(201, 169, 110, 0.34);
+  box-shadow: var(--ty-shadow-card), inset 0 1px 0 rgba(255, 252, 240, 0.5);
+  backdrop-filter: blur(14px) saturate(1.08);
+  -webkit-backdrop-filter: blur(14px) saturate(1.08);
+  animation: ty-rise 0.6s var(--ty-ease, ease) both;
+}
+
+/* 宣纸面：米纸底色由组件的 bg-[var(--paper)] 类给（可读性层靠类名翻 --ty-aux，
+   不能挪走），这里只叠肌理——极淡的纤维横纹与边缘暖晕，像一张摊开的谱纸。
+   background-image 不改 background-color，打印层另有覆盖，不上纸。 */
+.ty-paper {
+  background-image:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 252, 240, 0.55), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(122, 90, 50, 0.025) 0 1px, transparent 1px 5px),
+    linear-gradient(180deg, rgba(232, 223, 208, 0.35), rgba(232, 223, 208, 0) 22%);
+}
+
+/* 深色毛玻璃面板（演奏控制台 / 慢练）：栗漆半透明 + 金边，与宣纸卡同一套圆角影子。
+   Flat / Noteflight 的谱面即文档感靠纸面，工具层退到深色玻璃，不抢谱。 */
+.ty-card-dark {
+  border: 1px solid rgba(201, 169, 110, 0.26);
+  border-radius: var(--ty-radius-panel);
+  background: linear-gradient(165deg, rgba(44, 26, 16, 0.72), rgba(18, 13, 10, 0.82));
+  box-shadow: var(--ty-shadow-panel), inset 0 1px 0 rgba(245, 239, 230, 0.07);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+}
+
+/* 分节标题行：序号（壹贰叁）+ 衬线标题 + 一道向右淡出的金线。
+   Dorico 式雕版秩序：层级靠字距与线，不靠色块。 */
+.ty-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  margin: 0 0.25rem 1.1rem;
+}
+.ty-section-head .ty-section-no {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  color: var(--gold);
+}
+.ty-section-head h2 {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: #f3e9d6;
+  white-space: nowrap;
+}
+.ty-section-head .ty-section-rule {
+  flex: 1;
+  height: 1px;
+  align-self: center;
+  background: linear-gradient(90deg, rgba(201, 169, 110, 0.55), rgba(201, 169, 110, 0));
+}
+.ty-section-head .ty-section-en {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  color: rgba(207, 194, 171, 0.75);
+  white-space: nowrap;
 }
 
 /* 卡片顶部装饰线：一道朱砂，向右淡出——像书口上的一条红边，不是彩虹 */
@@ -227,9 +293,9 @@ body::after {
  * 几乎看不见；改走上下文感知的语义色，见文末「P0 可读性兜底层」。 */
 .ty-section-title {
   font-family: var(--font-serif);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.28em;
   color: var(--ty-aux-strong);
 }
 .ty-section-sub {
@@ -302,7 +368,7 @@ body::after {
 /* ── 表单控件：青碧辉光（科技感） ── */
 input[type="checkbox"],
 input[type="range"] {
-  accent-color: var(--jade);
+  accent-color: var(--amber);
 }
 input[type="range"] {
   height: 6px;
@@ -528,7 +594,7 @@ button:disabled {
 
 /* 键盘焦点可见描边：让「点得动」一目了然（鼠标点击不画框，避免干扰） */
 :focus-visible {
-  outline: 2px solid var(--jade);
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -581,7 +647,7 @@ main[tabindex="-1"]:focus-visible {
    * 对比度只有 1.2:1——线画了等于没画。同色相压暗到 #0b7268 后是 4.9:1，
    * 仍然「是那个青」，但落在纸上站得住。
    */
-  --ty-jade-ink: #0b7268;
+  --ty-jade-ink: #7a4a12;
 }
 
 /*
@@ -636,9 +702,9 @@ main[tabindex="-1"]:focus-visible {
   pointer-events: none;
   background: radial-gradient(
     circle,
-    rgba(87, 227, 212, 0.55) 0%,
-    rgba(87, 227, 212, 0.24) 48%,
-    rgba(87, 227, 212, 0) 74%
+    rgba(201, 169, 110, 0.5) 0%,
+    rgba(201, 169, 110, 0.22) 48%,
+    rgba(201, 169, 110, 0) 74%
   );
   animation: ty-ink-spread 620ms var(--ty-ease) forwards;
   will-change: transform, opacity;
@@ -647,9 +713,9 @@ main[tabindex="-1"]:focus-visible {
 .ty-ink-ripple[data-on="paper"] {
   background: radial-gradient(
     circle,
-    rgba(11, 114, 104, 0.5) 0%,
-    rgba(11, 114, 104, 0.22) 48%,
-    rgba(11, 114, 104, 0) 74%
+    rgba(74, 44, 26, 0.45) 0%,
+    rgba(74, 44, 26, 0.2) 48%,
+    rgba(74, 44, 26, 0) 74%
   );
 }
 
@@ -766,9 +832,9 @@ html[data-motion="ready"] .ty-reveal {
   pointer-events: none;
   background-image: linear-gradient(
     to bottom,
-    rgba(11, 114, 104, 0) 0%,
-    rgba(11, 114, 104, 0.2) 50%,
-    rgba(11, 114, 104, 0) 100%
+    rgba(74, 44, 26, 0) 0%,
+    rgba(122, 74, 18, 0.2) 50%,
+    rgba(74, 44, 26, 0) 100%
   );
   background-size: 100% 24%;
   background-repeat: no-repeat;
@@ -1112,124 +1178,218 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   }
 }
 
-/* ── Hero：黑 / 米纸 / 金（2026-12-28 视觉升级） ──
- * 参考虚拟古琴类产品的克制东方高级感：纯黑底、米白月轮、
- * 金色细线七弦与十三徽、衬线宽字距大标题、大留白。
- * 动效只用 transform/opacity，reduced-motion 时静止。 */
+/* ══════════════════════════════════════════════════════════
+   Hero：全屏沉浸 · 唐琴质感（2026-12-28 大改版）
+   ----------------------------------------------------------
+   参考两件事：一是 wangyoudi.cn 虚拟古琴的黑 / 米纸 / 金克制高级感；
+   二是故宫唐琴九霄环佩 / 大圣遗音的实物——栗壳色漆、蛇腹断纹、
+   金徽玉轸、浑厚古朴。古琴是中国优秀传统文化，功能再好，
+   第一眼不进来就没有用，所以首屏先给人一床琴，再给按钮。
+
+   构成：深栗漆底 + 断纹肌理（::before 的 SVG 湍流纹理）+ 米白月轮
+   + 琴式轮廓 SVG（七弦十三徽，徽位按真实弦长分数排）+ 竖排题跋小字
+   + 衬线宽字距大标题 + 单个主按钮。大留白，动效克制（只动
+   transform / opacity，reduced-motion 全静止）。
+   ══════════════════════════════════════════════════════════ */
 .ty-hero {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
-  border-radius: 1.5rem;
-  border: 1px solid rgba(201, 169, 110, 0.28);
-  background:
-    radial-gradient(60% 90% at 82% 0%, rgba(201, 169, 110, 0.16), transparent 65%),
-    linear-gradient(160deg, #211e1a 0%, #141210 55%, #0d0c0b 100%);
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.85);
-  padding: clamp(2rem, 6vw, 3.5rem) clamp(1.25rem, 5vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100svh - 3.5rem);
+  padding: clamp(3.5rem, 9vh, 6.5rem) 1.5rem clamp(9rem, 24vh, 13rem);
   text-align: center;
-  animation: ty-rise 0.7s ease both;
+  border-bottom: 1px solid rgba(201, 169, 110, 0.24);
+  background:
+    radial-gradient(58% 44% at 78% 12%, rgba(245, 239, 230, 0.13), transparent 62%),
+    radial-gradient(72% 46% at 50% 96%, rgba(154, 102, 44, 0.42), transparent 64%),
+    linear-gradient(168deg, #241610 0%, #17100b 46%, #0b0908 100%);
+}
+/* 蛇腹断纹肌理：SVG 湍流压成细密裂纹网，低透明度铺满漆面。
+   是纹理不是图案——看得见「老」，看不见「画」。 */
+.ty-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.42' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0.92 0 0 0 0 0.78 0 0 0 0 0.52 0 0 0 2.6 -1.55'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23c)'/%3E%3C/svg%3E");
+  background-size: 260px 260px;
+}
+/* 漆面暗角：四边沉下去，中间留给标题与月轮 */
+.ty-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(88% 72% at 50% 42%, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
 }
 .ty-hero-moon {
   position: absolute;
-  width: min(44vw, 320px);
+  z-index: 0;
+  width: min(27vw, 310px);
   aspect-ratio: 1;
   border-radius: 50%;
-  right: -20%;
-  top: -78%;
-  background: radial-gradient(circle at 38% 38%, rgba(247, 240, 223, 0.85), rgba(232, 223, 208, 0.45) 52%, rgba(232, 223, 208, 0) 70%);
-  opacity: 0.5;
-  animation: ty-hero-float 14s ease-in-out infinite alternate;
+  right: 6.5%;
+  top: 6%;
+  background: radial-gradient(circle at 50% 50%, rgba(243, 233, 214, 0.96) 0%, rgba(233, 220, 192, 0.92) 62%, rgba(216, 201, 168, 0.55) 78%, transparent 82%);
+  box-shadow: 0 0 70px 18px rgba(245, 239, 230, 0.1);
+  opacity: 0.9;
+  animation: ty-hero-float 16s ease-in-out infinite alternate;
   pointer-events: none;
 }
+/* 琴身：整幅 SVG 横贯 hero 下部，轮廓 / 七弦 / 十三金徽 / 玉轸都在里面 */
 .ty-hero-qin {
   position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 3%;
-  height: 52px;
+  z-index: 1;
+  left: 50%;
+  bottom: clamp(1.2rem, 4.5vh, 3rem);
+  width: min(1240px, 97vw);
+  transform: translateX(-50%);
   pointer-events: none;
-  background: repeating-linear-gradient(
-    180deg,
-    transparent 0 11px,
-    rgba(201, 169, 110, 0.22) 11px 12px
-  );
-  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
-  transform: perspective(600px) rotateX(38deg);
-  transform-origin: bottom;
+  filter: drop-shadow(0 26px 34px rgba(0, 0, 0, 0.65));
+  animation: ty-hero-qin-in 1.4s var(--ty-ease) both;
 }
-.ty-hero-hui {
+@keyframes ty-hero-qin-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(26px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+/* 题跋式竖排小字：贴在两侧，像琴背铭刻。窄屏收起，不跟标题抢。 */
+.ty-hero-inscription {
   position: absolute;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f3e9d6, rgba(201, 169, 110, 0.2) 70%);
-  box-shadow: 0 0 10px rgba(201, 169, 110, 0.65);
-  animation: ty-hero-glow 4.5s ease-in-out infinite alternate;
+  z-index: 2;
+  top: 44%;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.52em;
+  color: rgba(230, 196, 135, 0.82);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.ty-hero-inscription-left { left: clamp(1rem, 4.5vw, 4rem); }
+.ty-hero-inscription-right { right: clamp(1rem, 4.5vw, 4rem); }
+@media (max-width: 760px) {
+  .ty-hero-inscription { display: none; }
 }
 .ty-hero-eyebrow {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.42em;
+  letter-spacing: 0.46em;
+  text-indent: 0.46em;
   color: #e6c487;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
+  animation: ty-rise 0.9s var(--ty-ease) both;
 }
 .ty-hero-title {
   position: relative;
-  z-index: 1;
-  margin-top: 0.9rem;
+  z-index: 2;
+  margin-top: clamp(1.2rem, 3.5vh, 2.2rem);
   font-family: var(--font-serif);
-  font-size: clamp(38px, 8vw, 64px);
+  font-size: clamp(32px, 9vw, 92px);
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #f5efe6;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 30px rgba(201, 169, 110, 0.3);
+  line-height: 1.12;
+  letter-spacing: 0.16em;
+  text-indent: 0.16em;
+  color: #f7f1e3;
+  text-shadow: 0 3px 26px rgba(0, 0, 0, 0.85), 0 0 44px rgba(201, 169, 110, 0.28);
+  animation: ty-rise 0.9s var(--ty-ease) 90ms both;
 }
 .ty-hero-sub {
   position: relative;
-  z-index: 1;
-  margin-top: 1rem;
-  font-size: clamp(16px, 3.4vw, 20px);
-  letter-spacing: 0.22em;
-  color: #e0bc7a;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
+  z-index: 2;
+  margin-top: clamp(1.1rem, 3vh, 1.8rem);
+  font-family: var(--font-serif);
+  font-size: clamp(17px, 3.6vw, 23px);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: #e8cf9f;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.92);
+  animation: ty-rise 0.9s var(--ty-ease) 180ms both;
 }
 .ty-hero-note {
   position: relative;
-  z-index: 1;
-  margin-top: 1.6rem;
-  font-size: 12px;
-  letter-spacing: 0.3em;
-  color: rgba(245, 239, 230, 0.78);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  z-index: 2;
+  margin-top: 1.4rem;
+  font-size: 12.5px;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: rgba(245, 239, 230, 0.8);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92);
+  animation: ty-rise 0.9s var(--ty-ease) 270ms both;
+}
+.ty-hero-cta {
+  position: relative;
+  z-index: 2;
+  margin-top: clamp(2.2rem, 6vh, 3.4rem);
+  animation: ty-rise 0.9s var(--ty-ease) 360ms both;
+}
+/* 向下引线：一根金线缓缓呼吸，不写字、不做按钮 */
+.ty-hero-scroll {
+  position: relative;
+  z-index: 2;
+  margin-top: clamp(2rem, 5.5vh, 3.2rem);
+  width: 1px;
+  height: 46px;
+  background: linear-gradient(180deg, rgba(201, 169, 110, 0), rgba(201, 169, 110, 0.85));
+  animation: ty-hero-scroll 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ty-hero-scroll {
+  0%, 100% { opacity: 0.35; transform: scaleY(0.72); transform-origin: top; }
+  50% { opacity: 1; transform: scaleY(1); transform-origin: top; }
 }
 @keyframes ty-hero-float {
   from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-14px, 18px, 0); }
+  to { transform: translate3d(-16px, 20px, 0); }
 }
-@keyframes ty-hero-glow {
-  from { opacity: 0.45; }
-  to { opacity: 1; }
-}
+/* 主按钮：金箔面 + 墨字 + 宽字距，全站只此一种主按钮长相 */
 .ty-cta-primary {
-  background: linear-gradient(135deg, #d4a852, #b8860b);
-  color: #1c1b1a;
+  background: linear-gradient(135deg, #e0bc7a 0%, #c9a96e 46%, #a67c3d 100%);
+  color: #1c130a;
   font-weight: 700;
-  box-shadow: 0 12px 28px -12px rgba(184, 134, 11, 0.8);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  letter-spacing: 0.22em;
+  border: 1px solid rgba(247, 241, 227, 0.35);
+  box-shadow: 0 18px 36px -16px rgba(184, 134, 11, 0.75), inset 0 1px 0 rgba(255, 252, 240, 0.65);
+  transition: transform 0.25s var(--ty-ease), box-shadow 0.25s var(--ty-ease), filter 0.25s ease;
 }
-.ty-cta-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 32px -12px rgba(184, 134, 11, 0.9); }
+.ty-cta-primary:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 24px 44px -16px rgba(184, 134, 11, 0.85), inset 0 1px 0 rgba(255, 252, 240, 0.7);
+}
 .ty-cta-ghost {
-  border: 1px solid rgba(146, 64, 14, 0.45);
-  color: #78350f;
-  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(122, 74, 18, 0.5);
+  color: #5c3a10;
+  background: rgba(255, 252, 240, 0.4);
   backdrop-filter: blur(6px);
-  transition: transform 0.2s ease, background 0.2s ease;
+  transition: transform 0.25s var(--ty-ease), background 0.25s ease;
 }
-.ty-cta-ghost:hover { transform: translateY(-1px); background: rgba(184, 134, 11, 0.12); }
+.ty-cta-ghost:hover { transform: translateY(-1px); background: rgba(184, 134, 11, 0.14); }
 @media (prefers-reduced-motion: reduce) {
-  .ty-hero, .ty-hero-moon, .ty-hero-hui { animation: none; }
+  .ty-hero-moon, .ty-hero-qin, .ty-hero-scroll,
+  .ty-hero-eyebrow, .ty-hero-title, .ty-hero-sub, .ty-hero-note, .ty-hero-cta {
+    animation: none;
+  }
   .ty-cta-primary, .ty-cta-ghost { transition: none; }
+}
+
+@media (max-width: 760px) {
+  .ty-hero-note { font-size: 12px; letter-spacing: 0.16em; text-indent: 0.16em; }
+  .ty-hero-sub { letter-spacing: 0.2em; text-indent: 0.2em; }
+  .ty-hero-eyebrow { letter-spacing: 0.3em; text-indent: 0.3em; }
+}
+
+@media (max-width: 760px) {
+  /* 手机上琴身放大裁切：宁可两头出画，也要第一眼是一床琴，不是一条线 */
+  .ty-hero-qin { width: 168vw; bottom: 6.5vh; }
 }

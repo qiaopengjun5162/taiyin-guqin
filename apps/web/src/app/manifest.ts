@@ -37,8 +37,8 @@ export function buildManifest(basePath: string): MetadataRoute.Manifest {
     orientation: "portrait-primary",
     // 宣纸底色，与 --paper 一致：冷启动那一瞬间不闪白
     background_color: "#f5efe6",
-    // 墨色状态栏，与图标底色一致
-    theme_color: "#1c1b1a",
+    // 漆黑状态栏，与 hero 漆底一致
+    theme_color: "#0b0908",
     categories: ["music", "education"],
     icons: [
       {

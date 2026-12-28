@@ -6,6 +6,10 @@ import { useEffect, useState } from "react";
  * 六步聚光灯引导：选弦 → 定徽 → 选指法 → 成字 → 试听 → 导出。
  * 只首次自动出现（localStorage 标记），可跳过；每步高亮真实控件。
  *
+ * 2026-12-28 大改版：首屏是全屏 hero（一床琴 + 单主按钮），引导
+ * 不再一进门就压暗整屏盖住琴——第一眼先留住人。等用户滚过 hero
+ * 进入工作台（或点「开始打谱」滚下去）才出现。
+ *
  * 线上检查修复：首步不自动滚动（不劫持首访位置，用户点「下一步」
  * 才滚到对应控件）；跳过/完成回到顶部；页脚「重看新手引导」
  * 通过 REPLAY_EVENT 可随时重播。
@@ -22,11 +26,23 @@ const STEPS = [
 const KEY = "taiyin-tour-done";
 
 export function GuidedTour() {
-  const [step, setStep] = useState<number | null>(() => {
+  const [step, setStep] = useState<number | null>(null);
+
+  // 首次：滚过 hero 进入工作台才启动引导（见文件头注释）
+  useEffect(() => {
     try {
-      return typeof localStorage !== "undefined" && !localStorage.getItem(KEY) ? 0 : null;
-    } catch { return null; }
-  });
+      if (localStorage.getItem(KEY)) return;
+    } catch { return; }
+    const onScroll = () => {
+      if (window.scrollY > window.innerHeight * 0.55) {
+        setStep(0);
+        window.removeEventListener("scroll", onScroll);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
   // 重播入口（页脚按钮派发事件）：先回顶部，再从第一步开始

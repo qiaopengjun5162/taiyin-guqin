@@ -402,7 +402,7 @@ describe("Home · 播放与节拍器", () => {
     expect(h.toggleMetronome).toHaveBeenCalledTimes(1);
 
     const dots = () =>
-      container.querySelectorAll("[aria-hidden] > span").length;
+      container.querySelectorAll("[data-beat-dots] > span").length;
     expect(dots()).toBe(4); // 默认 4/4
 
     fireEvent.change(screen.getByLabelText("拍号"), { target: { value: "3" } });
