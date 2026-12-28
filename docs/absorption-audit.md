@@ -51,6 +51,13 @@
   （四要素：改了什么/为什么必填、结果/下次规范可后补）+ `lib/dapu-log.ts`
   纯逻辑（校验指名、损坏存储回空表、Markdown 日期倒序导出、空字段明说未记），
   跨曲目 localStorage。遗留：随谱上服务端 / 与学生共享待规格。
+- **五线谱入口规格 ✅ 追认 + 缺口登记**：PR #79 竞品档案称「无五线谱入口」，
+  核查为误记——MusicXML 入口已可用（`musicxml.rs` 28 单测、W4 四条准入、
+  31 份夹具，见 notation-import）。新规格 `docs/sdd/staff-notation-entry/spec.md`
+  把既有入口钉成 REQ-001～007/009 与 AC 追溯矩阵，真缺口（减字 → 五线
+  对照/回写，22.4）登记为草稿 REQ-008 待确认形态；competitive-analysis
+  23.2–23.4 已同步纠正。遗留：`.mxl` 压缩导入未支持（核心只收 XML 文本）、
+  多声部整份拒绝，均为规格内待确认项。
 
 ### 本次遗留（诚实清单）
 
@@ -116,6 +123,7 @@
 | --- | --- | --- |
 | sdd/README.md | ✅ 已吸收 | SDD 工作流已落地（PR #61） |
 | sdd/templates/spec.md / design.md / tasks.md | ✅ 已吸收 | 模板随工作流一并落地，后续新需求按此走 |
+| sdd/staff-notation-entry/spec.md | 🟡 部分吸收 | 入口追认完成；REQ-008 对照/回写草稿待确认形态后补 design/tasks |
 
 ### superpowers（4 份）
 
