@@ -249,6 +249,49 @@ mod tests {
     /// 这条测试的意义不是「夹在不在」（Rust 侧本来就没夹），而是**钉住机制**：
     /// 若有人把 `scaled as i16` 改成 `scaled as i32 as i16`（回绕），
     /// ±2 会变成 ∓2，这里立刻红。
+    proptest::proptest! {
+        /// 性质：任意合法输入，头字段与数据长度自洽，且量化单调不回绕。
+        #[test]
+        fn header_and_length_always_consistent(
+            frames in 0usize..200,
+            channels in 1u32..=4,
+            sample_rate in proptest::sample::select(vec![8000u32, 22050, 44100, 48000]),
+            seed in proptest::prelude::any::<u64>(),
+        ) {
+            // 确定性伪随机样本（含越界值），不依赖外部随机源
+            let mut state = seed | 1;
+            let samples: Vec<f32> = (0..frames * channels as usize)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    ((state % 4000) as f32 / 1000.0) - 2.0
+                })
+                .collect();
+            let bytes = encode_pcm16_wav(&samples, channels, sample_rate).unwrap();
+            let data_size = frames * channels as usize * BYTES_PER_SAMPLE;
+            proptest::prop_assert_eq!(bytes.len(), WAV_HEADER_LEN + data_size);
+            proptest::prop_assert_eq!(
+                u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize,
+                data_size
+            );
+            proptest::prop_assert_eq!(
+                u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize,
+                36 + data_size
+            );
+            proptest::prop_assert_eq!(
+                u32::from_le_bytes(bytes[28..32].try_into().unwrap()),
+                sample_rate * channels * 2
+            );
+        }
+
+        /// 性质：量化单调——样本越大，i16 不越小（回绕会当场破单调）。
+        #[test]
+        fn quantization_is_monotonic(a in -3.0f32..3.0, b in -3.0f32..3.0) {
+            proptest::prop_assume!(a <= b);
+            proptest::prop_assert!(to_i16(a) <= to_i16(b), "{a} -> {}, {b} -> {}", to_i16(a), to_i16(b));
+        }
+    }
+
     #[test]
     fn out_of_range_samples_saturate() {
         assert_eq!(to_i16(2.0), 32767);
