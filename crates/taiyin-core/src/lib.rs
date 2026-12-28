@@ -24,6 +24,7 @@ use ts_rs::TS;
 pub mod wasm;
 
 pub mod aligned_rows;
+pub mod annotation;
 pub mod bars;
 pub mod board;
 pub mod concordance;
