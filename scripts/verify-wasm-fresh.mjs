@@ -174,6 +174,19 @@ function main() {
     console.log("✓ wasm 产物与 Rust 源码同步");
     return 0;
   }
+  // CI 例外（2026-12-28）：build.yml 在本步之后必跑 Build WASM 用当前源码
+  // 重建产物，后续测试/构建用的都是重建版，提交版过期不会让 CI 测旧逻辑。
+  // 若 CI 也硬红，改 Rust 核心的 PR 会被「提交二进制」卡死——而部分自动化
+  // 通道（如 GitHub App 集成）根本推不了 .wasm。本地仍硬红：本地没有自动
+  // 重建，过期产物正是本闸门要拦的「绿得很可疑」。CI 只降为警告并明说，
+  // 不假装同步；提交版产物仍应由本地 just build-wasm 定期刷新。
+  if (process.env.GITHUB_ACTIONS === "true") {
+    console.log(
+      "⚠ CI：提交的 .wasm 已过期（见上），但 CI 下一步会用当前源码重建，" +
+        "后续步骤测的是重建版，故不拦截。本地请跑 just build-wasm 刷新提交版产物。",
+    );
+    return 0;
+  }
   return 1;
 }
 
