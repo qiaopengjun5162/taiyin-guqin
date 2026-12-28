@@ -966,6 +966,16 @@ pub fn format_aligned_rows(input_json: &str) -> Result<String, JsError> {
     crate::aligned_rows::format_json(input_json).map_err(|e| JsError::new(&e))
 }
 
+/// 跟弹动态谱提示表：每音的弦/徽/指法/简谱提示与起止秒数。
+///
+/// 输入 `{"notes":[...],"bpm":120,"speed":0.5,"beatsPerBar":4,"elapsedSec":1.2}`
+/// （notes 与文本导出同形，另带 id/lianmei 供同声归组）；输出 cues +
+/// activeIndices。速度越界指名报错，不静默钳制；休止/缺部件明说，不猜位置。
+#[wasm_bindgen]
+pub fn build_follow_score(input_json: &str) -> Result<String, JsError> {
+    crate::follow_score::build_follow_score_json(input_json).map_err(|e| JsError::new(&e))
+}
+
 // ──────────────────────────────────────────────
 // 练琴统计的日历口径（2026-12-03 从 practice-log.ts 迁入）
 // ──────────────────────────────────────────────

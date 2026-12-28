@@ -35,11 +35,14 @@ export function AlignedRowsPanel({
   tuningId,
   beatsPerBar,
   wasmReady,
+  playingIndex = null,
 }: {
   notes: NoteColumn[];
   tuningId: string;
   beatsPerBar: number;
   wasmReady: boolean;
+  /** 跟弹动态谱：播放中的当前列四行一起高亮（简谱/减字/TAB 同步）。 */
+  playingIndex?: number | null;
 }) {
   const section: Section = useMemo(() => {
     if (!wasmReady) {
@@ -82,14 +85,20 @@ export function AlignedRowsPanel({
             这一项暂时算不了：{section.error}
           </p>
         ) : (
-          <AlignedBody doc={section.data} />
+          <AlignedBody doc={section.data} playingIndex={playingIndex} />
         )}
       </details>
     </section>
   );
 }
 
-function AlignedBody({ doc }: { doc: AlignedRowsDocument }) {
+function AlignedBody({
+  doc,
+  playingIndex,
+}: {
+  doc: AlignedRowsDocument;
+  playingIndex: number | null;
+}) {
   const rows: Array<[string, Array<string | null>]> = [
     ["五线", doc.rows.staff],
     ["简谱", doc.rows.jianpu],
@@ -132,7 +141,12 @@ function AlignedBody({ doc }: { doc: AlignedRowsDocument }) {
                 {cells.map((cell, i) => (
                   <td
                     key={i}
-                    className="min-w-10 border-l border-stone-200 px-1.5 py-0.5 text-center text-stone-800"
+                    data-playing={i === playingIndex || undefined}
+                    className={`min-w-10 border-l border-stone-200 px-1.5 py-0.5 text-center ${
+                      i === playingIndex
+                        ? "bg-amber-700/15 font-semibold text-amber-950"
+                        : "text-stone-800"
+                    }`}
                     title={
                       label === "简谱" &&
                       doc.columns[i]?.jianpuSource === "derived"
@@ -159,7 +173,12 @@ function AlignedBody({ doc }: { doc: AlignedRowsDocument }) {
               {doc.columns.map((col) => (
                 <td
                   key={col.index}
-                  className="min-w-10 border-l border-stone-200 px-1.5 py-0.5 text-center text-stone-500"
+                  data-playing={col.index === playingIndex || undefined}
+                  className={`min-w-10 border-l border-stone-200 px-1.5 py-0.5 text-center ${
+                    col.index === playingIndex
+                      ? "bg-amber-700/15 font-semibold text-amber-950"
+                      : "text-stone-500"
+                  }`}
                 >
                   {BAND_LABEL[col.readabilityBand] ?? col.readabilityBand}
                 </td>

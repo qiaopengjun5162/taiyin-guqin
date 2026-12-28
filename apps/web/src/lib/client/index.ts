@@ -235,3 +235,15 @@ export {
   type AlignedRowsDocument,
   type AlignedColumn,
 } from "@/lib/score-export";
+
+// ──────────────────────────────────────────────
+// 跟弹动态谱（琴面弦徽 + 简谱/减字同步高亮）
+//
+// 派生在核心 follow_score.rs；面板只经门面拿薄壳与类型。
+// 与跟弹判定（play-along）分工不同：这里「看着跟」，判定「弹完评」。
+// ──────────────────────────────────────────────
+export {
+  buildFollowScore,
+  type FollowScoreDocument,
+  type FollowCue,
+} from "@/lib/follow-score";

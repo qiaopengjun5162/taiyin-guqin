@@ -118,7 +118,7 @@ pub struct AlignedDocument {
 const CAVEAT: &str = "可读性分是内部代理指标（完整性/音分偏差/字宽），阈值与样本同源，只用于排审查顺序，不代表客观可读性结论";
 
 /// 汉字或阿拉伯数字 → 数（一..十三 / 1..13）。
-fn cn_num(s: &str) -> Option<u8> {
+pub(crate) fn cn_num(s: &str) -> Option<u8> {
     let t = s.trim();
     if let Ok(n) = t.parse::<u8>() {
         return Some(n);
@@ -142,7 +142,7 @@ fn cn_num(s: &str) -> Option<u8> {
 }
 
 /// 分位 → 占相邻两徽间隔的比例。收「六分」「六」「半」三种写法。
-fn fen_fraction(fen: &str) -> Option<f64> {
+pub(crate) fn fen_fraction(fen: &str) -> Option<f64> {
     let t = fen.trim();
     if t == "半" {
         return Some(0.5);

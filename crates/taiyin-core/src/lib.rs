@@ -30,6 +30,7 @@ pub mod board;
 pub mod concordance;
 pub mod describe;
 pub mod explain;
+pub mod follow_score;
 pub mod huifen;
 pub mod ime;
 pub mod jianpu;

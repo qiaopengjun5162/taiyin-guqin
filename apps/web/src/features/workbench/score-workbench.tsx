@@ -106,6 +106,7 @@ import {
 } from "./use-score-editing";
 import { MelodyHuifenPanel } from "./melody-huifen-panel";
 import { AlignedRowsPanel } from "./aligned-rows-panel";
+import { FollowScorePanel } from "./follow-score-panel";
 import { AnnotationPanel } from "./annotation-panel";
 import { DapuLogPanel } from "./dapu-log-panel";
 
@@ -470,7 +471,9 @@ export function ScoreWorkbench() {
     revision: number;
     state: JianziState;
   } | null>(null);
-  const boardHighlight = (() => {
+  /** 跟弹判定时的高亮：单独一条通道，不与播放的 playingIndex 抢。 */
+  const [followHighlight, setFollowHighlight] = useState<number | null>(null);
+  const editingBoardHighlight = (() => {
     if (editingIndex === null) return null;
     const j = score[editingIndex]?.jianzi;
     if (!j?.toneType || !j.stringNumber) return null;
@@ -518,6 +521,24 @@ export function ScoreWorkbench() {
     playingIndex,
     practicePass,
   } = useScorePlayer(score, bpm, concertPitch, tuning, stablePracticeEnd);
+  // 跟弹动态谱：播放中的当前音优先占琴面高亮，停下再回到选中谱字。
+  // 此前琴面只跟选中谱字，播放时弦/徽不动——跟弹的人眼睛在琴面上，
+  // 高亮却只在谱面列，等于没跟上。
+  const playingBoardHighlight = (() => {
+    const idx = playingIndex ?? followHighlight;
+    if (idx === null) return null;
+    const j = score[idx]?.jianzi;
+    if (!j?.toneType || !j.stringNumber) return null;
+    const huiNum = j.hui
+      ? ["一","二","三","四","五","六","七","八","九","十","十一","十二","十三"].indexOf(j.hui) + 1
+      : null;
+    return {
+      kind: j.toneType,
+      stringNumber: j.stringNumber,
+      hui: huiNum && huiNum > 0 ? huiNum : null,
+    };
+  })();
+  const boardHighlight = playingBoardHighlight ?? editingBoardHighlight;
   const {
     toggle: toggleMetronome,
     stop: stopMetronome,
@@ -850,9 +871,6 @@ export function ScoreWorkbench() {
     stopPlayback();
     if (metronomeRunning) stopMetronome();
   }, [stopPlayback, metronomeRunning, stopMetronome]);
-
-  /** 跟弹时的高亮：单独一条通道，不与播放的 playingIndex 抢。 */
-  const [followHighlight, setFollowHighlight] = useState<number | null>(null);
 
   /**
    * 保存曲谱。
@@ -2167,6 +2185,21 @@ export function ScoreWorkbench() {
              * 因为它审的就是上面这张谱；空谱时面板自己不渲染。
              * 不进 #score-area——检查结论不是谱面内容，不该被导出截图带走。
              */}
+            {/*
+             * 跟弹动态谱：琴面弦徽 + 当前指法 + 简谱/减字条同步高亮，
+             * 速度与演奏控制台共用 bpm。不进 #score-area。
+             */}
+            <FollowScorePanel
+              notes={score}
+              bpm={bpm}
+              onBpmChange={setBpm}
+              beatsPerBar={beatsPerBar}
+              playingIndex={playingIndex ?? followHighlight}
+              isPlaying={isPlaying}
+              onPlay={handlePlay}
+              onStop={handleStop}
+              wasmReady={wasmState === "ready"}
+            />
             <MelodyHuifenPanel
               notes={score}
               tuning={tuning}
@@ -2182,6 +2215,7 @@ export function ScoreWorkbench() {
               tuningId={tuning}
               beatsPerBar={beatsPerBar}
               wasmReady={wasmState === "ready"}
+              playingIndex={playingIndex ?? followHighlight}
             />
             {/*
              * 谱面批注：打谱体悟挂谱字，key 按曲名切本地保存桶。
