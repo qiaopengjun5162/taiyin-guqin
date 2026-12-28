@@ -262,6 +262,11 @@ export async function measureMobile(browser, url) {
     locale: "zh-CN",
   });
   try {
+    // 预置引导完成标记：本闸门量录入路径，首次引导层会拦截点击
+    // （引导本身由 guided-tour 单测覆盖）。
+    await context.addInitScript(() => {
+      try { localStorage.setItem("taiyin-tour-done", "1"); } catch {}
+    });
     const page = await context.newPage();
     await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
     await page.waitForSelector("#keyboard-area input", { timeout: 30_000 });

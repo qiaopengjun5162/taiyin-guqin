@@ -118,7 +118,7 @@ describe("ScoreView", () => {
       const onRemove = vi.fn();
       const notes = [makeNote({ id: "a" })];
       const { container } = render(
-        <ScoreView notes={notes} onEdit={onEdit} onRemove={onRemove} />,
+        <ScoreView notes={notes} onEdit={onEdit} onRemove={onRemove} editingIndex={0} />,
       );
       const column = noteColumns(container)[0];
       const deleteBtn = column.querySelector("button");
@@ -134,7 +134,7 @@ describe("ScoreView", () => {
       const onRemove = vi.fn();
       const notes = [makeNote({ id: "test-id" })];
       const { container } = render(
-        <ScoreView notes={notes} onRemove={onRemove} />,
+        <ScoreView notes={notes} onRemove={onRemove} editingIndex={0} />,
       );
       const column = noteColumns(container)[0];
       const deleteBtn = column.querySelector("button");

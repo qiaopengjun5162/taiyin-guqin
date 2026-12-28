@@ -7,7 +7,7 @@
  * 1440×900 投屏下卡片下方留 500px 空白，看起来像没做完的草稿。
  * jsdom 量不到布局，所以这里钉住**产生该布局的类名组合**：
  * 内容区必须是 flex 列 + justify-center（短页居中），同时保留 flex-1
- * 与 pb-16（长页自然撑开、不被裁切）。删掉任一处这条测试会红。
+ * 与 pb-20（长页自然撑开、不被裁切）。删掉任一处这条测试会红。
  */
 import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
@@ -41,7 +41,7 @@ describe("FeatureShell · 功能页外壳版式", () => {
     expect(cls).toContain("justify-center");
     // 长页保护：占满剩余高度 + 底部留白，不裁切
     expect(cls).toContain("flex-1");
-    expect(cls).toContain("pb-16");
+    expect(cls).toContain("pb-20");
     // 单列限宽不能被改成多列
     expect(cls).toContain("max-w-4xl");
     expect(cls).not.toMatch(/grid-cols-2/);

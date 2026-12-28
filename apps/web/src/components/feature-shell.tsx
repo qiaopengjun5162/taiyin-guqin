@@ -91,17 +91,21 @@ export function FeatureShell({
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 pb-16 pt-8 sm:px-6"
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 pb-20 pt-12 sm:px-6 sm:pt-16"
       >
         <header
           ref={headerRef}
-          className="ty-reveal mb-6"
+          className="ty-reveal mb-8"
           style={{ "--ty-reveal-delay": "0ms" } as CSSProperties}
         >
-          <h1 className="font-serif text-2xl font-bold tracking-[0.08em] text-[#f3e9d6]">
+          <p aria-hidden className="mb-4 flex items-center gap-3 text-[11px] font-semibold tracking-[0.42em] text-[var(--gold)]">
+            太音
+            <span className="h-px w-14 bg-gradient-to-r from-[rgba(201,169,110,0.7)] to-transparent" />
+          </p>
+          <h1 className="font-serif text-[clamp(28px,5vw,40px)] font-bold leading-tight tracking-[0.14em] text-[#f7f1e3]">
             {heading}
           </h1>
-          <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-stone-400">{sub}</p>
+          <p className="mt-3 max-w-2xl text-[14.5px] leading-relaxed tracking-wider text-[rgba(232,217,184,0.78)]">{sub}</p>
           {status ? (
             <div className="mt-3">
               <FeatureStatusBadge status={status} />
@@ -122,13 +126,13 @@ export function FeatureShell({
          */}
         <div
           ref={cardRef}
-          className="ty-reveal rounded-xl border border-amber-700/25 bg-[var(--paper)] px-5 py-6 shadow-xl shadow-black/30 sm:px-8 sm:py-7"
+          className="ty-reveal ty-panel ty-paper overflow-hidden rounded-[1.75rem] border border-amber-700/25 bg-[var(--paper)] px-5 py-7 sm:px-9 sm:py-9"
           style={{ "--ty-reveal-delay": "90ms" } as CSSProperties}
         >
           {children}
         </div>
       </main>
-      <footer className="no-print border-t border-amber-700/15 px-4 py-6">
+      <footer className="no-print border-t border-[rgba(201,169,110,0.16)] px-4 py-10">
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3">
           <SiteMapFooter />
           <a

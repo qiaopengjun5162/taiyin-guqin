@@ -140,7 +140,7 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.queryByLabelText("停止播放")).toBeNull();
   });
 
-  it("空谱的引导：一张只读样品 + 两个动作，只有一处，载入后收起", async () => {
+  it("空谱的引导：全屏 hero 单主按钮 + 一张只读样品，载入后收起", async () => {
     /*
      * 2026-11-29：引导从「谱面上方一张独立卡 + 谱面里又一组示例按钮」
      * 合并进**纸面本身**——同一功能两份入口，正是首屏很吵的来源。
@@ -164,7 +164,10 @@ describe("Home（主页面冒烟）", () => {
     expect(screen.queryByRole("region", { name: "开始使用" })).toBeNull();
 
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "开始打谱" })).toBeTruthy();
+    // 「开始打谱」只在全屏 hero 里出现一次（单主按钮），纸面上不再重复
+    const startButtons = screen.getAllByRole("button", { name: "开始打谱" });
+    expect(startButtons).toHaveLength(1);
+    expect(startButtons[0].closest(".ty-hero")).not.toBeNull();
     // 深入说明折起来，不占首屏
     expect(screen.getByText("第一次用？看这几行")).toBeTruthy();
     // 录入引导指向可见的录入框；部件点选默认折叠，必须把「展开」说出来，

@@ -120,7 +120,7 @@ function ChoiceGroup({
             aria-pressed={active === item}
             aria-label={`${label} · ${item}`}
             onClick={() => onSelect(item)}
-            className={`px-3 py-1.5 text-sm rounded border transition-all duration-150 active:scale-95 ${
+            className={`px-3 py-1.5 text-sm rounded-lg border transition-all duration-150 active:scale-95 ${
               active === item
                 ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
                 : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
@@ -381,7 +381,7 @@ export function ImeKeyboard({
       <details
         ref={detailsRef}
         open={Boolean(initialNote)}
-        className="w-full rounded border border-stone-700/15 bg-stone-700/[0.03]"
+        className="w-full rounded-2xl border border-stone-700/15 bg-stone-700/[0.03]"
       >
         <summary className="cursor-pointer select-none px-3 py-2.5 text-[11px] tracking-[0.15em] text-stone-500">
           按部件点选 · 或改这一音的音色 / 徽分 / 时值
@@ -431,7 +431,7 @@ export function ImeKeyboard({
                               : option.value,
                         })
                       }
-                      className={`px-2.5 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                      className={`px-2.5 py-1.5 text-xs rounded-lg border transition-all duration-150 active:scale-95 ${
                         meta.jianpuOctave === option.value
                           ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
                           : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
@@ -450,7 +450,7 @@ export function ImeKeyboard({
                   type="button"
                   aria-pressed={meta.jianpuDot}
                   onClick={() => syncField({ jianpuDot: !meta.jianpuDot })}
-                  className={`px-3 py-1.5 text-xs rounded border transition-all duration-150 active:scale-95 ${
+                  className={`px-3 py-1.5 text-xs rounded-lg border transition-all duration-150 active:scale-95 ${
                     meta.jianpuDot
                       ? "border-amber-800/70 bg-amber-700 text-amber-50 shadow-sm"
                       : "border-stone-300/50 text-stone-700 hover:border-amber-600/30 hover:bg-amber-50 hover:text-stone-900"
@@ -483,7 +483,7 @@ export function ImeKeyboard({
             <button
               type="button"
               onClick={handleReset}
-              className="flex-1 px-4 py-2.5 text-sm rounded border border-amber-700/30 text-stone-600 hover:bg-amber-700/10 hover:text-stone-800 transition-all duration-200 active:scale-[0.98]"
+              className="flex-1 px-4 py-2.5 text-sm rounded-lg border border-amber-700/30 text-stone-600 hover:bg-amber-700/10 hover:text-stone-800 transition-all duration-200 active:scale-[0.98]"
             >
               重置
             </button>
@@ -496,7 +496,7 @@ export function ImeKeyboard({
                   ? "还缺部件：把音色、左手指法、右手指法、弦序选齐才能确认"
                   : "把这个减字放进乐谱"
               }
-              className="flex-1 px-4 py-2.5 text-sm rounded bg-stone-800 text-amber-50 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-stone-700 active:scale-[0.98] transition-all duration-200"
+              className="ty-cta-primary flex-1 px-4 py-2.5 text-sm rounded-full disabled:opacity-30 disabled:cursor-not-allowed active:scale-[0.98] transition-all duration-200"
             >
               {confirmLabel}
             </button>

@@ -279,9 +279,10 @@ describe("单功能页：一个页面只做一件事", () => {
 
   it("主页不再挂五个工具面板，标题大纲只剩打谱相关三块", () => {
     render(<Home />);
+    // 注：琴面（qin-board）不在此列——PR#51 起它以「琴面联动」折叠
+    // 长在录入卡里，是打谱主路径的一部分，不是夹带的工具面板。
     for (const testid of [
       "recognizer-single",
-      "qin-board",
       "tuner",
       "practice",
       "recorder",

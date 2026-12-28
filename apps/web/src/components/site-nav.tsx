@@ -154,11 +154,11 @@ export function SiteNav() {
   }, [pathname]);
 
   return (
-    <header className="ty-nav-shell no-print sticky top-0 z-40 border-b border-amber-700/20 bg-[#141312]/85 backdrop-blur-md">
+    <header className="ty-nav-shell no-print sticky top-0 z-40 border-b border-[rgba(201,169,110,0.16)] bg-[rgba(11,9,8,0.72)] backdrop-blur-xl">
       <nav
         ref={navRef}
         aria-label={t("nav.aria")}
-        className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-3 sm:px-5"
+        className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-8"
       >
         <Link
           href="/"
@@ -166,7 +166,7 @@ export function SiteNav() {
           aria-label={t("nav.brandHome")}
         >
           <span className="ty-seal shrink-0 whitespace-nowrap !h-8 !w-8 !border-2 !text-[12px]">太音</span>
-          <span className="hidden text-[14px] font-bold tracking-[0.14em] text-[#f3e9d6] sm:block">
+          <span className="hidden font-serif text-[15px] font-bold tracking-[0.34em] text-[#f3e9d6] sm:block">
             {t("nav.brandSuffix")}
           </span>
         </Link>
@@ -179,16 +179,16 @@ export function SiteNav() {
                 <summary
                   aria-current={active ? "true" : undefined}
                   data-active={active ? "true" : undefined}
-                  className={`ty-nav-pill flex cursor-pointer list-none items-center rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
+                  className={`ty-nav-pill flex cursor-pointer list-none items-center rounded-full px-3 py-2 text-[13.5px] tracking-[0.22em] transition-colors sm:px-3.5 ${
                     active
                       ? "text-amber-100"
-                      : "text-amber-200/60 hover:bg-white/5 hover:text-amber-100"
+                      : "text-[rgba(232,217,184,0.72)] hover:bg-[rgba(201,169,110,0.1)] hover:text-amber-50"
                   }`}
                 >
                   {t(group.label)}
                 </summary>
                 <div
-                  className={`absolute top-full mt-1.5 w-56 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60 ${
+                  className={`absolute top-full mt-2 w-60 overflow-hidden rounded-2xl border border-[rgba(201,169,110,0.28)] bg-[rgba(23,16,11,0.94)] p-1.5 shadow-2xl shadow-black/70 backdrop-blur-xl ${
                     group.align === "right" ? "right-0" : "left-0"
                   }`}
                 >
@@ -199,8 +199,8 @@ export function SiteNav() {
                         key={item.href}
                         href={item.href}
                         aria-current={current ? "page" : undefined}
-                        className={`block rounded-md px-3 py-2 transition-colors ${
-                          current ? "bg-amber-800/30" : "hover:bg-white/5"
+                        className={`block rounded-xl px-3.5 py-2.5 transition-colors ${
+                          current ? "bg-[rgba(201,169,110,0.16)]" : "hover:bg-[rgba(201,169,110,0.08)]"
                         }`}
                       >
                         <span
@@ -224,10 +224,10 @@ export function SiteNav() {
             href={DIRECT_LINK.href}
             aria-current={pathname === DIRECT_LINK.href ? "page" : undefined}
             data-active={pathname === DIRECT_LINK.href ? "true" : undefined}
-            className={`ty-nav-pill rounded-md px-2.5 py-2 text-[14px] tracking-wider transition-colors sm:px-3 ${
+            className={`ty-nav-pill rounded-full px-3 py-2 text-[13.5px] tracking-[0.22em] transition-colors sm:px-3.5 ${
               pathname === DIRECT_LINK.href
                 ? "text-amber-100"
-                : "text-amber-200/60 hover:bg-white/5 hover:text-amber-100"
+                : "text-[rgba(232,217,184,0.72)] hover:bg-[rgba(201,169,110,0.1)] hover:text-amber-50"
             }`}
           >
             {t(DIRECT_LINK.label)}

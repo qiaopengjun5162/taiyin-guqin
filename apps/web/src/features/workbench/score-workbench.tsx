@@ -181,6 +181,140 @@ const META_PROSE_MAX = 2000;
  */
 const DEMO_SCORE = findExampleScore("canghaixiaoxiao");
 
+
+/**
+ * Hero 里的那床琴（纯装饰，aria-hidden）。
+ *
+ * 不是插画，是按实物比例画的：琴式轮廓（琴首宽、腰部收、琴尾窄）、
+ * 七根弦、十三枚金徽。徽位不是等距排的——徽是弦长的分数点
+ * （七徽在弦长正中，其余按 1/8、1/6、1/5… 对称分布），
+ * 等距排一眼就是假的，懂琴的人第一眼就看得出。
+ * 漆面是栗壳色渐变 + 蛇腹断纹细线，琴首一排玉轸。
+ * 参考故宫唐琴九霄环佩 / 大圣遗音的浑厚古朴，不描摹任何一件具体文物。
+ */
+const HUI_FRACTIONS = [
+  1 / 8, 1 / 6, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3, 3 / 4, 4 / 5,
+  5 / 6, 7 / 8,
+] as const;
+
+/** 蛇腹断纹：确定性伪随机短折线，裁在琴身轮廓内。种子固定，每次渲染同一张脸。 */
+const CRACKLE = Array.from({ length: 110 }, (_, i) => {
+  const seed = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  const rand = (n: number) => {
+    const v = Math.sin(seed + n * 74.7) * 24634.6345;
+    return v - Math.floor(v);
+  };
+  const x = 60 + rand(1) * 1080;
+  const y = 92 + rand(2) * 116;
+  const len = 9 + rand(3) * 22;
+  const ang = rand(4) * Math.PI;
+  const mx = x + Math.cos(ang) * len * 0.55;
+  const my = y + Math.sin(ang) * len * 0.55 + (rand(5) - 0.5) * 7;
+  const ex = x + Math.cos(ang) * len;
+  const ey = y + Math.sin(ang) * len + (rand(6) - 0.5) * 9;
+  return `M${x.toFixed(1)},${y.toFixed(1)} L${mx.toFixed(1)},${my.toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`;
+});
+
+function HeroQin() {
+  const body =
+    "M64,116 C190,90 370,82 570,86 C770,90 905,68 1032,76 C1122,82 1162,110 1162,150 " +
+    "C1162,190 1122,218 1032,224 C905,232 770,210 570,214 C370,218 190,210 64,184 " +
+    "C42,178 32,166 32,150 C32,134 42,122 64,116 Z";
+  return (
+    <svg
+      className="ty-hero-qin"
+      viewBox="0 0 1200 300"
+      aria-hidden
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id="ty-lacquer" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6b4426" />
+          <stop offset="38%" stopColor="#4a2c1a" />
+          <stop offset="72%" stopColor="#2c1a10" />
+          <stop offset="100%" stopColor="#3d2515" />
+        </linearGradient>
+        <linearGradient id="ty-string" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#c9a96e" stopOpacity="0.25" />
+          <stop offset="18%" stopColor="#e8cf9f" stopOpacity="0.95" />
+          <stop offset="82%" stopColor="#e8cf9f" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#c9a96e" stopOpacity="0.3" />
+        </linearGradient>
+        <radialGradient id="ty-hui" cx="0.38" cy="0.34" r="0.85">
+          <stop offset="0%" stopColor="#f7ead0" />
+          <stop offset="55%" stopColor="#d9b877" />
+          <stop offset="100%" stopColor="#8a6428" />
+        </radialGradient>
+        <clipPath id="ty-qin-body">
+          <path d={body} />
+        </clipPath>
+      </defs>
+      {/* 琴身：栗壳漆 + 金线轮廓 */}
+      <path d={body} fill="url(#ty-lacquer)" stroke="rgba(224,188,122,0.9)" strokeWidth="1.8" />
+      <g clipPath="url(#ty-qin-body)">
+        {/* 蛇腹断纹 */}
+        <path
+          d={CRACKLE.join(" ")}
+          fill="none"
+          stroke="rgba(240,220,180,0.3)"
+          strokeWidth="0.8"
+        />
+        {/* 漆面高光：一道斜落的暖光 */}
+        <ellipse cx="600" cy="96" rx="560" ry="46" fill="rgba(245,239,230,0.13)" />
+        {/* 内轮廓线：雕版式的第二道边 */}
+        <path
+          d="M76,124 C200,100 375,92 570,96 C765,100 900,79 1026,87 C1106,92 1144,116 1144,150 C1144,184 1106,208 1026,213 C900,221 765,200 570,204 C375,208 200,200 76,176 C56,171 48,162 48,150 C48,138 56,129 76,124 Z"
+          fill="none"
+          stroke="rgba(224,188,122,0.45)"
+          strokeWidth="1"
+        />
+      </g>
+      {/* 七弦：琴尾收窄、琴首张开，弦粗自一弦向七弦渐细 */}
+      {Array.from({ length: 7 }, (_, i) => {
+        const yHead = 108 + i * 14;
+        const yTail = 122 + i * 9.4;
+        return (
+          <line
+            key={i}
+            x1="72"
+            y1={yTail}
+            x2="1128"
+            y2={yHead}
+            stroke="url(#ty-string)"
+            strokeWidth={2 - i * 0.18}
+          />
+        );
+      })}
+      {/* 十三金徽：沿一弦外侧，按弦长分数落点 */}
+      {HUI_FRACTIONS.map((f, i) => (
+        <circle
+          key={i}
+          cx={1128 - f * (1128 - 96)}
+          cy={94}
+          r={i === 6 ? 6 : 4.6}
+          fill="url(#ty-hui)"
+          stroke="rgba(28,19,10,0.55)"
+          strokeWidth="0.7"
+        />
+      ))}
+      {/* 岳山：琴首一道横木，弦从这里起算 */}
+      <rect x="1096" y="100" width="7" height="100" rx="3.5" fill="rgba(232,207,159,0.75)" />
+      {/* 玉轸：琴首外侧七枚米白小轸 */}
+      {Array.from({ length: 7 }, (_, i) => (
+        <circle
+          key={i}
+          cx="1146"
+          cy={112 + i * 12.6}
+          r="3.6"
+          fill="#efe6d2"
+          stroke="rgba(201,169,110,0.7)"
+          strokeWidth="0.7"
+        />
+      ))}
+    </svg>
+  );
+}
+
 export function ScoreWorkbench() {
   /*
    * 订阅 WASM 就绪状态，用来**门控导出**。
@@ -1523,6 +1657,38 @@ export function ScoreWorkbench() {
       <div className="flex min-h-dvh flex-col">
         <SiteNav />
         {/*
+         * 首屏全屏沉浸（2026-12-28 大改版）：一床唐琴质感的琴横在下部，
+         * 月轮、竖排题跋、衬线大标题、单个主按钮。功能再好，第一眼
+         * 不进来就没有用——所以 hero 不再是限宽容器里的一张卡片，
+         * 而是整屏。工作台在下面，点「开始打谱」直达录入区。
+         */}
+        <header className="ty-hero no-print">
+          <div className="ty-hero-moon" aria-hidden />
+          <p className="ty-hero-inscription ty-hero-inscription-left" aria-hidden>
+            栗壳漆 · 蛇腹断 · 金徽玉轸
+          </p>
+          <p className="ty-hero-inscription ty-hero-inscription-right" aria-hidden>
+            九霄环佩 · 大圣遗音
+          </p>
+          <p className="ty-hero-eyebrow">TAIYIN · GUQIN NOTATION STUDIO</p>
+          <h1 className="ty-hero-title">太音 · 古琴打谱</h1>
+          <p className="ty-hero-sub">把看不懂的老谱，变成能弹的曲子</p>
+          <p className="ty-hero-note">
+            减字输入 · 打完能听 · 离线分享 · 记谱正确性可证明
+          </p>
+          <div className="ty-hero-cta">
+            <button
+              type="button"
+              onClick={jumpToKeyboard}
+              className="ty-cta-primary min-h-[54px] rounded-full px-12 text-[16px]"
+            >
+              开始打谱
+            </button>
+          </div>
+          <div className="ty-hero-scroll" aria-hidden />
+          <HeroQin />
+        </header>
+        {/*
          * 宽度必须容得下「谱面行宽」的最大档。
          *
          * 2026-11-29 实测到一个静默失效：`main` 写死 `max-w-3xl`（768px），
@@ -1538,38 +1704,21 @@ export function ScoreWorkbench() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full min-w-0 flex-1 px-4 pb-16 pt-6 sm:px-6"
+          className="mx-auto w-full min-w-0 flex-1 px-4 pb-24 pt-14 sm:px-6 sm:pt-20"
           style={{
             maxWidth: `min(80rem, ${WIDTH_MAX_REM[layoutPref.width]}rem + 3rem)`,
           }}
         >
-          {/*
-           * 页面主标题。品牌顶栏是导航，不是标题——它每个页面都一样，
-           * 读屏与 SEO 需要一个说明「这一页是什么」的 h1。
-           *
-           * # 为什么这里只剩两行（2026-12-03）
-           *
-           * 之前 H1 下面还有一段 56 字的解释：「古琴一个音在琴上有多处落点……
-           * 所以古琴谱记的不是音高，是动作。」那句话是对的，位置是错的——
-           * 它讲的那件事，右下 200px 处的减字标本正用一个字 + 四行标注在讲。
-           * 文字先解释一遍、图再解释一遍，读者两边的注意力各付一次。
-           *
-           * 现在把它移到标本上方、贴着那张图说（见空谱引导）。首屏只留
-           * 名字与一句话——对标站的首屏都是这样：udywang 首屏是三组词，
-           * 古琴大师首屏是一句「静下心，听懂一张琴」。首屏不是摘要，是门。
-           */}
-          <header className="ty-hero mb-6">
-            <div className="ty-hero-moon" aria-hidden />
-            <div className="ty-hero-qin" aria-hidden>
-              {Array.from({ length: 13 }, (_, i) => (
-                <i key={i} className="ty-hero-hui" style={{ left: `${8 + i * 7}%` }} />
-              ))}
-            </div>
-            <p className="ty-hero-eyebrow">TAIYIN · GUQIN NOTATION STUDIO</p>
-            <h1 className="ty-hero-title">太音 · 古琴打谱</h1>
-            <p className="ty-hero-sub">把看不懂的老谱，变成能弹的曲子</p>
-            <p className="ty-hero-note">减字输入 · 打完能听 · 离线分享 · 记谱正确性可证明</p>
-          </header>
+          <div className="ty-section-head">
+            <span className="ty-section-no" aria-hidden>
+              壹
+            </span>
+            <h2>曲谱</h2>
+            <span className="ty-section-rule" aria-hidden />
+            <span className="ty-section-en" aria-hidden>
+              SCORE
+            </span>
+          </div>
           {/*
            * ── 首屏：一句话 + 两个按钮（2026-11-18 按「一句话原则」重写） ──
            *
@@ -1630,7 +1779,6 @@ export function ScoreWorkbench() {
             </div>
           )}
 
-          <h2 className="sr-only">曲谱</h2>
           {/*
            * 一张纸 = 谱面 + 谱下工具。
            *
@@ -1649,7 +1797,7 @@ export function ScoreWorkbench() {
            * 压制方式见下方 inner div 的注释，别把 id 挪到外层。
            */}
           <div
-            className="ty-panel mt-6 w-full overflow-hidden rounded-2xl border border-amber-700/25 bg-[var(--paper)]/95 shadow-xl shadow-black/30"
+            className="ty-panel ty-paper w-full overflow-hidden rounded-[1.75rem] border border-amber-700/25 bg-[var(--paper)]/95"
             style={{ maxWidth: `${WIDTH_MAX_REM[layoutPref.width]}rem` }}
           >
             {score.length > 0 && (
@@ -1893,20 +2041,13 @@ export function ScoreWorkbench() {
                 {/*
                  * 两个按钮在手机上并排：竖着排要多吃 54px，而这两个字都短
                  */}
-                <div className="mx-auto mt-4 flex max-w-md flex-row gap-2 border-t border-stone-200/80 pt-4">
+                <div className="mx-auto mt-5 flex max-w-sm flex-row border-t border-stone-200/80 pt-5">
                   <button
                     type="button"
                     onClick={handleListenExample}
-                    className="ty-cta-primary min-h-[48px] flex-1 rounded-full px-4 text-[15px] tracking-[0.14em]"
+                    className="ty-cta-primary min-h-[50px] flex-1 rounded-full px-4 text-[15px]"
                   >
                     先听一首
-                  </button>
-                  <button
-                    type="button"
-                    onClick={jumpToKeyboard}
-                    className="ty-cta-ghost min-h-[48px] flex-1 rounded-full px-4 text-[15px] tracking-[0.14em]"
-                  >
-                    开始打谱
                   </button>
                 </div>
 
@@ -2022,16 +2163,25 @@ export function ScoreWorkbench() {
           两个入口同重量，正是「一页塞满功能」的来源。敲单字的能力仍在键盘区，
           需要图 / 矢量直接用工具栏的导出按钮，不必再放一张引导卡。 */}
 
-          <h2 className="sr-only">录入减字</h2>
+          <div className="ty-section-head mt-14 sm:mt-20">
+            <span className="ty-section-no" aria-hidden>
+              贰
+            </span>
+            <h2>录入减字</h2>
+            <span className="ty-section-rule" aria-hidden />
+            <span className="ty-section-en" aria-hidden>
+              INPUT
+            </span>
+          </div>
           {/* ── 主卡片 —— 宣纸质感 ── */}
           <div
             id="keyboard-area"
-            className="no-print mt-5 w-full rounded-2xl border border-amber-700/20 bg-[var(--paper)]/95 shadow-xl shadow-black/30 ty-panel"
+            className="no-print ty-panel ty-paper w-full overflow-hidden rounded-[1.75rem] border border-amber-700/20 bg-[var(--paper)]/95"
           >
             {/* 卡片顶部装饰线（朱砂色） */}
             <div className="ty-panel-accent" />
 
-            <div className="p-5">
+            <div className="p-5 sm:p-7">
               {editingIndex !== null && (
                 <div className="mb-3">
                   <div className="flex items-center justify-between">
@@ -2222,17 +2372,25 @@ export function ScoreWorkbench() {
              * 一行，需要调的时候再展开。`<details>` 而不是自绘折叠：键盘与读屏
              * 的展开语义浏览器已经处理好。
              */}
+            <div className="ty-section-head mt-14 sm:mt-20">
+              <span className="ty-section-no" aria-hidden>
+                叁
+              </span>
+              <h2>演奏控制台</h2>
+              <span className="ty-section-rule" aria-hidden />
+              <span className="ty-section-en" aria-hidden>
+                PLAY
+              </span>
+            </div>
             <div
               id="sec-console"
-              className="ty-panel no-print mt-4 w-full px-3 py-2"
+              className="ty-card-dark no-print w-full px-5 py-5 sm:px-7"
             >
               {/*
                * 「演奏控制台 / 速度 · 节拍 · 定弦 · 基准音」两行标题每屏每屏交一次税，
                * 而它说的是右边那些控件自己会说的话（2026-12-03 收成一条播放条）。
                * 标题保留 `sr-only`：页面大纲与 `page-panels` 要按名字找得到它。
                */}
-              <h2 className="sr-only">演奏控制台</h2>
-
               {/* ── 播放 / 节拍：高频操作常驻；当前状态用一行读数回报 ── */}
               <div className="no-print flex flex-wrap items-center gap-2">
                 <button
@@ -2244,7 +2402,7 @@ export function ScoreWorkbench() {
                       ? "先敲一个音，或点上方「先听一首」载入示例曲，才能播放"
                       : "空格键播放 / 停止"
                   }
-                  className="min-h-[44px] rounded-lg bg-amber-800 px-5 text-[14px] tracking-[0.1em] text-amber-50 transition-colors hover:bg-amber-900 disabled:opacity-40"
+                  className="ty-cta-primary min-h-[46px] rounded-full px-7 text-[14px] disabled:opacity-40"
                 >
                   {isPlaying ? "■ 停止" : "▶ 播放"}
                 </button>
@@ -2273,6 +2431,7 @@ export function ScoreWorkbench() {
               {/* ── 拍点高亮（节拍器/联动播放时显示，重拍为朱砂色） ── */}
               {metronomeRunning && (
                 <div
+                  data-beat-dots
                   className="no-print mb-2 flex w-full items-center justify-start gap-2"
                   aria-hidden
                 >
@@ -2495,7 +2654,7 @@ export function ScoreWorkbench() {
              */}
             <details
               id="sec-practice"
-              className="no-print mt-4 w-full rounded-xl border border-amber-700/20 bg-[#1b1a18]/80 px-4 py-3"
+              className="ty-card-dark no-print mt-6 w-full px-5 py-5 sm:px-7"
             >
               <summary className="flex cursor-pointer list-none items-center gap-2">
                 <h2 className="ty-section-title">慢练与跟弹</h2>

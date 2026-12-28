@@ -158,7 +158,11 @@ const analyze = () => {
     if (cs.display === "none" || cs.visibility === "hidden" || r.width <= 0 || r.height <= 0) continue;
     if (srOnly(el)) continue;
     const bg = effBg(el);
-    let fg = toRgb(cs.color, bg);
+    // SVG <text> 的字色在 fill 里，不在 color 里：琴面徽位字 fill 是深棕、
+    // color 继承的是米纸色，按 color 算会得出 1.0:1 的假红（2026-12-28 实测）。
+    const fgCss =
+      el.closest("svg") && cs.fill && cs.fill !== "none" ? cs.fill : cs.color;
+    let fg = toRgb(fgCss, bg);
     const op = opacityProduct(el);
     if (op < 1) fg = fg.map((v, i) => v * op + bg[i] * (1 - op));
     texts.push({
