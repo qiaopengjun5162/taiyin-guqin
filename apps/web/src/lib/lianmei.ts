@@ -20,6 +20,8 @@
  */
 
 import type { LianmeiKind, NoteColumn } from "./types";
+import { jianziToFrequency } from "./jianzi-pitch";
+import { parseStringNumber, type TuningId } from "./tuning";
 import { getWasmSync, isWasmReady } from "./taiyin-wasm";
 
 export interface LianmeiOption {
@@ -259,6 +261,86 @@ export function lianmeiRelation(
     return "不合";
   }
   return parsed.relation ?? "不合";
+}
+
+/** 一条联袂候选：形状对上了，但成不成组由琴人确认（核心只给候选）。 */
+export interface LianmeiCandidate {
+  kind: LianmeiKind;
+  headIndex: number;
+  memberIndexes: number[];
+  /** 组首与末音的频率关系（同度 / 八度）。 */
+  relation: LianmeiRelation;
+  /** 置信度：「高」= 形状很难由普通旋律偶然凑出；「中」= 旋律也能解释。 */
+  confidence: string;
+  /** 人话理由，逐条说清判据，供确认 UI 直接展示。 */
+  reason: string;
+}
+
+/**
+ * 扫描当前谱面，给出联袂候选（不修改谱面、不成组）。
+ *
+ * 判据全在核心 `detect_lianmei_candidates`（PR #64）：放合 / 应合 /
+ * 分开三音型优先，同声两音型兜底；已成组、泛音、音高算不出的音
+ * 不参与。这里只打包：音色与弦序原样透传，频率按当前定弦经核心
+ * 音高层算好再送（`jianziToFrequency` 本身也是 WASM 薄壳）。
+ *
+ * 与编辑路径上的 `normalizeLianmei` 不同，这里**抛错**而不是静默
+ * 降级：调用方是确认面板，用户正盯着它等结论——引擎未就绪或提交态
+ * .wasm 产物缺这个导出时，必须明说「算不了」，不能假装「没有候选」。
+ */
+export function detectLianmeiCandidates(
+  notes: NoteColumn[],
+  ctx: { tuning?: TuningId; concertPitch?: number } = {},
+): LianmeiCandidate[] {
+  if (!isWasmReady()) {
+    throw new Error("联袂候选识别核心还没加载好，请稍候重试");
+  }
+  const fn = (
+    getWasmSync() as unknown as Record<string, unknown>
+  ).detect_lianmei_candidates;
+  if (typeof fn !== "function") {
+    // 提交态 .wasm 产物比源码旧时的诚实降级（同 formatAlignedRows）。
+    throw new Error(
+      "当前核心产物缺少 detect_lianmei_candidates 导出（.wasm 产物比源码旧，需重建 WASM 后刷新）",
+    );
+  }
+  const payload = {
+    notes: notes.map((n) => ({
+      id: n.id,
+      toneType: n.jianzi.toneType ?? "",
+      stringNumber: parseStringNumber(n.jianzi.stringNumber),
+      freq: jianziToFrequency(n.jianzi, ctx),
+      alreadyLinked: n.lianmei !== undefined,
+    })),
+  };
+  const raw = (fn as (input: string) => string)(JSON.stringify(payload));
+  const parsed = JSON.parse(raw) as {
+    error?: string;
+    candidates?: LianmeiCandidate[];
+  };
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed.candidates ?? [];
+}
+
+/**
+ * 用户确认一条候选后成组：走既有 `linkLianmei`，不新造第二套模型。
+ *
+ * 成员数取候选的 `memberIndexes.length`——三音型（放合/应合/分开）
+ * 有两个成员，只按默认的一员成组会把第三音晾在组外。成组后顺手
+ * 归一化，清掉被这次成组拆散的旧组残留标记。
+ */
+export function confirmLianmeiCandidate(
+  notes: NoteColumn[],
+  candidate: LianmeiCandidate,
+): NoteColumn[] {
+  return normalizeLianmei(
+    linkLianmei(
+      notes,
+      candidate.headIndex,
+      candidate.kind,
+      candidate.memberIndexes.length,
+    ),
+  );
 }
 
 /** 该关系是否符合这种联袂指法的要求。 */

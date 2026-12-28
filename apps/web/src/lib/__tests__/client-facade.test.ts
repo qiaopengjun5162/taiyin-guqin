@@ -48,6 +48,8 @@ const PROMISED = [
   "getJianziDictionary",
   "normalizeLianmei",
   "lianmeiRelation",
+  "detectLianmeiCandidates",
+  "confirmLianmeiCandidate",
   "parseRapidInput",
   "getRapidSlots",
   // 断网降级

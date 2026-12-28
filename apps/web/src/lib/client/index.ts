@@ -142,7 +142,7 @@ export {
 } from "@/lib/taiyin-wasm";
 
 // ──────────────────────────────────────────────
-// 联袂指法（成组 / 解组 / 音程判定）
+// 联袂指法（成组 / 解组 / 音程判定 / 导入候选识别与确认）
 // ──────────────────────────────────────────────
 export {
   LIANMEI_OPTIONS,
@@ -153,9 +153,12 @@ export {
   lianmeiRoleAt,
   lianmeiRelation,
   relationFits,
+  detectLianmeiCandidates,
+  confirmLianmeiCandidate,
   type LianmeiOption,
   type LianmeiGroup,
   type LianmeiRelation,
+  type LianmeiCandidate,
 } from "@/lib/lianmei";
 
 // ──────────────────────────────────────────────
