@@ -48,6 +48,19 @@ export function SiteMapFooter() {
           {l.label}
         </Link>
       ))}
+      {/*
+       * 外部资源入口（2026-12-28）：中华古籍资源库免费在线阅览，
+       * 琴友查明清琴谱原影像后回太音打谱。只链接、不镜像影像，
+       * 见 docs/ancient-score-resources.md。
+       */}
+      <a
+        href="http://read.nlc.cn/thematDataSearch/toGujiIndex"
+        target="_blank"
+        rel="noreferrer"
+        className="text-[13px] tracking-wider text-stone-500 underline-offset-2 transition-colors hover:text-amber-100 hover:underline"
+      >
+        中华古籍资源库
+      </a>
     </nav>
   );
 }
