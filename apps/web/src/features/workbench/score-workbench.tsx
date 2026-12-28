@@ -2218,6 +2218,7 @@ export function ScoreWorkbench() {
               beatsPerBar={beatsPerBar}
               wasmReady={wasmState === "ready"}
               playingIndex={playingIndex ?? followHighlight}
+              editingIndex={editingIndex}
             />
             {/*
              * 联袂候选确认：导入的谱落到工作台后，形状对得上的联袂
