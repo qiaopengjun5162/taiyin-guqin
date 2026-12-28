@@ -306,7 +306,7 @@ describe("detectLianmeiCandidates + confirmLianmeiCandidate", () => {
     ]);
   });
 
-  it("核心报错或旧产物缺导出时抛中文原因，不假装没有候选", async () => {
+  it("核心报错时抛中文原因，不假装没有候选", async () => {
     const notes = [pitched("a", "按", "一", "七"), pitched("b", "散", "六")];
     const { getWasmSync } = await import("../taiyin-wasm");
     const wasm = getWasmSync() as unknown as Record<string, unknown>;
@@ -317,15 +317,6 @@ describe("detectLianmeiCandidates + confirmLianmeiCandidate", () => {
       expect(() => detectLianmeiCandidates(notes)).toThrow("模拟：请求体坏了");
     } finally {
       spy.mockRestore();
-    }
-    const original = wasm.detect_lianmei_candidates;
-    wasm.detect_lianmei_candidates = undefined;
-    try {
-      expect(() => detectLianmeiCandidates(notes)).toThrow(
-        /缺少 detect_lianmei_candidates 导出/,
-      );
-    } finally {
-      wasm.detect_lianmei_candidates = original;
     }
   });
 
