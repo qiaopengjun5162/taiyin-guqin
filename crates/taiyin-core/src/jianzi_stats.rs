@@ -353,4 +353,96 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(v.as_array().unwrap().len() >= 6);
     }
+
+    #[test]
+    fn test_ratio_sums_to_one_and_counts_total() {
+        let notes = vec![
+            note("散", "勾", "三", None, None),
+            note("散", "挑", "三", None, None),
+            note("按", "勾", "四", Some("大"), Some("九")),
+            note("按", "勾", "四", Some("大"), Some("九")),
+            note("按", "勾", "四", Some("大"), Some("十")),
+        ];
+        let rows = analyze_frequency(notes);
+        assert_eq!(rows.iter().map(|r| r.count).sum::<usize>(), 5);
+        let sum: f64 = rows.iter().map(|r| r.ratio).sum();
+        assert!((sum - 1.0).abs() < 1e-9, "占比之和应为 1，实得 {sum}");
+        assert!(rows.iter().all(|r| (0.0..=1.0).contains(&r.ratio)));
+    }
+
+    #[test]
+    fn test_tie_break_by_id_deterministic() {
+        // 同次数按 id 字典序：输入顺序打乱，输出必须一致（稳定可测）
+        let a = analyze_frequency(vec![
+            note("散", "挑", "三", None, None),
+            note("散", "勾", "三", None, None),
+        ]);
+        let b = analyze_frequency(vec![
+            note("散", "勾", "三", None, None),
+            note("散", "挑", "三", None, None),
+        ]);
+        let ids_a: Vec<&str> = a.iter().map(|r| r.id.as_str()).collect();
+        let ids_b: Vec<&str> = b.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids_a, ids_b);
+        let mut sorted = ids_a.clone();
+        sorted.sort();
+        assert_eq!(ids_a, sorted, "同次数应按 id 字典序");
+    }
+
+    #[test]
+    fn test_variants_sorted_and_deduped() {
+        let notes = vec![
+            note("按", "勾", "四", Some("夕"), Some("九")),
+            note("按", "勹", "四", Some("名"), Some("九")),
+            note("按", "勾", "四", Some("夕"), Some("九")),
+        ];
+        let rows = analyze_frequency(notes);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].left_variants, vec!["名", "夕"]);
+        assert_eq!(rows[0].action_variants, vec!["勹", "勾"]);
+    }
+
+    #[test]
+    fn test_row_preserves_components_and_label() {
+        let mut n = note("按", "勾", "四", Some("大"), Some("九"));
+        n.fen = Some("五".to_string());
+        n.slide = Some("吟".to_string());
+        let rows = analyze_frequency(vec![n]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].tone_type, "按");
+        assert_eq!(rows[0].fen.as_deref(), Some("五"));
+        assert_eq!(rows[0].slide.as_deref(), Some("吟"));
+        assert!(!rows[0].label.is_empty(), "人话读法不应为空");
+    }
+
+    #[test]
+    fn test_variant_groups_no_duplicate_canonical_or_variant() {
+        let groups = variant_groups();
+        let mut canonicals: Vec<&str> = groups.iter().map(|g| g.canonical.as_str()).collect();
+        canonicals.sort();
+        canonicals.dedup();
+        assert_eq!(canonicals.len(), groups.len(), "规范写法不应重复");
+        for g in &groups {
+            assert!(
+                g.variants.len() >= 2,
+                "{} 至少两种写法才叫变体组",
+                g.canonical
+            );
+            let mut vs = g.variants.clone();
+            vs.sort();
+            vs.dedup();
+            assert_eq!(vs.len(), g.variants.len(), "{} 变体内不应重复", g.canonical);
+            assert!(!g.note.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_json_invalid_input_errors_not_panics() {
+        assert!(get_jianzi_frequency_json("not json").is_err());
+        assert!(get_jianzi_frequency_json(r#"{"notes":[{"toneType":1}]}"#).is_err());
+        // 缺 notes 字段按空谱处理，不报错
+        let out = get_jianzi_frequency_json(r#"{"other":true}"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["total"], 0);
+    }
 }
