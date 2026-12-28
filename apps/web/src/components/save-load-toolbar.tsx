@@ -290,9 +290,12 @@ export function SaveLoadToolbar({
             title={
               hasNotes || canShare ? t("toolbar.shareTitle") : "先打一个音，才能复制链接发给琴友"
             }
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-55 disabled:hover:border-stone-300 disabled:hover:text-stone-600"
           >
             {t("toolbar.share")}
+            {!hasNotes && !canShare && (
+              <span className="ml-1 text-[12px]">（先打一个音）</span>
+            )}
           </button>
         )}
 
@@ -321,10 +324,20 @@ export function SaveLoadToolbar({
           <details ref={exportRef} className="relative">
             <summary
               aria-label="导出曲谱"
+              aria-disabled={!hasNotes || undefined}
               title={hasNotes ? undefined : "先打一个音，才能导出曲谱"}
-              className={`flex min-h-[40px] cursor-pointer list-none items-center rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 ${hasNotes ? "" : "opacity-40"}`}
+              onClick={(e) => {
+                // 空谱时不打开全是禁用项的菜单：假可点比禁用更误导
+                if (!hasNotes) e.preventDefault();
+              }}
+              className={`flex min-h-[40px] list-none items-center rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors ${
+                hasNotes
+                  ? "cursor-pointer hover:border-stone-500 hover:text-stone-900"
+                  : "cursor-not-allowed border-dashed opacity-55"
+              }`}
             >
               {t("toolbar.export")}
+              {!hasNotes && <span className="ml-1 text-[12px]">（先打一个音）</span>}
             </summary>
             <div className="absolute right-0 bottom-full z-30 mb-1.5 w-60 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
               {visibleExports.map((it) => {
@@ -341,7 +354,7 @@ export function SaveLoadToolbar({
                     disabled={blocked}
                     aria-label={it.aria}
                     title={enginePending ? t("toolbar.enginePending") : it.hint}
-                    className="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-40"
+                    className="flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <span className="text-[14px] tracking-wider text-amber-200/85">
                       {it.label}

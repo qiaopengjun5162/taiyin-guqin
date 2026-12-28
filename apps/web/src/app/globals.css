@@ -51,32 +51,16 @@ html {
   scroll-padding-top: 72px;
 }
 
-/* ── 墨色渐变背景 + 暗弦纹（七弦） + 岳山意象 ── */
+/* ── 墨色渐变背景 ── */
 body {
-  background:
-    /* 暗弦纹（七条 = 七弦） */
-    repeating-linear-gradient(
-      90deg,
-      transparent 0px,
-      transparent 59px,
-      rgba(139, 131, 120, 0.06) 59px,
-      rgba(139, 131, 120, 0.06) 60px
-    ),
-    /* 岳山意象（左侧竖条） */
-    linear-gradient(
-        90deg,
-        rgba(201, 169, 110, 0.08) 0px,
-        rgba(201, 169, 110, 0.04) 2px,
-        transparent 2px,
-        transparent 100%
-      ),
-    /* 墨色渐变底 */
-    radial-gradient(
-        ellipse 80% 60% at 50% 40%,
-        #2a2825 0%,
-        #1c1b1a 60%,
-        #121110 100%
-      );
+  /* 不再铺贯穿全页的竖弦纹/左侧金线：它们会横切正文与卡片边缘，
+     线上检查实测叠字。弦意象只留在 hero 内部（.ty-hero-qin，已避开文字区）。 */
+  background: radial-gradient(
+    ellipse 80% 60% at 50% 40%,
+    #2a2825 0%,
+    #1c1b1a 60%,
+    #121110 100%
+  );
   color: var(--paper);
   font-family: var(--font-sans);
   min-height: 100dvh;
@@ -295,7 +279,11 @@ body::after {
   box-shadow: 0 0 16px -2px rgba(194, 59, 34, 0.45);
   font-size: 19px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
+  text-indent: 0.04em;
+  white-space: nowrap;
+  flex: none;
+  line-height: 1;
   /* 原用深朱砂 90% 透明度，在墨底只有 2.63:1；换亮朱砂，仍是印章红 */
   color: #e97a60;
   background: rgba(245, 239, 230, 0.04);
@@ -1143,13 +1131,13 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
 }
 .ty-hero-moon {
   position: absolute;
-  width: min(58vw, 430px);
+  width: min(44vw, 320px);
   aspect-ratio: 1;
   border-radius: 50%;
-  right: -12%;
-  top: -55%;
-  background: radial-gradient(circle at 38% 38%, #f7f0df, #e8dfd0 58%, rgba(232, 223, 208, 0) 72%);
-  opacity: 0.9;
+  right: -20%;
+  top: -78%;
+  background: radial-gradient(circle at 38% 38%, rgba(247, 240, 223, 0.85), rgba(232, 223, 208, 0.45) 52%, rgba(232, 223, 208, 0) 70%);
+  opacity: 0.5;
   animation: ty-hero-float 14s ease-in-out infinite alternate;
   pointer-events: none;
 }
@@ -1157,13 +1145,13 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
   position: absolute;
   left: 4%;
   right: 4%;
-  bottom: 12%;
-  height: 84px;
+  bottom: 3%;
+  height: 52px;
   pointer-events: none;
   background: repeating-linear-gradient(
     180deg,
     transparent 0 11px,
-    rgba(201, 169, 110, 0.4) 11px 12px
+    rgba(201, 169, 110, 0.22) 11px 12px
   );
   mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
   transform: perspective(600px) rotateX(38deg);
@@ -1181,33 +1169,41 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
 }
 .ty-hero-eyebrow {
   position: relative;
-  font-size: 11px;
+  z-index: 1;
+  font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.42em;
-  color: rgba(201, 169, 110, 0.85);
+  color: #e6c487;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.8);
 }
 .ty-hero-title {
   position: relative;
+  z-index: 1;
   margin-top: 0.9rem;
   font-family: var(--font-serif);
   font-size: clamp(38px, 8vw, 64px);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: #f5efe6;
-  text-shadow: 0 2px 30px rgba(201, 169, 110, 0.35);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 30px rgba(201, 169, 110, 0.3);
 }
 .ty-hero-sub {
   position: relative;
+  z-index: 1;
   margin-top: 1rem;
   font-size: clamp(16px, 3.4vw, 20px);
   letter-spacing: 0.22em;
-  color: #c9a96e;
+  color: #e0bc7a;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9);
 }
 .ty-hero-note {
   position: relative;
+  z-index: 1;
   margin-top: 1.6rem;
   font-size: 12px;
   letter-spacing: 0.3em;
-  color: rgba(245, 239, 230, 0.55);
+  color: rgba(245, 239, 230, 0.78);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
 }
 @keyframes ty-hero-float {
   from { transform: translate3d(0, 0, 0); }

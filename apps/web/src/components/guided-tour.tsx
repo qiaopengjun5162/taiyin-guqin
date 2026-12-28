@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 
 /**
  * 六步聚光灯引导：选弦 → 定徽 → 选指法 → 成字 → 试听 → 导出。
- * 只首次出现（localStorage 标记），可跳过；每步高亮真实控件。
+ * 只首次自动出现（localStorage 标记），可跳过；每步高亮真实控件。
+ *
+ * 线上检查修复：首步不自动滚动（不劫持首访位置，用户点「下一步」
+ * 才滚到对应控件）；跳过/完成回到顶部；页脚「重看新手引导」
+ * 通过 REPLAY_EVENT 可随时重播。
  */
+export const TOUR_REPLAY_EVENT = "taiyin:replay-tour";
 const STEPS = [
   { target: "#keyboard-area", title: "选弦", body: "在录入区选要弹的弦，或直接打字输入减字读法，如「大九勾四」。" },
   { target: "#keyboard-area", title: "定徽", body: "按音选左手与徽位；散音不用徽位，泛音点在徽位上。" },
@@ -24,20 +29,41 @@ export function GuidedTour() {
   });
   const [rect, setRect] = useState<DOMRect | null>(null);
 
+  // 重播入口（页脚按钮派发事件）：先回顶部，再从第一步开始
+  useEffect(() => {
+    const replay = () => {
+      window.scrollTo?.({ top: 0, behavior: "smooth" });
+      setRect(null);
+      setStep(0);
+    };
+    window.addEventListener(TOUR_REPLAY_EVENT, replay);
+    return () => window.removeEventListener(TOUR_REPLAY_EVENT, replay);
+  }, []);
+
   useEffect(() => {
     if (step === null) return;
     const el = document.querySelector(STEPS[step].target);
-    if (el) {
-      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-      const t = setTimeout(() => setRect(el.getBoundingClientRect()), 350);
-      return () => clearTimeout(t);
-    }
+    if (!el) return;
+    // 首步不滚：首访用户还站在 hero，先看清这是什么；点下一步才滚
+    if (step > 0) el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    const update = () => setRect(el.getBoundingClientRect());
+    const t = setTimeout(update, step > 0 ? 350 : 0);
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, { passive: true });
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update);
+    };
   }, [step]);
 
   if (step === null) return null;
   const done = () => {
     try { localStorage.setItem(KEY, "1"); } catch { /* ignore */ }
     setStep(null);
+    setRect(null);
+    // 跳过/完成都回到顶部，不把用户留在引导滚到的位置
+    window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
   const s = STEPS[step];
   return (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/use-t";
 import { SiteMapFooter } from "./site-map-footer";
+import { TOUR_REPLAY_EVENT } from "./guided-tour";
 
 /**
  * 首页的「页面框架」：跳转链接、页脚、回到顶部。
@@ -41,6 +42,13 @@ export function SiteFooter() {
         <p className="text-center text-[14px] tracking-[0.12em] text-stone-500">
           {t("chrome.footer.tagline")}
         </p>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(TOUR_REPLAY_EVENT))}
+          className="text-[13px] tracking-wider text-stone-500 underline underline-offset-2 hover:text-amber-100"
+        >
+          重看新手引导
+        </button>
         <SiteMapFooter />
         {/*
          * 字体署名。减字谱字形是这个项目的核心，但那套字形不是我们画的：

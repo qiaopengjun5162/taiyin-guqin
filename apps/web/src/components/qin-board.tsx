@@ -291,13 +291,13 @@ export function QinBoard({
           width={BODY_W}
           height={BODY_H}
           rx="10"
-          fill="#f6ecd8"
-          stroke="#c2a173"
-          strokeWidth="1.2"
+          fill="#efe0c3"
+          stroke="#8a6a44"
+          strokeWidth="2"
         />
         {/* 岳山（右手弹弦处）与龙龈 */}
-        <line x1={STRING_X0} y1={BODY_Y + 6} x2={STRING_X0} y2={BODY_Y + BODY_H - 6} stroke="#b08a5a" strokeWidth="2.4" />
-        <line x1={STRING_X1} y1={BODY_Y + 6} x2={STRING_X1} y2={BODY_Y + BODY_H - 6} stroke="#b08a5a" strokeWidth="1.4" />
+        <line x1={STRING_X0} y1={BODY_Y + 6} x2={STRING_X0} y2={BODY_Y + BODY_H - 6} stroke="#7a5a34" strokeWidth="3" />
+        <line x1={STRING_X1} y1={BODY_Y + 6} x2={STRING_X1} y2={BODY_Y + BODY_H - 6} stroke="#7a5a34" strokeWidth="2" />
 
         {/* 徽位刻度与编号 */}
         {Array.from({ length: BOARD_HUI }, (_, i) => i + 1).map((hui) => {
@@ -309,18 +309,18 @@ export function QinBoard({
                 y1={BODY_Y + 8}
                 x2={x}
                 y2={BODY_Y + BODY_H - 8}
-                stroke="#a98a5c"
-                strokeDasharray="2 4"
-                strokeWidth="0.8"
-                opacity="0.55"
+                stroke="#8a6a44"
+                strokeDasharray="3 3"
+                strokeWidth="1.2"
+                opacity="0.85"
               />
               <text
                 x={x}
-                y={hui >= 11 ? HUI_LABEL_Y + 13 : HUI_LABEL_Y}
+                y={hui === 11 || hui === 13 ? HUI_LABEL_Y + 14 : HUI_LABEL_Y}
                 textAnchor="middle"
-                fontSize={hui >= 11 ? 9 : 10}
-                fill="#6b563c"
-                opacity="0.75"
+                fontSize={hui >= 11 ? 12 : 14}
+                fontWeight="700"
+                fill="#4a3823"
               >
                 {huiNumeral(hui)}
               </text>
@@ -336,9 +336,9 @@ export function QinBoard({
             y1={stringY(s)}
             x2={STRING_X1}
             y2={stringY(s)}
-            stroke="#8a6a44"
-            strokeWidth={s === 0 ? 1.6 : 1}
-            opacity="0.5"
+            stroke="#6e5230"
+            strokeWidth={s === 0 ? 2.2 : 1.6}
+            opacity="0.9"
           />
         ))}
 
@@ -365,7 +365,7 @@ export function QinBoard({
               aria-label={`${dot.stringNumber}弦${dot.hui == null ? "散音" : `${huiNumeral(dot.hui)}徽`} ${dot.noteName}`}
               cx={cx}
               cy={cy}
-              r={isHighlighted ? 8 : isSame || isActive ? 6.5 : 4.5}
+              r={isHighlighted ? 9 : isSame || isActive ? 7.5 : 5.5}
               fill={dot.kind === "泛" ? "transparent" : isSame ? "#b03a2e" : "#8a5a2b"}
               stroke={isHighlighted ? "#b8860b" : isActive ? "#b03a2e" : dot.kind === "泛" ? "#8a5a2b" : "none"}
               strokeWidth={isHighlighted ? 3 : isActive ? 2 : 1.2}
@@ -385,10 +385,10 @@ export function QinBoard({
         })}
 
         {/* 左侧「散」标 */}
-        <text x={SCATTER_X} y={BODY_Y - 8} textAnchor="middle" fontSize="10" fill="#6b563c" opacity="0.7">
+        <text x={SCATTER_X} y={BODY_Y - 10} textAnchor="middle" fontSize="14" fontWeight="700" fill="#4a3823">
           散
         </text>
-        <text x={STRING_X0 + 8} y={BODY_Y - 8} textAnchor="start" fontSize="10" fill="#6b563c" opacity="0.5">
+        <text x={STRING_X0 + 8} y={BODY_Y - 10} textAnchor="start" fontSize="13" fontWeight="600" fill="#4a3823">
           岳山
         </text>
       </svg>
