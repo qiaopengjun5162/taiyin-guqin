@@ -10,7 +10,7 @@ interface SaveLoadToolbarProps {
   onLoad: () => void;
   /** 复制当前谱的分享直达链接 */
   onShare?: () => void;
-  /** 当前谱已发布到社区（有服务器 id）时才可分享 */
+  /** 当前谱已发布到社区（仅用于存储去向说明；复制链接常驻，空谱禁用） */
   canShare?: boolean;
   onExportPng?: () => void;
   onExportSvg?: () => void;
@@ -282,12 +282,15 @@ export function SaveLoadToolbar({
           {t("toolbar.load")}
         </button>
 
-        {canShare && onShare && (
+        {onShare && (
           <button
             onClick={onShare}
+            disabled={!hasNotes && !canShare}
             aria-label="复制分享链接"
-            title={t("toolbar.shareTitle")}
-            className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900"
+            title={
+              hasNotes || canShare ? t("toolbar.shareTitle") : "先打一个音，才能复制链接发给琴友"
+            }
+            className="min-h-[40px] rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("toolbar.share")}
           </button>
@@ -314,16 +317,20 @@ export function SaveLoadToolbar({
           </select>
         )}
 
-        {hasNotes && visibleExports.length > 0 && (
+        {visibleExports.length > 0 && (
           <details ref={exportRef} className="relative">
-            <summary className="flex min-h-[40px] cursor-pointer list-none items-center rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900">
+            <summary
+              aria-label="导出曲谱"
+              title={hasNotes ? undefined : "先打一个音，才能导出曲谱"}
+              className={`flex min-h-[40px] cursor-pointer list-none items-center rounded-lg border border-stone-300 px-3.5 text-[14px] tracking-wider text-stone-600 transition-colors hover:border-stone-500 hover:text-stone-900 ${hasNotes ? "" : "opacity-40"}`}
+            >
               {t("toolbar.export")}
             </summary>
             <div className="absolute right-0 bottom-full z-30 mb-1.5 w-60 overflow-hidden rounded-lg border border-amber-700/25 bg-[#1b1a18] p-1 shadow-2xl shadow-black/60">
               {visibleExports.map((it) => {
                 const busy =
                   isExporting || (it.aria === "导出音频" && isExportingAudio);
-                const blocked = busy || enginePending;
+                const blocked = busy || enginePending || !hasNotes;
                 return (
                   <button
                     key={it.aria}

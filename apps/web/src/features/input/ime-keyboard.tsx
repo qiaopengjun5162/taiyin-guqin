@@ -329,6 +329,15 @@ export function ImeKeyboard({
             syncText={syncText}
           />
 
+          {lastCommitted && commitCount > 0 && (
+            <p
+              role="status"
+              className="rounded-full border border-amber-700/30 bg-amber-700/10 px-3 py-1 text-[12px] tracking-wider text-amber-900"
+            >
+              ✓ 已入谱：{jianziToText(lastCommitted)}（本次第 {commitCount} 个）
+            </p>
+          )}
+
           <CandidateBar
             candidates={candidateList}
             onPick={pickCandidate}
@@ -369,6 +378,16 @@ export function ImeKeyboard({
           <div className="flex w-full flex-col items-center gap-2 pt-1">
             <JianzipuPreview state={viewState} />
             <JianziExplainPanel state={viewState} />
+          </div>
+
+          {/* 读谱顺序优先：左手→徽位→走手→右手→弦序；简谱/时值/节奏是次要项，放后面 */}
+          <div className="w-full space-y-3.5 animate-stamp">
+            <SlotPanel
+              snapshot={snapshot}
+              issues={issues}
+              toneType={activeTone}
+              onCommand={dispatch}
+            />
           </div>
 
           <div className="w-full space-y-3.5 animate-stamp">
@@ -445,15 +464,9 @@ export function ImeKeyboard({
                 dispatch({ type: "SetRhythm", rhythmMode: value })
               }
             />
-            <SlotPanel
-              snapshot={snapshot}
-              issues={issues}
-              toneType={activeTone}
-              onCommand={dispatch}
-            />
           </div>
 
-          <div className="flex gap-3 w-full">
+          <div className="sticky bottom-0 z-10 flex gap-3 w-full bg-[#f5efe6]/95 py-2 backdrop-blur">
             <button
               type="button"
               onClick={handleReset}

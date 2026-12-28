@@ -315,15 +315,19 @@ afterEach(() => {
 });
 
 describe("Home · 空谱与示例", () => {
-  it("空谱时禁用播放、隐藏导出入口", async () => {
+  it("空谱时禁用播放、导出曲谱常驻但禁用", async () => {
     const { container } = render(<Home />);
 
     expect((screen.getByLabelText("播放") as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect(screen.queryByLabelText("导出音频")).toBeNull();
-    expect(screen.queryByLabelText("导出图片（PNG）")).toBeNull();
-    expect(screen.queryByLabelText("导出文本")).toBeNull();
+    expect(screen.getByLabelText("导出曲谱")).toBeTruthy();
+    expect(
+      (screen.getByLabelText("导出音频") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByLabelText("复制分享链接") as HTMLButtonElement).disabled,
+    ).toBe(true);
     // 空谱就是引导页：一张只读样品谱 + 两个动作，同一处
     expect(container.textContent).toContain("示例 ·《沧海一声笑（片段）》");
     expect(screen.getByRole("button", { name: "先听一首" })).toBeTruthy();
@@ -594,7 +598,8 @@ describe("Home · 保存与加载", () => {
 
     // 降级要说真话，而不是静默成功
     await screen.findByText(/已存到本机浏览器/);
-    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    // 复制链接常驻：本机谱走离线分享码，不再是打不开的 ?score=local- 链接
+    expect(screen.getByLabelText("复制分享链接")).toBeTruthy();
     expect(screen.queryByText("已发布（公开）")).toBeNull();
     expect(screen.getByText("存本机")).toBeTruthy();
     // 存键也跟着改口径：现在点它只会再试一次发布，不是「已在社区上改」
@@ -632,7 +637,7 @@ describe("Home · 保存与加载", () => {
 
     fireEvent.click(screen.getByLabelText("发布到社区"));
     await screen.findByText(/已存到本机浏览器/);
-    expect(screen.queryByLabelText("复制分享链接")).toBeNull();
+    expect(screen.getByLabelText("复制分享链接")).toBeTruthy();
     expect(rows()).toHaveLength(1);
 
     // 后端回来：同一份稿应该被发布，而不是永远锁在本机
@@ -1304,7 +1309,18 @@ describe("Home · 曲谱分享链接", () => {
     });
 
     render(<Home />);
-    fireEvent.click(await screen.findByLabelText("复制分享链接"));
+    // 复制链接常驻：等分享谱载入（标题出现）再点，否则拿到的是空谱/离线码
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText("曲谱名称") as HTMLInputElement).value,
+      ).toBe("平沙落雁"),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText("复制分享链接") as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByLabelText("复制分享链接"));
 
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toContain("score=abc");
