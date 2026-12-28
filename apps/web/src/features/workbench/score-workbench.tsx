@@ -1627,7 +1627,7 @@ export function ScoreWorkbench() {
            * 压制方式见下方 inner div 的注释，别把 id 挪到外层。
            */}
           <div
-            className="mt-6 w-full overflow-hidden rounded-xl border border-amber-700/25 bg-[var(--paper)] shadow-xl shadow-black/30"
+            className="ty-panel mt-6 w-full overflow-hidden rounded-2xl border border-amber-700/25 bg-[var(--paper)]/95 shadow-xl shadow-black/30"
             style={{ maxWidth: `${WIDTH_MAX_REM[layoutPref.width]}rem` }}
           >
             {score.length > 0 && (
@@ -2004,7 +2004,7 @@ export function ScoreWorkbench() {
           {/* ── 主卡片 —— 宣纸质感 ── */}
           <div
             id="keyboard-area"
-            className="no-print mt-5 w-full rounded-xl border border-amber-700/20 bg-[var(--paper)] shadow-xl shadow-black/30 ty-panel"
+            className="no-print mt-5 w-full rounded-2xl border border-amber-700/20 bg-[var(--paper)]/95 shadow-xl shadow-black/30 ty-panel"
           >
             {/* 卡片顶部装饰线（朱砂色） */}
             <div className="ty-panel-accent" />

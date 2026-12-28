@@ -671,7 +671,7 @@ function NoteColumnView({
 
       {/* 序号：屏幕上的定位刻度（「第 4 个音」），照着弹的纸上不需要它。 */}
       {showIndex && (
-        <span className="mb-0.5 text-[8px] leading-none text-stone-400/40 print:hidden">
+        <span className="mb-0.5 text-[8px] leading-none text-stone-400/25 print:hidden">
           {index + 1}
         </span>
       )}
@@ -782,7 +782,7 @@ function NoteColumnView({
        * stopPropagation 防止点击删除时触发外层 div 的 onClick（即进入编辑模式）。
        * 删除和编辑是互斥操作，用户期望点 × 只删除不编辑。
        */}
-      {onRemove && (
+      {onRemove && isEditing && (
         <button
           onClick={(e) => {
             e.stopPropagation();

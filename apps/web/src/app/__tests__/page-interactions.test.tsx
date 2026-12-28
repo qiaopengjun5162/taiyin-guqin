@@ -923,11 +923,13 @@ describe("Home · 编辑与删除", () => {
     ).toBeNull();
   });
 
-  it("点 × 删除该音符", async () => {
+  it("选中音符后点 × 删除该音符（未选中不露删除按钮，防误删）", async () => {
     const { container } = await loadExample();
     expect(noteColumns(container).length).toBe(8);
+    expect(screen.queryByLabelText("删除此音")).toBeNull();
 
-    fireEvent.click(screen.getAllByLabelText("删除此音")[0]);
+    fireEvent.click(noteColumns(container)[0]);
+    fireEvent.click(await screen.findByLabelText("删除此音"));
 
     expect(noteColumns(container).length).toBe(7);
   });
