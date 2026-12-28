@@ -23,6 +23,7 @@ use ts_rs::TS;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 
+pub mod aligned_rows;
 pub mod bars;
 pub mod board;
 pub mod concordance;
