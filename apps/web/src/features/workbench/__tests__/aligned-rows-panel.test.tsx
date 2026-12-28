@@ -3,7 +3,9 @@
  *
  * 四行对齐面板接线测试：真实 WASM 派生 → 屏幕表格。
  * 守：四行同列、缺失 null 占位「—」、简谱反推标 *、回溯下一步、
- * 可读性 caveat 上屏、引擎未就绪诚实降级。派生判据在 Rust 单测守。
+ * 可读性 caveat 上屏、引擎未就绪诚实降级；REQ-008 只读对照分期：
+ * 选中/播放分色且播放优先、五线行频率/音分、休止显「休止」、
+ * 派生拼写与只读边界注上屏。派生判据在 Rust 单测守。
  */
 import { describe, it, expect, beforeAll } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -108,5 +110,96 @@ describe("AlignedRowsPanel", () => {
     );
     expect(screen.getByText(/核心还没加载好/)).toBeInTheDocument();
     expect(screen.queryByText("五线")).not.toBeInTheDocument();
+  });
+
+  it("五线行显频率/音分偏差，休止显「休止」不显 rest，口径与边界注上屏", () => {
+    render(
+      <AlignedRowsPanel
+        notes={[
+          note(
+            {
+              toneType: "散",
+              leftFinger: null,
+              hui: null,
+              stringNumber: "一",
+            },
+            "5",
+          ),
+          note(
+            {
+              toneType: null,
+              leftFinger: null,
+              hui: null,
+              rightAction: null,
+              stringNumber: null,
+            },
+            "0",
+          ),
+        ]}
+        tuningId="zhengdiao"
+        beatsPerBar={4}
+        wasmReady
+      />,
+    );
+    expect(screen.getByText("休止")).toBeInTheDocument();
+    expect(screen.queryByText("rest")).not.toBeInTheDocument();
+    // 散一弦实音高由核心派生：Hz 与带符号音分同格给出，不在前端重算。
+    expect(screen.getByText(/\d+\.\d Hz · [+-]?\d+¢/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/升号拼写（如 F#，不写 G♭）/),
+    ).toBeInTheDocument();
+    const boundary = screen.getByTestId("staff-compare-boundary");
+    expect(boundary).toHaveTextContent("只读对照");
+    expect(boundary).toHaveTextContent("engraving");
+    expect(boundary).toHaveTextContent("不回写减字谱");
+    expect(boundary).toHaveTextContent("不导出 MusicXML");
+    expect(boundary).toHaveTextContent(".mxl");
+    expect(boundary).toHaveTextContent("多声部");
+    expect(boundary).toHaveTextContent("整份拒绝");
+  });
+
+  it("选中列与播放列分色高亮，同列时播放优先", () => {
+    const notes = [
+      note(
+        { toneType: "散", leftFinger: null, hui: null, stringNumber: "一" },
+        "5",
+      ),
+      note(
+        { toneType: "散", leftFinger: null, hui: null, stringNumber: "二" },
+        "6",
+      ),
+    ];
+    const { container, rerender } = render(
+      <AlignedRowsPanel
+        notes={notes}
+        tuningId="zhengdiao"
+        beatsPerBar={4}
+        wasmReady
+        playingIndex={0}
+        editingIndex={1}
+      />,
+    );
+    // 四行 + 可读行 = 每列 5 格同色。
+    expect(container.querySelectorAll("td[data-playing]")).toHaveLength(5);
+    expect(container.querySelectorAll("td[data-editing]")).toHaveLength(5);
+    expect(
+      container.querySelector("td[data-editing]")?.className,
+    ).toContain("bg-sky-700/15");
+    expect(
+      container.querySelector("td[data-playing]")?.className,
+    ).toContain("bg-amber-700/15");
+
+    rerender(
+      <AlignedRowsPanel
+        notes={notes}
+        tuningId="zhengdiao"
+        beatsPerBar={4}
+        wasmReady
+        playingIndex={1}
+        editingIndex={1}
+      />,
+    );
+    expect(container.querySelectorAll("td[data-playing]")).toHaveLength(5);
+    expect(container.querySelectorAll("td[data-editing]")).toHaveLength(0);
   });
 });
