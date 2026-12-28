@@ -299,12 +299,17 @@ function selfTest(base) {
  * 写权限，无法给 CI 新增独立步骤，故挂在本脚本（CI 已跑）之后串联执行，
  * 自测模式同样串联其 --self-test。任一失败，本脚本退出码非零。
  */
-function runRhythmContract() {
+function runChained(script) {
   const { spawnSync } = createRequire(import.meta.url)("node:child_process");
-  const args = [resolve(ROOT, "scripts/verify-rhythm-contract.mjs")];
+  const args = [resolve(ROOT, `scripts/${script}`)];
   if (process.argv.includes("--self-test")) args.push("--self-test");
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
   return r.status === 0;
+}
+
+function runRhythmContract() {
+  // 节奏线条 + 分位/徽位换算两道契约同理串联（均无独立 CI 步骤权限）
+  return runChained("verify-rhythm-contract.mjs") && runChained("verify-fen-hui-contract.mjs");
 }
 
 function main() {

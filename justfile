@@ -298,6 +298,7 @@ verify-tuning:
 verify-duration:
     node scripts/verify-duration-code-contract.mjs --self-test && node scripts/verify-duration-code-contract.mjs
     node scripts/verify-rhythm-contract.mjs --self-test && node scripts/verify-rhythm-contract.mjs
+    node scripts/verify-fen-hui-contract.mjs --self-test && node scripts/verify-fen-hui-contract.mjs
     node scripts/verify-pinyin-contract.mjs --self-test && node scripts/verify-pinyin-contract.mjs
 
 # 领域常量契约（徽位音高 + 减字记号，20 项）；--self-test 跑 20 条变异
