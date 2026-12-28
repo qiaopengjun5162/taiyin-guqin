@@ -113,6 +113,24 @@ export {
 } from "@/lib/taiyin-wasm";
 
 // ──────────────────────────────────────────────
+// 旋律法检查 / 徽分分析（只警告、不改谱；caveat 随报告走）
+// ──────────────────────────────────────────────
+export {
+  analyzeMelody,
+  analyzeMelodySync,
+  analyzeHuifen,
+  analyzeHuifenSync,
+  type MelodyNoteInput,
+  type MelodyRegisterShare,
+  type MelodyWarning,
+  type MelodyReport,
+  type StringMaterial,
+  type HuifenQueryInput,
+  type TuningConfusionCandidate,
+  type HuifenReport,
+} from "@/lib/taiyin-wasm";
+
+// ──────────────────────────────────────────────
 // 联袂指法（成组 / 解组 / 音程判定）
 // ──────────────────────────────────────────────
 export {

@@ -35,6 +35,9 @@ const PROMISED = [
   // 简谱 ↔ 减字
   "translateJianpuToJianzi",
   "describeArrangement",
+  // 旋律法 / 徽分检查
+  "analyzeMelodySync",
+  "analyzeHuifenSync",
   // 字典 / 联袂 / 连打
   "getJianziDictionary",
   "normalizeLianmei",

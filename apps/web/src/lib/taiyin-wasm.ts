@@ -727,3 +727,162 @@ export function getJianziVariantGroupsSync(): import("./jianzi-dictionary-types"
     getWasmSync().get_jianzi_variant_groups(),
   ) as import("./jianzi-dictionary-types").VariantGroup[];
 }
+
+/**
+ * 旋律法检查（音区比例 / 腔音密度 / 指法可弹性）与徽分按音分析。
+ *
+ * 两条都是**建议性检查**：只警告、不拦截、不改谱。判据与阈值全在核心
+ * （`melody.rs` / `huifen.rs`），这里只打包与解析——前端抄一份阈值，
+ * 就会出现「面板说没事、核心说有事」且没人报错的漂移。
+ * `caveat` / `verdict` / `tensionHint` 随报告一起回，展示时必须带上：
+ * 比例是教学经验值、特殊徽分不自动校正，这两句是结论的一部分，不是脚注。
+ */
+
+/** 一个音区的实际占比与旋律法经验目标。 */
+export interface MelodyRegisterShare {
+  /** low（一二弦）/ mid（三四弦）/ midHigh（五弦）/ high（六七弦）。 */
+  register: "low" | "mid" | "midHigh" | "high";
+  count: number;
+  /** 实际占比 0..=100（一位小数）。 */
+  percent: number;
+  /** 经验目标占比。 */
+  targetPercent: number;
+}
+
+/** 一条建议性警告。 */
+export interface MelodyWarning {
+  kind: "register" | "cavity" | "playability";
+  /** 相关音的下标（全谱级警告为 null）。 */
+  noteIndex: number | null;
+  message: string;
+}
+
+export interface MelodyReport {
+  noteCount: number;
+  registers: MelodyRegisterShare[];
+  /** 带腔音（slide 非空）的按音数。 */
+  cavityCount: number;
+  /** 按音总数（腔音密度分母）。 */
+  pressedCount: number;
+  /** 腔音密度 0..=100；无按音时为 0。 */
+  cavityPercent: number;
+  warnings: MelodyWarning[];
+  /** 口径声明，随数据一起走，展示必须带上。 */
+  caveat: string;
+}
+
+/** 旋律检查要的最小音符形状（`NoteColumn` 的子集）。 */
+export type MelodyNoteInput = Pick<
+  import("./types").NoteColumn,
+  "duration" | "jianpuDot" | "jianzi"
+>;
+
+function melodyPayload(notes: MelodyNoteInput[]) {
+  return {
+    notes: notes.map((n) => ({
+      duration: n.duration,
+      jianpuDot: n.jianpuDot,
+      jianzi: {
+        toneType: n.jianzi.toneType,
+        leftFinger: n.jianzi.leftFinger,
+        hui: n.jianzi.hui,
+        fen: n.jianzi.fen,
+        slide: n.jianzi.slide,
+        rightAction: n.jianzi.rightAction,
+        // 弦序原样透传（汉字一..七）：核心两种写法都认，
+        // 前端不在这里再抄一份汉字→数字表。
+        stringNumber: n.jianzi.stringNumber,
+      },
+    })),
+  };
+}
+
+function parseMelodyReport(rawText: string): MelodyReport {
+  const parsed = JSON.parse(rawText) as MelodyReport & { error?: string };
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed;
+}
+
+/** 对当前谱跑旋律法三项检查。空谱也如实回 0，不下结论。 */
+export async function analyzeMelody(
+  notes: MelodyNoteInput[],
+): Promise<MelodyReport> {
+  const wasm = await getWasm();
+  return parseMelodyReport(
+    wasm.analyze_melody(JSON.stringify(melodyPayload(notes))),
+  );
+}
+
+/** 同步版：仅初始化就绪后可用，输出与 async 版逐字节一致。 */
+export function analyzeMelodySync(notes: MelodyNoteInput[]): MelodyReport {
+  return parseMelodyReport(
+    getWasmSync().analyze_melody(JSON.stringify(melodyPayload(notes))),
+  );
+}
+
+/** 琴弦材质——决定按弦张力提示；不知道就传 unknown，不猜。 */
+export type StringMaterial = "steel" | "silk" | "unknown";
+
+/** 一次徽分分析的输入。tuning 是 pitch 层定弦 id（与 `TuningId` 同值）。 */
+export interface HuifenQueryInput {
+  /** 弦序 1..=7。 */
+  stringNumber: number;
+  /** 徽位 1..=13。 */
+  hui: number;
+  /** 分位比例（七分 = 0.7）；null 按整徽。 */
+  fenFraction: number | null;
+  tuning?: string;
+  material?: StringMaterial;
+}
+
+/** 定弦混淆候选：换这种定弦，同一音高落在哪个徽分上。 */
+export interface TuningConfusionCandidate {
+  /** pitch 层定弦 id，可直接查前端定弦表。 */
+  tuning: string;
+  equivalentFenFraction: number;
+}
+
+export interface HuifenReport {
+  /** 原样保留的徽位——分析不改谱。 */
+  hui: number;
+  fenFraction: number | null;
+  /** 相对空弦的音程（音分）。 */
+  centsAboveOpen: number;
+  /** 与最近半音的偏差（音分，带符号）。 */
+  centsFromNearestSemitone: number;
+  /** 偏差超出 ±10 音分宽容度 → 「特殊徽分」。 */
+  isSpecial: boolean;
+  /** 徽分约分量化不确定度（音分）。 */
+  roundingUncertaintyCents: number;
+  /** 弦材张力提示（人话）。 */
+  tensionHint: string;
+  tuningConfusion: TuningConfusionCandidate[];
+  /** 恒为 null：特殊徽分不自动校正，这是核心的立场字段。 */
+  suggestedCorrection: null;
+  /** 结论（人话）：保留原记 + 先排除哪类误差。 */
+  verdict: string;
+}
+
+function parseHuifenReport(rawText: string): HuifenReport {
+  const parsed = JSON.parse(rawText) as HuifenReport & { error?: string };
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed;
+}
+
+/**
+ * 分析一个徽分按音。非法弦序/徽位/定弦抛错（核心不猜），
+ * 调用方只应拿按音的弦徽来问。
+ */
+export async function analyzeHuifen(
+  query: HuifenQueryInput,
+): Promise<HuifenReport> {
+  const wasm = await getWasm();
+  return parseHuifenReport(wasm.analyze_huifen(JSON.stringify(query)));
+}
+
+/** 同步版：仅初始化就绪后可用，输出与 async 版逐字节一致。 */
+export function analyzeHuifenSync(query: HuifenQueryInput): HuifenReport {
+  return parseHuifenReport(
+    getWasmSync().analyze_huifen(JSON.stringify(query)),
+  );
+}
