@@ -83,7 +83,7 @@ const GATE_COVERAGE = {
   "verify-audit-exemptions.mjs": { mode: "failclosed", note: "toml↔yml 豁免集合必须完全相等" },
   "verify-msrv.mjs": { mode: "selftest", note: "8 条变异（workspace 版本漂移 / crate 回写字面量 / 缺继承 / 关闭继承 / CI 工具链漂移 / CI job 名称漂移 / 缺 [workspace.package] / 重复键）" },
   "verify-derived-data.mjs": { mode: "failclosed", note: "派生数据与源逐字节对账，漂移即红" },
-  "verify-wasm-fresh.mjs": { mode: "failclosed", note: "源码指纹与 wasm-manifest.json 比对，过期即红" },
+  "verify-wasm-fresh.mjs": { mode: "failclosed", note: "源码指纹（剥 cfg(test) 后）与 wasm-manifest.json 比对，过期即红；每次实跑先跑 8 条剥离变异自测，剥离器坏先红" },
   "verify-wasm.mjs": { mode: "failclosed", note: "真实 WASM 导出/行为断言" },
   "verify-musicxml.mjs": { mode: "failclosed", note: "31 份夹具（25 构造 + 6 真实琴曲，含双调号对照、三环归因、缺/表外时值、坏 alter·调号·duration·step·octave 与越界 MIDI、拍号·中途换拍·多谱表·导航记号·八度移位·提示音符·压缩记谱·移调谱号八度移位拒绝）经真实 WASM import→place→arrange，缺一/issue 或 unplaced 漂移/arrange 空即红" },
   "verify-roundtrip.mjs": {
