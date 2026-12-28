@@ -13,6 +13,7 @@ import Link from "next/link";
 import { ScoreView } from "@/components/score-view";
 import { ImeKeyboard } from "@/features/input/ime-keyboard";
 import { QinBoard } from "@/components/qin-board";
+import { GuidedTour } from "@/components/guided-tour";
 import type { JianziState } from "@/lib/types";
 import { PhrasePractice } from "@/components/phrase-practice";
 import { FollowPlayPanel } from "@/components/follow-play-panel";
@@ -1518,6 +1519,7 @@ export function ScoreWorkbench() {
   return (
     <>
       <SkipLink />
+      <GuidedTour />
       <div className="flex min-h-dvh flex-col">
         <SiteNav />
         {/*
