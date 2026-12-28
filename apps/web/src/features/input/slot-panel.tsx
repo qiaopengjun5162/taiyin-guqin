@@ -22,15 +22,15 @@ const SECTION_TITLES: Record<SlotKey, string> = {
   structureMark: "结构记号",
 };
 
-/** 视觉顺序沿用旧键盘（结构记号在右手之前）；槽位是否出现由核心 config 决定。 */
+/** 视觉顺序按读谱顺序：左手→徽位→分→走手音→右手→弦序，结构记号最后；槽位是否出现由核心 config 决定。 */
 const VISUAL_SLOTS: SlotKey[] = [
   "leftFinger",
   "hui",
   "fen",
   "slide",
-  "structureMark",
   "rightAction",
   "stringNumber",
+  "structureMark",
 ];
 
 /**

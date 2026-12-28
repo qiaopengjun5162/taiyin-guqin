@@ -103,12 +103,12 @@ describe("SlotPanel · 静态边界（T-M2-04 不做什么）", () => {
 });
 
 describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
-  it("散音只显示结构记号 / 右手 / 弦序；左手指法区一概不出现", () => {
+  it("散音只显示右手 / 弦序 / 结构记号；左手指法区一概不出现", () => {
     const { container } = renderPanel({
       snapshot: makeSnapshot({ toneType: "散" }),
       issues: [],
     });
-    expect(headingTexts(container)).toEqual(["结构记号", "右手", "弦序"]);
+    expect(headingTexts(container)).toEqual(["右手", "弦序", "结构记号"]);
     expect(screen.queryByRole("button", { name: /^左手 · / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^徽位 · / })).toBeNull();
     expect(screen.queryByRole("button", { name: "无" })).toBeNull();
@@ -126,9 +126,9 @@ describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
       "左手",
       "徽位",
       "分",
-      "结构记号",
       "右手",
       "弦序",
+      "结构记号",
     ]);
     expect(screen.queryByRole("button", { name: /^走手音 · / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^弹法 · / })).toBeNull();
@@ -148,9 +148,9 @@ describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
       "走手音",
       "弹法",
       "吟猱",
-      "结构记号",
       "右手",
       "弦序",
+      "结构记号",
     ]);
     expect(screen.getByRole("button", { name: "走手音 · 绰" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "走手音 · 注" })).toBeTruthy();
@@ -204,7 +204,7 @@ describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
 
     // 未给 toneType 时回退散音；未知音色只渲染空面板
     rerender(<SlotPanel snapshot={null} onCommand={onCommand} issues={[]} />);
-    expect(headingTexts(container)).toEqual(["结构记号", "右手", "弦序"]);
+    expect(headingTexts(container)).toEqual(["右手", "弦序", "结构记号"]);
 
     rerender(
       <SlotPanel snapshot={null} toneType="未知音色" onCommand={onCommand} issues={[]} />,
@@ -219,7 +219,7 @@ describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
       issues: [],
     });
     // snapshot 说散就是散，不被 prop 的「按」带出左手区
-    expect(headingTexts(container)).toEqual(["结构记号", "右手", "弦序"]);
+    expect(headingTexts(container)).toEqual(["右手", "弦序", "结构记号"]);
 
     rerender(
       <SlotPanel
@@ -233,9 +233,9 @@ describe("SlotPanel · 按音色渲染允许槽（配置驱动）", () => {
       "左手",
       "徽位",
       "分",
-      "结构记号",
       "右手",
       "弦序",
+      "结构记号",
     ]);
   });
 });

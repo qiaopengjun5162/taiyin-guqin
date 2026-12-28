@@ -81,7 +81,7 @@ describe("我的减字工具栏", () => {
 
   it("空库时导出按钮不可用", () => {
     render(<SavedJianziBar current={anYin} onPick={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "导出" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "导出常用字" })).toBeDisabled();
   });
 
   it("导入坏文件时把原因说出来，而不是静默", async () => {
@@ -112,7 +112,7 @@ describe("我的减字：重复保存 / 导出 / 导入整包", () => {
 
     saveJianzi(anYin);
     render(<SavedJianziBar current={empty} onPick={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "导出" }));
+    fireEvent.click(screen.getByRole("button", { name: "导出常用字" }));
 
     expect(createObjectURL).toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock");

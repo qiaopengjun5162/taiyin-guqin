@@ -28,7 +28,7 @@ describe("SaveLoadToolbar", () => {
     fireEvent.click(getByLabelText("导出 MIDI"));
     expect(onExportMidi).toHaveBeenCalledTimes(1);
 
-    // 没音符时不该出现（导空谱没有意义）
+    // 没音符时导出曲谱常驻但禁用（入口找得到，导空谱点不动）
     rerender(
       <SaveLoadToolbar
         title=""
@@ -40,7 +40,7 @@ describe("SaveLoadToolbar", () => {
         saveStatus="idle"
       />,
     );
-    expect(() => getByLabelText("导出 MIDI")).toThrow();
+    expect((getByLabelText("导出 MIDI") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("renders title input and action buttons", () => {
@@ -321,7 +321,7 @@ describe("SaveLoadToolbar", () => {
     fireEvent.click(getByText("PDF"));
     expect(onExportPdf).toHaveBeenCalledTimes(1);
 
-    // 没音符时不该出现（导空谱没有意义）
+    // 没音符时导出曲谱常驻但禁用（入口找得到，导空谱点不动）
     const { container: empty } = render(
       <SaveLoadToolbar
         title=""
@@ -333,10 +333,10 @@ describe("SaveLoadToolbar", () => {
         onExportPdf={onExportPdf}
       />,
     );
-    expect(empty.textContent).not.toContain("PDF");
+    expect(empty.textContent).toContain("导出曲谱");
   });
 
-  it("hides export button when hasNotes is false", () => {
+  it("export stays resident but disabled when hasNotes is false", () => {
     const { container } = render(
       <SaveLoadToolbar
         title=""
@@ -349,7 +349,7 @@ describe("SaveLoadToolbar", () => {
         onExportText={vi.fn()}
       />,
     );
-    expect(container.textContent).not.toContain("导出");
+    expect(container.textContent).toContain("导出曲谱");
   });
 
   it("shows text export button and calls onExportText", () => {
@@ -439,7 +439,7 @@ describe("SaveLoadToolbar", () => {
     expect(onShare).toHaveBeenCalledTimes(1);
   });
 
-  it("canShare 为假（未发布到社区）时不显示分享按钮", () => {
+  it("canShare 为假（未发布到社区）时复制链接仍常驻（离线分享码）", () => {
     const { queryByLabelText } = render(
       <SaveLoadToolbar
         title=""
@@ -453,7 +453,7 @@ describe("SaveLoadToolbar", () => {
         storageMode="browser"
       />,
     );
-    expect(queryByLabelText("复制分享链接")).toBeNull();
+    expect(queryByLabelText("复制分享链接")).toBeTruthy();
   });
 
   it("有未保存修改时在标题旁亮出「未保存」提示", () => {

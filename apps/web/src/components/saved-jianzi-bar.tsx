@@ -134,7 +134,7 @@ export function SavedJianziBar({
             disabled={saved.length === 0}
             className="min-h-[30px] rounded border border-amber-700/35 px-2 text-[10px] text-stone-700 transition-colors hover:bg-amber-700/10 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            导出
+            导出常用字
           </button>
           <button
             onClick={() => fileRef.current?.click()}
