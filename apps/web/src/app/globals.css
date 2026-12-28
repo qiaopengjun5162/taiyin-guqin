@@ -1121,3 +1121,117 @@ html[data-motion="ready"] .ty-anatomy-tour > span {
     animation: none !important;
   }
 }
+
+/* ── Hero：黑 / 米纸 / 金（2026-12-28 视觉升级） ──
+ * 参考虚拟古琴类产品的克制东方高级感：纯黑底、米白月轮、
+ * 金色细线七弦与十三徽、衬线宽字距大标题、大留白。
+ * 动效只用 transform/opacity，reduced-motion 时静止。 */
+.ty-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(201, 169, 110, 0.28);
+  background:
+    radial-gradient(60% 90% at 82% 0%, rgba(201, 169, 110, 0.16), transparent 65%),
+    linear-gradient(160deg, #211e1a 0%, #141210 55%, #0d0c0b 100%);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.85);
+  padding: clamp(2rem, 6vw, 3.5rem) clamp(1.25rem, 5vw, 3rem);
+  text-align: center;
+  animation: ty-rise 0.7s ease both;
+}
+.ty-hero-moon {
+  position: absolute;
+  width: min(58vw, 430px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  right: -12%;
+  top: -55%;
+  background: radial-gradient(circle at 38% 38%, #f7f0df, #e8dfd0 58%, rgba(232, 223, 208, 0) 72%);
+  opacity: 0.9;
+  animation: ty-hero-float 14s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.ty-hero-qin {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 12%;
+  height: 84px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 11px,
+    rgba(201, 169, 110, 0.4) 11px 12px
+  );
+  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+  transform: perspective(600px) rotateX(38deg);
+  transform-origin: bottom;
+}
+.ty-hero-hui {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f3e9d6, rgba(201, 169, 110, 0.2) 70%);
+  box-shadow: 0 0 10px rgba(201, 169, 110, 0.65);
+  animation: ty-hero-glow 4.5s ease-in-out infinite alternate;
+}
+.ty-hero-eyebrow {
+  position: relative;
+  font-size: 11px;
+  letter-spacing: 0.42em;
+  color: rgba(201, 169, 110, 0.85);
+}
+.ty-hero-title {
+  position: relative;
+  margin-top: 0.9rem;
+  font-family: var(--font-serif);
+  font-size: clamp(38px, 8vw, 64px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f5efe6;
+  text-shadow: 0 2px 30px rgba(201, 169, 110, 0.35);
+}
+.ty-hero-sub {
+  position: relative;
+  margin-top: 1rem;
+  font-size: clamp(16px, 3.4vw, 20px);
+  letter-spacing: 0.22em;
+  color: #c9a96e;
+}
+.ty-hero-note {
+  position: relative;
+  margin-top: 1.6rem;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: rgba(245, 239, 230, 0.55);
+}
+@keyframes ty-hero-float {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-14px, 18px, 0); }
+}
+@keyframes ty-hero-glow {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+.ty-cta-primary {
+  background: linear-gradient(135deg, #d4a852, #b8860b);
+  color: #1c1b1a;
+  font-weight: 700;
+  box-shadow: 0 12px 28px -12px rgba(184, 134, 11, 0.8);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.ty-cta-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 32px -12px rgba(184, 134, 11, 0.9); }
+.ty-cta-ghost {
+  border: 1px solid rgba(146, 64, 14, 0.45);
+  color: #78350f;
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(6px);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.ty-cta-ghost:hover { transform: translateY(-1px); background: rgba(184, 134, 11, 0.12); }
+@media (prefers-reduced-motion: reduce) {
+  .ty-hero, .ty-hero-moon, .ty-hero-hui { animation: none; }
+  .ty-cta-primary, .ty-cta-ghost { transition: none; }
+}
