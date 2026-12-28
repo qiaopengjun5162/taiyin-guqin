@@ -294,9 +294,10 @@ verify-gate-coverage:
 verify-tuning:
     node scripts/verify-tuning-contract.mjs --self-test && node scripts/verify-tuning-contract.mjs
 
-# 时值码四处同源校验（纯 Node，只读）；--self-test 跑 8 条变异
+# 时值码四处同源 + 节奏线条三处同源校验（纯 Node，只读）；--self-test 跑变异自证
 verify-duration:
     node scripts/verify-duration-code-contract.mjs --self-test && node scripts/verify-duration-code-contract.mjs
+    node scripts/verify-rhythm-contract.mjs --self-test && node scripts/verify-rhythm-contract.mjs
     node scripts/verify-pinyin-contract.mjs --self-test && node scripts/verify-pinyin-contract.mjs
 
 # 领域常量契约（徽位音高 + 减字记号，20 项）；--self-test 跑 20 条变异
