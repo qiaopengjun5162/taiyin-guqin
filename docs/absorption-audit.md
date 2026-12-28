@@ -19,7 +19,7 @@
 
 | # | 候选 | 出处 | 状态（2026-12-28） |
 | --- | --- | --- | --- |
-| 1 | 联袂导入自动识别 | competitive-analysis L123「导入自动识别待做」 | ✅ **本次落地**：`lianmei::detect_lianmei_candidates` + WASM 导出 `detect_lianmei_candidates`，10 条新单测。按 ADR-0004 只给候选（种类/下标/同度或八度/置信度/人话理由），确认后走既有 `link_lianmei` 成组。**前端确认 UI 未接**——见下方遗留 |
+| 1 | 联袂导入自动识别 | competitive-analysis L123「导入自动识别待做」 | ✅ **本次落地**：`lianmei::detect_lianmei_candidates` + WASM 导出 `detect_lianmei_candidates`，10 条新单测。按 ADR-0004 只给候选（种类/下标/同度或八度/置信度/人话理由），确认后走既有 `link_lianmei` 成组。前端确认 UI 已接（见后续吸收） |
 | 2 | 灵弦 37 指法逐项比对 | competitive-analysis L1302「未做逐项比对」 | ⏳ 未做。缺灵弦 37 指法的确切清单（一级信源未取），不能凭印象编表。太音侧覆盖数已统计（见下节），拿到清单即可逐项对 |
 | 3 | 教程视频 | competitive-analysis L420「还没有任何教程视频」 | ⏳ 未做。内容生产项，非代码项；demo-script.md 已有 8 分钟演示脚本可作底稿 |
 | 4 | 小程序拍照识别上真机 | entry-point-strategy / competitive-analysis 小程序章 | 🟡 `apps/miniprogram-wasm-probe/` 探针在仓（含 `REAL-DEVICE-CHECKLIST.md`），WASM-in-Worker 路径已探；**真机拍照识别未验**，需真机 + 微信开发者工具，非本机可闭环 |
@@ -40,6 +40,13 @@
   工作台「谱面批注」面板（选中谱字/手填序号、四类批注、按曲名 localStorage、
   核心 Markdown 导出；校验走核心指名报错，前端不抄规则）。
   遗留：批注随谱上服务端 / 多份打谱并存待规格。
+- **联袂候选前端确认 ✅ 已接**：`lianmei.rs` 候选识别（PR #64）此前只有核心与
+  WASM 导出 `detect_lianmei_candidates`，现补 `lib/lianmei.ts` 薄壳
+  `detectLianmeiCandidates` / `confirmLianmeiCandidate`（频率按当前定弦经核心
+  音高层算、确认走既有 `link_lianmei` 且成员数取候选的）、`@/lib/client` 门面、
+  工作台「联袂候选」面板（种类/音位/同度或八度/置信度/理由逐条展示，确认后
+  才分组进撤销栈，拒绝只藏候选不改谱且可恢复；引擎未就绪或旧产物缺导出时
+  明说算不了）。导入的谱落到工作台即自动扫描，不再是导入路径未调用。
 - **打谱日志 ✅ 最小可用**：声韵文档登记项落地——工作台「打谱日志」面板
   （四要素：改了什么/为什么必填、结果/下次规范可后补）+ `lib/dapu-log.ts`
   纯逻辑（校验指名、损坏存储回空表、Markdown 日期倒序导出、空字段明说未记），
@@ -47,7 +54,6 @@
 
 ### 本次遗留（诚实清单）
 
-- **联袂候选的前端确认 UI 未接**：核心与 WASM 导出已就绪，导入路径（文本码/识别/MusicXML）尚未调用它弹确认。接线属前端工作台改动，应单独 PR 并过分层闸门（UI 只经 `@/lib/client` 门面）。
 - **WASM 产物需本地重建**：本次改了 `taiyin-core` 源码，`apps/web/wasm` 等提交产物与新源码指纹不一致，CI 的 WASM 新鲜度闸门会红，直到本地跑 `just build-wasm` 并提交产物（GitHub 集成推不了二进制 `.wasm`，这是已知遗留，见 error-ledger 同类条目）。新增导出还需 `node scripts/verify-wasm-exports.mjs --update` 更新 `wasm-exports.json` 契约。
 - **clippy 预存红**：`aligned_rows.rs:414/472` 两处 clippy 错误在 main 上已存在（PR #62 引入，本机 clippy 1.101 检出），非本次引入，未顺手改以免混 PR。
 

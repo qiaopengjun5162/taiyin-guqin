@@ -32,6 +32,7 @@ import { takeQueuedNotes, takeQueuedPhrase } from "@/lib/workbench-bridge";
 import {
   relationFits,
   LIANMEI_OPTIONS,
+  confirmLianmeiCandidate,
   api,
   useWasmInit,
 } from "@/lib/client";
@@ -105,6 +106,7 @@ import {
   useScoreEditing,
 } from "./use-score-editing";
 import { MelodyHuifenPanel } from "./melody-huifen-panel";
+import { LianmeiCandidatePanel } from "./lianmei-candidate-panel";
 import { AlignedRowsPanel } from "./aligned-rows-panel";
 import { AnnotationPanel } from "./annotation-panel";
 import { DapuLogPanel } from "./dapu-log-panel";
@@ -2182,6 +2184,21 @@ export function ScoreWorkbench() {
               tuningId={tuning}
               beatsPerBar={beatsPerBar}
               wasmReady={wasmState === "ready"}
+            />
+            {/*
+             * 联袂候选确认：导入的谱落到工作台后，形状对得上的联袂
+             * 先摆出来等确认，只给候选、不自动成组（ADR-0004）。
+             * 确认走 commitScore 进撤销栈；拒绝只藏候选、不改谱。
+             * 同样不进 #score-area。
+             */}
+            <LianmeiCandidatePanel
+              notes={score}
+              tuning={tuning}
+              concertPitch={concertPitch}
+              wasmReady={wasmState === "ready"}
+              onConfirm={(candidate) =>
+                commitScore((prev) => confirmLianmeiCandidate(prev, candidate))
+              }
             />
             {/*
              * 谱面批注：打谱体悟挂谱字，key 按曲名切本地保存桶。

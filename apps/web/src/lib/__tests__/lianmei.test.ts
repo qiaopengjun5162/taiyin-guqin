@@ -11,6 +11,8 @@ import { resolve } from "node:path";
 import {
   LIANMEI_OPTIONS,
   clearLianmei,
+  confirmLianmeiCandidate,
+  detectLianmeiCandidates,
   lianmeiGroups,
   lianmeiRelation,
   lianmeiRoleAt,
@@ -238,6 +240,100 @@ describe("lianmeiRelation", () => {
   it("推算不出音高时判不合", () => {
     expect(lianmeiRelation(null, 440)).toBe("不合");
     expect(lianmeiRelation(0, 440)).toBe("不合");
+  });
+});
+
+describe("detectLianmeiCandidates + confirmLianmeiCandidate", () => {
+  /** 按/散音符：正调下按一弦七徽与散六弦同为 C3。 */
+  function pitched(
+    id: string,
+    toneType: "散" | "按",
+    stringNumber: string,
+    hui: string | null = null,
+  ): NoteColumn {
+    return {
+      ...makeNote(id),
+      jianzi: {
+        ...createEmptyState(),
+        toneType,
+        leftFinger: toneType === "按" ? "大" : null,
+        hui,
+        rightAction: "勹",
+        stringNumber,
+      },
+    };
+  }
+
+  it("按→异弦散同度给出同声候选，且不自动成组", () => {
+    const notes = [pitched("a", "按", "一", "七"), pitched("b", "散", "六")];
+    const got = detectLianmeiCandidates(notes);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      kind: "同声",
+      headIndex: 0,
+      memberIndexes: [1],
+      relation: "同度",
+      confidence: "中",
+    });
+    expect(got[0].reason.length).toBeGreaterThan(0);
+    // 只给候选：识别本身不许动谱面
+    expect(notes.every((n) => n.lianmei === undefined)).toBe(true);
+  });
+
+  it("确认后才成组；已成组的音不再重复报候选", () => {
+    const notes = [pitched("a", "按", "一", "七"), pitched("b", "散", "六")];
+    const [candidate] = detectLianmeiCandidates(notes);
+    const confirmed = confirmLianmeiCandidate(notes, candidate);
+    expect(confirmed[0].lianmei).toEqual({ kind: "同声", headId: "a" });
+    expect(confirmed[1].lianmei).toEqual({ kind: "同声", headId: "a" });
+    expect(detectLianmeiCandidates(confirmed)).toEqual([]);
+  });
+
+  it("三音型确认时三个音都进组（成员数取候选的，不取默认一员）", () => {
+    // 同弦三按首尾同度、中间异音 = 分开
+    const notes = [
+      pitched("a", "按", "一", "七"),
+      pitched("b", "按", "一", "九"),
+      pitched("c", "按", "一", "七"),
+    ];
+    const got = detectLianmeiCandidates(notes);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ kind: "分开", memberIndexes: [1, 2] });
+    const confirmed = confirmLianmeiCandidate(notes, got[0]);
+    expect(confirmed.map((n) => n.lianmei?.headId)).toEqual(["a", "a", "a"]);
+    expect(lianmeiGroups(confirmed)).toEqual([
+      { kind: "分开", headIndex: 0, memberIndexes: [1, 2] },
+    ]);
+  });
+
+  it("核心报错或旧产物缺导出时抛中文原因，不假装没有候选", async () => {
+    const notes = [pitched("a", "按", "一", "七"), pitched("b", "散", "六")];
+    const { getWasmSync } = await import("../taiyin-wasm");
+    const wasm = getWasmSync() as unknown as Record<string, unknown>;
+    const spy = vi
+      .spyOn(wasm, "detect_lianmei_candidates")
+      .mockReturnValue(JSON.stringify({ error: "模拟：请求体坏了" }));
+    try {
+      expect(() => detectLianmeiCandidates(notes)).toThrow("模拟：请求体坏了");
+    } finally {
+      spy.mockRestore();
+    }
+    const original = wasm.detect_lianmei_candidates;
+    wasm.detect_lianmei_candidates = undefined;
+    try {
+      expect(() => detectLianmeiCandidates(notes)).toThrow(
+        /缺少 detect_lianmei_candidates 导出/,
+      );
+    } finally {
+      wasm.detect_lianmei_candidates = original;
+    }
+  });
+
+  it("普通旋律无候选；音高算不出的音不参与", () => {
+    const melody = [pitched("a", "散", "一"), pitched("b", "散", "二")];
+    expect(detectLianmeiCandidates(melody)).toEqual([]);
+    const noHui = [pitched("a", "按", "一"), pitched("b", "散", "六")];
+    expect(detectLianmeiCandidates(noHui)).toEqual([]);
   });
 });
 
