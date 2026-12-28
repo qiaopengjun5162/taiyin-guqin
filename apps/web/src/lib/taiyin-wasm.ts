@@ -886,3 +886,67 @@ export function analyzeHuifenSync(query: HuifenQueryInput): HuifenReport {
     getWasmSync().analyze_huifen(JSON.stringify(query)),
   );
 }
+
+/**
+ * 谱面批注（打谱体悟挂谱字）。校验、分组与 Markdown 排版全在核心
+ * （`annotation.rs`，PR #71）；这里只打包与解析。空正文 / 越界序号
+ * 由核心指名报错，前端不抄一份校验规则、不静默丢弃。
+ */
+
+/** 批注类别：处理理由 / 师承出处 / 备选打法 / 自由备注。 */
+export type AnnotationKind = "reason" | "lineage" | "alternative" | "note";
+
+/** 一条谱面批注，挂在某个谱字（noteIndex，0 起）上。 */
+export interface ScoreAnnotation {
+  noteIndex: number;
+  kind: AnnotationKind;
+  text: string;
+  /** 批注人（打谱人 / 老师），可省。 */
+  author?: string;
+}
+
+export interface AnnotationReport {
+  count: number;
+  groups: { noteIndex: number; annotations: ScoreAnnotation[] }[];
+  /** 核心排版的 Markdown 批注段，随导出带出。 */
+  markdown: string;
+}
+
+function parseAnnotationReport(rawText: string): AnnotationReport {
+  const parsed = JSON.parse(rawText) as AnnotationReport & { error?: string };
+  if (parsed.error) throw new Error(parsed.error);
+  return parsed;
+}
+
+function annotationPayload(
+  noteCount: number,
+  title: string,
+  annotations: ScoreAnnotation[],
+) {
+  return JSON.stringify({ noteCount, title, annotations });
+}
+
+/** 校验并格式化一批批注；非法输入抛核心的指名错误。 */
+export async function formatAnnotations(
+  noteCount: number,
+  title: string,
+  annotations: ScoreAnnotation[],
+): Promise<AnnotationReport> {
+  const wasm = await getWasm();
+  return parseAnnotationReport(
+    wasm.format_annotations(annotationPayload(noteCount, title, annotations)),
+  );
+}
+
+/** 同步版：仅初始化就绪后可用，输出与 async 版逐字节一致。 */
+export function formatAnnotationsSync(
+  noteCount: number,
+  title: string,
+  annotations: ScoreAnnotation[],
+): AnnotationReport {
+  return parseAnnotationReport(
+    getWasmSync().format_annotations(
+      annotationPayload(noteCount, title, annotations),
+    ),
+  );
+}
