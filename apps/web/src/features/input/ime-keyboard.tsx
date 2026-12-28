@@ -139,6 +139,11 @@ export interface ImeKeyboardProps {
   defaultNote?: NoteColumn;
   /** 琴面点选填入：revision 变化时把该减字状态装入录入区 */
   boardSeed?: { revision: number; state: JianziState } | null;
+  /** 常用减字卡片拖到谱面松手（插入/替换）；不传则卡片不可拖 */
+  onDropJianzi?: (
+    state: JianziState,
+    target: import("@/lib/drag-drop-jianzi").JianziDropTarget,
+  ) => void;
 }
 
 /**
@@ -152,6 +157,7 @@ export function ImeKeyboard({
   onAppend,
   defaultNote,
   boardSeed,
+  onDropJianzi,
 }: ImeKeyboardProps): ReactNode {
   const config = useMemo(() => ime.config(), []);
   const [initial] = useState(() => {
@@ -508,6 +514,7 @@ export function ImeKeyboard({
                 ? viewState
                 : (lastCommitted ?? viewState)
             }
+            onDrop={onDropJianzi}
             onPick={(picked) => {
               dispatch({ type: "EditFrom", state: domainToWire(picked) });
               syncInput(jianziToText(picked));

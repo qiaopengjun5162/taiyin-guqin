@@ -459,6 +459,7 @@ export function ScoreWorkbench() {
     handleSectionTitleChange,
     lianmeiRelationInfo,
     handleRemove,
+    handleDropJianzi,
   } = useScoreEditing({ score, commitScore, setScore, tuning, concertPitch });
   // 琴面联动：点琴面把位置填入录入区；选中谱字时琴面高亮其弦位徽位。
   const [boardSeed, setBoardSeed] = useState<{
@@ -2308,6 +2309,7 @@ export function ScoreWorkbench() {
                   editingIndex !== null ? score[editingIndex] : undefined
                 }
                 onAppend={handleAppend}
+                onDropJianzi={handleDropJianzi}
                 boardSeed={boardSeed}
               />
               <details className="mt-3 border-t border-stone-200/70 pt-3">

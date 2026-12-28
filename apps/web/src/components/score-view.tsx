@@ -594,6 +594,7 @@ function NoteColumnView({
     <div
       ref={columnRef}
       data-note-column
+      data-note-index={index}
       data-dragging={dragPreview ? true : undefined}
       data-lianmei={lianmei?.kind}
       data-lianmei-role={

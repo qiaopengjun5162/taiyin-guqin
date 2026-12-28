@@ -22,7 +22,14 @@ import {
   type SavedJianzi,
 } from "@/lib/custom-jianzi";
 import { downloadJianziImage, type JianziImageFormat } from "@/lib/jianzi-image";
+import {
+  resolveDropMode,
+  type JianziDropTarget,
+} from "@/lib/drag-drop-jianzi";
 import type { JianziState } from "@/lib/types";
+
+/** 拖拽启动阈值：小于它算点按（填入键盘），大于才算拖字去谱面。 */
+const DRAG_THRESHOLD_PX = 8;
 
 interface Notice {
   text: string;
@@ -32,9 +39,15 @@ interface Notice {
 export function SavedJianziBar({
   current,
   onPick,
+  onDrop,
 }: {
   current: JianziState;
   onPick: (state: JianziState) => void;
+  /**
+   * 把卡片拖到谱面音符上松手：左/右插入、中间替换（见 drag-drop-jianzi）。
+   * 不传则卡片不可拖（例如独立页没有谱面），点按填入照常。
+   */
+  onDrop?: (state: JianziState, target: JianziDropTarget) => void;
 }) {
   const saved = useSyncExternalStore(subscribeSaved, getSavedSnapshot, getServerSavedSnapshot);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -43,6 +56,81 @@ export function SavedJianziBar({
   const glyphRefs = useRef<Record<string, HTMLSpanElement | null>>({});
 
   const canSave = isComplete(current);
+
+  /*
+   * 拖字到谱面（Pointer Events，鼠标/触摸同一套）。
+   *
+   * 为什么不用 HTML5 drag-and-drop：手机上根本不触发，琴友多在手机打谱。
+   * 拖动中用 elementFromPoint 找脚下的音符列（data-note-index），
+   * 落点模式由横向位置决定；幽灵字跟手走，目标列描边提示将落在哪。
+   * 拖完紧接着的 click 必须吞掉，否则松手还会顺带把字填进键盘。
+   */
+  const dragRef = useRef<{
+    item: SavedJianzi;
+    startX: number;
+    startY: number;
+    active: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const [ghost, setGhost] = useState<{
+    item: SavedJianzi;
+    x: number;
+    y: number;
+    target: JianziDropTarget | null;
+  } | null>(null);
+
+  function dropTargetAt(x: number, y: number): JianziDropTarget | null {
+    const el = document.elementFromPoint?.(x, y);
+    const column = el?.closest?.("[data-note-column]");
+    if (!column) return null;
+    const index = Number(column.getAttribute("data-note-index"));
+    if (!Number.isInteger(index)) return null;
+    return { index, mode: resolveDropMode(x, column.getBoundingClientRect()) };
+  }
+
+  function handlePointerDown(item: SavedJianzi, e: React.PointerEvent) {
+    if (!onDrop) return;
+    dragRef.current = { item, startX: e.clientX, startY: e.clientY, active: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+
+  function handlePointerMove(e: React.PointerEvent) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    if (
+      !drag.active &&
+      Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD_PX
+    ) {
+      return;
+    }
+    drag.active = true;
+    setGhost({
+      item: drag.item,
+      x: e.clientX,
+      y: e.clientY,
+      target: dropTargetAt(e.clientX, e.clientY),
+    });
+  }
+
+  function endDrag(e: React.PointerEvent, commit: boolean) {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setGhost(null);
+    if (!drag?.active) return;
+    suppressClickRef.current = true;
+    if (!commit || !onDrop) return;
+    const target = dropTargetAt(e.clientX, e.clientY);
+    if (!target) return;
+    touchSaved(drag.item.id);
+    onDrop(drag.item.state, target);
+    setNotice({
+      text:
+        target.mode === "replace"
+          ? `已用「${drag.item.label}」替换第 ${target.index + 1} 音`
+          : `已把「${drag.item.label}」插入第 ${target.index + 1} 音${target.mode === "insert-before" ? "前" : "后"}`,
+      tone: "ok",
+    });
+  }
 
   function handleSave() {
     const result = saveJianzi(current);
@@ -177,10 +265,21 @@ export function SavedJianziBar({
               className="group flex items-stretch overflow-hidden rounded border border-amber-700/25 bg-white/70"
             >
               <button
-                onClick={() => handlePick(item)}
+                onClick={() => {
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false;
+                    return;
+                  }
+                  handlePick(item);
+                }}
+                onPointerDown={(e) => handlePointerDown(item, e)}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(e) => endDrag(e, true)}
+                onPointerCancel={(e) => endDrag(e, false)}
                 aria-label={`填入 ${item.label}`}
-                title={`${item.label} · 用过 ${item.uses} 次`}
-                className="flex items-center gap-1 px-1.5 py-1 transition-colors hover:bg-amber-700/10"
+                title={`${item.label} · 用过 ${item.uses} 次${onDrop ? " · 可拖到谱面插入/替换" : ""}`}
+                // touch-none：手指拖字时页面不能跟着滚，否则拖一半就被滚动抢走
+                className={`flex items-center gap-1 px-1.5 py-1 transition-colors hover:bg-amber-700/10 ${onDrop ? "touch-none" : ""}`}
               >
                 <span
                   ref={(el) => {
@@ -218,6 +317,19 @@ export function SavedJianziBar({
             </div>
           ))}
         </div>
+      )}
+
+      {ghost && (
+        <span
+          data-drag-ghost
+          data-drop-mode={ghost.target?.mode}
+          className={`pointer-events-none fixed z-50 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded border bg-[#f8f3eb] shadow-lg ${
+            ghost.target ? "border-amber-600 ring-2 ring-amber-500/50" : "border-stone-300 opacity-80"
+          }`}
+          style={{ left: ghost.x, top: ghost.y }}
+        >
+          <JianziBlock state={ghost.item.state} fontSize="26px" />
+        </span>
       )}
 
       {notice && (
