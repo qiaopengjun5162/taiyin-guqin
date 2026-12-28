@@ -379,7 +379,10 @@ fn derive(note: &TextNote, ctx: PitchContext, tuning_id: &str) -> Derived {
     } else {
         TraceStep {
             stage: "stringHui",
-            status: if string.is_none() || hui.is_none() {
+            // 散音不需徽位：弦序越界是 invalid，不能因 hui 为空误报 missing
+            status: if string.is_none()
+                || (state.tone_type.as_deref() != Some("散") && hui.is_none())
+            {
                 "missing"
             } else {
                 "invalid"
@@ -674,5 +677,413 @@ mod tests {
         assert_eq!(v["rows"]["tab"][0], "散·1弦");
         assert_eq!(v["columns"][0]["jianpuSource"], "score");
         assert!(v["summary"]["caveat"].as_str().unwrap().contains("代理"));
+    }
+    // ── 薄模块补强：aligned_rows 原只有 4 条手写用例（678 行），
+    //    cn_num / fen_fraction / staff_name / tab_cell / 小节与段落推进
+    //    全靠那 4 条顺带覆盖。下面按「纯函数全域 + 文档不变量」补齐，
+    //    生产代码不动；断言的是现有可观测行为，改行为先改这里并说明。
+
+    #[test]
+    fn cn_num_covers_chinese_arabic_and_rejects_garbage() {
+        let chinese = [
+            "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三",
+        ];
+        for (i, s) in chinese.iter().enumerate() {
+            assert_eq!(cn_num(s), Some((i + 1) as u8), "{s}");
+            assert_eq!(cn_num(&(i + 1).to_string()), Some((i + 1) as u8));
+        }
+        // 首尾空白容忍；范围不在这里管（0 / 14 照收，弦徽范围由调用方判）
+        assert_eq!(cn_num("  九 "), Some(9));
+        assert_eq!(cn_num("0"), Some(0));
+        assert_eq!(cn_num("14"), Some(14));
+        for bad in [
+            "", " ", "零", "十四", "十十", "1.5", "-1", "999", "九徽", "a",
+        ] {
+            assert_eq!(cn_num(bad), None, "{bad:?} 不该解析出数");
+        }
+    }
+
+    #[test]
+    fn fen_fraction_accepts_all_spellings_of_same_position() {
+        // 同一分位三种写法必须同值，否则 TAB 行与音高会各算各的
+        for (cn, n) in [("一", 1.0), ("二", 2.0), ("六", 6.0), ("九", 9.0)] {
+            let expected = n / 10.0;
+            // 裸数字 "1" 是已知边界歧义（见下），不在等价表里
+            let mut spellings = vec![format!("{cn}分"), cn.to_string(), format!("{expected}")];
+            if n > 1.0 {
+                spellings.push(format!("{}", n as u8));
+            }
+            for spelling in spellings {
+                let got = fen_fraction(&spelling).unwrap_or_else(|| panic!("{spelling}"));
+                assert!((got - expected).abs() < 1e-12, "{spelling} -> {got}");
+            }
+        }
+        // 已知边界（本 PR 只钉死不改语义）：裸 "1" 按小数原样收 = 1.0，
+        // 与 "一分"=0.1 不等价；"2".."9" 则按几分读。改口径需单独决策。
+        assert_eq!(fen_fraction("1"), Some(1.0));
+        assert_eq!(fen_fraction("半"), Some(0.5));
+        assert_eq!(fen_fraction(" 半 "), Some(0.5));
+        for bad in ["", " ", "分", "abc", "六徽"] {
+            assert_eq!(fen_fraction(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn band_boundaries_are_exact() {
+        for (score, expected) in [
+            (0, "hard"),
+            (59, "hard"),
+            (60, "review"),
+            (84, "review"),
+            (85, "clear"),
+            (100, "clear"),
+        ] {
+            assert_eq!(band(score), expected, "score={score}");
+        }
+    }
+
+    #[test]
+    fn staff_name_anchors_at_concert_pitch() {
+        for (freq, name) in [(440.0, "A4"), (880.0, "A5"), (220.0, "A3")] {
+            let (got, cents) = staff_name(freq, 440.0);
+            assert_eq!(got, name, "freq={freq}");
+            assert!(cents.abs() < 1e-9, "freq={freq} cents={cents}");
+        }
+        // 基准音整体平移：同一相对音高必须同名（老琴 415 与标准 440 口径一致）
+        let (name, cents) = staff_name(415.0, 415.0);
+        assert_eq!(name, "A4");
+        assert!(cents.abs() < 1e-9);
+        // 半音上行落到升号名，不许出现 B♭ 这类表外拼写
+        let (name, cents) = staff_name(440.0 * 2f64.powf(1.0 / 12.0), 440.0);
+        assert_eq!(name, "A#4");
+        assert!(cents.abs() < 1e-6, "cents={cents}");
+    }
+
+    #[test]
+    fn tab_cell_open_pressed_and_out_of_range() {
+        let state = |json: serde_json::Value| -> JianziState {
+            serde_json::from_value(json).expect("测试减字应可解析")
+        };
+        // 散音七弦全覆盖，汉字与阿拉伯数字同格
+        for s in 1..=7u8 {
+            let open = state(serde_json::json!({"toneType":"散","stringNumber":s.to_string()}));
+            assert_eq!(tab_cell(&open), Some(format!("散·{s}弦")));
+        }
+        // 弦序越界 / 不可解析 → 无 TAB 格，不许夹到 1 或 7 冒充
+        for bad in ["0", "8", "十四", "", "x"] {
+            let st = state(serde_json::json!({"toneType":"散","stringNumber":bad}));
+            assert_eq!(tab_cell(&st), None, "stringNumber={bad:?}");
+        }
+        // 按音分位三种写法进 TAB 行的形态
+        let pressed = |fen: &str| {
+            state(serde_json::json!({
+                "toneType":"按","hui":"九","fen":fen,"stringNumber":"四"
+            }))
+        };
+        assert_eq!(tab_cell(&pressed("六分")).as_deref(), Some("4弦·9徽六分"));
+        assert_eq!(tab_cell(&pressed("六")).as_deref(), Some("4弦·9徽六分"));
+        assert_eq!(tab_cell(&pressed("半")).as_deref(), Some("4弦·9徽半"));
+        // 缺徽位只剩弦；徽位不可解析同样不编造徽格
+        let no_hui = state(serde_json::json!({"toneType":"按","stringNumber":"四"}));
+        assert_eq!(tab_cell(&no_hui).as_deref(), Some("4弦"));
+        let bad_hui =
+            state(serde_json::json!({"toneType":"按","hui":"x","fen":"六","stringNumber":"四"}));
+        assert_eq!(tab_cell(&bad_hui).as_deref(), Some("4弦"));
+    }
+
+    #[test]
+    fn components_required_flags_follow_tone_type() {
+        let state = |json: serde_json::Value| -> JianziState {
+            serde_json::from_value(json).expect("测试减字应可解析")
+        };
+        let slots: Vec<&str> = components(&JianziState::default())
+            .iter()
+            .map(|c| c.slot)
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                "tone",
+                "leftFinger",
+                "hui",
+                "fen",
+                "slide",
+                "rightAction",
+                "stringNumber"
+            ]
+        );
+        // 散音不要求左手与徽位；按音要求
+        let open = components(&state(
+            serde_json::json!({"toneType":"散","rightAction":"乚","stringNumber":"一"}),
+        ));
+        assert!(
+            open.iter()
+                .filter(|c| c.required)
+                .all(|c| c.value.is_some())
+        );
+        let pressed = components(&state(
+            serde_json::json!({"toneType":"按","rightAction":"勾","stringNumber":"四"}),
+        ));
+        let missing: Vec<&str> = pressed
+            .iter()
+            .filter(|c| c.required && c.value.is_none())
+            .map(|c| c.slot)
+            .collect();
+        assert_eq!(missing, ["leftFinger", "hui"]);
+        // 纯空白部件算缺失、带空白的值修剪后入槽（与 nonempty 口径一致）
+        let blank = components(&state(serde_json::json!({
+            "toneType":" 按 ","leftFinger":"  ","hui":"九","rightAction":"勾","stringNumber":"四"
+        })));
+        assert_eq!(blank[0].value.as_deref(), Some("按"));
+        assert_eq!(blank[1].value, None);
+    }
+
+    #[test]
+    fn bars_advance_only_when_bar_is_full_and_sections_reset() {
+        let quarter = || {
+            note(serde_json::json!({
+                "jianpuNumber":"5","duration":"四分",
+                "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+            }))
+        };
+        // 正好填满一小节不提前换行，第 5 音才进第 2 小节
+        let doc = aligned_document(&vec![quarter(); 9], "zhengdiao", 440.0, 4.0).unwrap();
+        let bars: Vec<usize> = doc.columns.iter().map(|c| c.bar).collect();
+        assert_eq!(bars, [1, 1, 1, 1, 2, 2, 2, 2, 3]);
+        assert!(doc.columns.iter().all(|c| c.section_ordinal == 0));
+        // 附点四分 = 1.5 拍：3 拍小节里两音一节
+        let dotted = note(serde_json::json!({
+            "jianpuNumber":"5","duration":"四分","jianpuDot":true,
+            "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+        }));
+        let doc = aligned_document(&vec![dotted; 4], "zhengdiao", 440.0, 3.0).unwrap();
+        let bars: Vec<usize> = doc.columns.iter().map(|c| c.bar).collect();
+        assert_eq!(bars, [1, 1, 2, 2]);
+        // 新段落重置小节并递增段序（段首音属于新段）
+        let mut notes = vec![quarter(), quarter(), quarter()];
+        notes[2] = note(serde_json::json!({
+            "jianpuNumber":"5","duration":"四分","section":{"title":"入慢"},
+            "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+        }));
+        let doc = aligned_document(&notes, "zhengdiao", 440.0, 2.0).unwrap();
+        let pos: Vec<(usize, usize)> = doc
+            .columns
+            .iter()
+            .map(|c| (c.section_ordinal, c.bar))
+            .collect();
+        assert_eq!(pos, [(0, 1), (0, 1), (1, 1)]);
+    }
+
+    #[test]
+    fn empty_score_and_error_paths_name_the_problem() {
+        let doc = aligned_document(&[], "zhengdiao", 440.0, 4.0).unwrap();
+        assert_eq!(doc.summary.note_count, 0);
+        assert_eq!(doc.summary.readability, 100, "空谱汇总口径钉死为 100");
+        assert!(doc.rows.staff.is_empty() && doc.columns.is_empty());
+        // 基准音非正 / 非有限整份报错，不许算出 NaN 音名混进谱面
+        for cp in [0.0, -440.0, f64::NAN, f64::INFINITY] {
+            assert!(
+                aligned_document(&[pressed()], "zhengdiao", cp, 4.0).is_err(),
+                "concertPitch={cp}"
+            );
+        }
+        // 坏时值指名第几个音（1 起），方便回编辑器定位
+        let bad = note(serde_json::json!({"duration":"三十二分","jianzi":{}}));
+        let err = aligned_document(&[pressed(), bad], "zhengdiao", 440.0, 4.0).unwrap_err();
+        assert!(err.contains("第 2 个音"), "{err}");
+        // JSON 桥：缺省定弦走正调、坏 JSON 报错不 panic
+        let out = format_json(r#"{"notes":[]}"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["tuningId"], "zhengdiao");
+        assert!(format_json("not json").is_err());
+        assert!(format_json(r#"{"notes":[],"tuningId":"nope"}"#).is_err());
+    }
+
+    #[test]
+    fn trace_names_each_broken_stage() {
+        let trace_of = |json: serde_json::Value| {
+            let doc = aligned_document(&[note(json)], "zhengdiao", 440.0, 4.0).unwrap();
+            doc.columns.into_iter().next().unwrap()
+        };
+        // 未知右手指法：fingering 环 invalid 且指名该指法
+        let col = trace_of(serde_json::json!({
+            "duration":"四分",
+            "jianzi":{"toneType":"按","leftFinger":"大","hui":"九","rightAction":"乱弹","stringNumber":"四"}
+        }));
+        let fingering = col.trace.iter().find(|s| s.stage == "fingering").unwrap();
+        assert_eq!(fingering.status, "invalid");
+        assert!(fingering.detail.contains("乱弹"), "{}", fingering.detail);
+        // 按音缺左手：指法环 invalid（不是 missing，右手在）
+        let col = trace_of(serde_json::json!({
+            "duration":"四分",
+            "jianzi":{"toneType":"按","hui":"九","rightAction":"勾","stringNumber":"四"}
+        }));
+        let fingering = col.trace.iter().find(|s| s.stage == "fingering").unwrap();
+        assert_eq!(fingering.status, "invalid");
+        assert!(fingering.detail.contains("左手"), "{}", fingering.detail);
+        // 弦序越界：stringHui invalid、TAB 与音名都不编造
+        let col = trace_of(serde_json::json!({
+            "duration":"四分",
+            "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"八"}
+        }));
+        let sh = col.trace.iter().find(|s| s.stage == "stringHui").unwrap();
+        assert_eq!(sh.status, "invalid");
+        assert_eq!(col.tab, None);
+        assert_eq!(col.staff, None);
+        assert_eq!(col.frequency_hz, None);
+        // 谱面简谱带八度记号原样保留且来源标 score；空白简谱不算标注
+        let col = trace_of(serde_json::json!({
+            "jianpuNumber":"5","jianpuOctave":"·","duration":"四分",
+            "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+        }));
+        assert_eq!(col.jianpu.as_deref(), Some("5·"));
+        assert_eq!(col.jianpu_source, "score");
+        let col = trace_of(serde_json::json!({
+            "jianpuNumber":"  ","duration":"四分",
+            "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+        }));
+        assert_eq!(col.jianpu_source, "derived");
+    }
+
+    proptest::proptest! {
+        /// 音名偏差恒在半个半音内；频率翻倍只升八度、音级不变；
+        /// 频率与基准音同倍缩放音名不变（相对音高口径）。
+        #[test]
+        fn staff_name_octave_and_scale_invariants(
+            freq in 20.0f64..8000.0,
+            cp in 400.0f64..450.0,
+            k in 0.5f64..2.0,
+        ) {
+            let (name, cents) = staff_name(freq, cp);
+            proptest::prop_assert!((-50.0..=50.0).contains(&cents), "cents={cents}");
+            let (up, up_cents) = staff_name(freq * 2.0, cp);
+            let split = |n: &str| {
+                let i = n.find(|c: char| c.is_ascii_digit() || c == '-').unwrap();
+                (n[..i].to_string(), n[i..].parse::<i64>().unwrap())
+            };
+            let (pc, oct) = split(&name);
+            let (pc_up, oct_up) = split(&up);
+            proptest::prop_assert_eq!(pc, pc_up);
+            proptest::prop_assert_eq!(oct_up, oct + 1);
+            proptest::prop_assert!((up_cents - cents).abs() < 1e-9);
+            let (scaled, scaled_cents) = staff_name(freq * k, cp * k);
+            proptest::prop_assert_eq!(scaled, name);
+            proptest::prop_assert!((scaled_cents - cents).abs() < 1e-6);
+        }
+
+        /// 任意混合谱面（休止/散/按/缺件/未知指法）下四行对齐不变量：
+        /// 行列等长不错位、汇总计数守恒、回溯恒五环且断环必有下一步、
+        /// 音名与频率同生同灭、休止列恒满分、整份派生确定性。
+        #[test]
+        fn aligned_document_invariants_for_any_mixed_score(
+            kinds in proptest::collection::vec(0u8..6, 0..24),
+        ) {
+            let durations = ["全", "二分", "四分", "八分", "十六分"];
+            let notes: Vec<TextNote> = kinds
+                .iter()
+                .enumerate()
+                .map(|(i, kind)| {
+                    let duration = durations[i % durations.len()];
+                    let json = match kind {
+                        0 => serde_json::json!({"jianpuNumber":"0","duration":duration,"jianzi":{}}),
+                        1 => serde_json::json!({"duration":duration,"jianzi":{
+                            "toneType":"散","rightAction":"乚",
+                            "stringNumber":((i % 7) + 1).to_string()}}),
+                        2 => serde_json::json!({"duration":duration,"jianzi":{
+                            "toneType":"按","leftFinger":"大","hui":"九","fen":"六",
+                            "rightAction":"勾","stringNumber":"四"}}),
+                        3 => serde_json::json!({"duration":duration,"jianzi":{
+                            "toneType":"按","leftFinger":"大",
+                            "rightAction":"勾","stringNumber":"四"}}),
+                        4 => serde_json::json!({"duration":duration,"jianzi":{}}),
+                        _ => serde_json::json!({"duration":duration,"jianzi":{
+                            "toneType":"按","leftFinger":"大","hui":"九",
+                            "rightAction":"乱弹","stringNumber":"四"}}),
+                    };
+                    note(json)
+                })
+                .collect();
+            let doc = aligned_document(&notes, "zhengdiao", 440.0, 4.0).unwrap();
+            let again = aligned_document(&notes, "zhengdiao", 440.0, 4.0).unwrap();
+            proptest::prop_assert_eq!(&doc, &again, "同输入必须同输出");
+            let n = notes.len();
+            proptest::prop_assert_eq!(doc.columns.len(), n);
+            for row in [&doc.rows.staff, &doc.rows.jianpu, &doc.rows.jianzi, &doc.rows.tab] {
+                proptest::prop_assert_eq!(row.len(), n, "四行必须与列等长");
+            }
+            proptest::prop_assert_eq!(doc.summary.note_count, n);
+            proptest::prop_assert_eq!(
+                doc.summary.clear + doc.summary.review + doc.summary.hard, n,
+                "分档计数必须守恒"
+            );
+            let expected_avg = if n == 0 {
+                100
+            } else {
+                (doc.columns.iter().map(|c| u32::from(c.readability)).sum::<u32>()
+                    / n as u32) as u8
+            };
+            proptest::prop_assert_eq!(doc.summary.readability, expected_avg);
+            for (i, col) in doc.columns.iter().enumerate() {
+                proptest::prop_assert_eq!(col.index, i);
+                proptest::prop_assert_eq!(&doc.rows.staff[i], &col.staff);
+                proptest::prop_assert_eq!(&doc.rows.tab[i], &col.tab);
+                proptest::prop_assert_eq!(col.components.len(), 7);
+                let stages: Vec<&str> = col.trace.iter().map(|s| s.stage).collect();
+                proptest::prop_assert_eq!(
+                    stages,
+                    ["components", "fingering", "stringHui", "tuning", "pitch"]
+                );
+                for step in &col.trace {
+                    proptest::prop_assert!(
+                        ["ok", "missing", "invalid", "notApplicable"].contains(&step.status)
+                    );
+                    proptest::prop_assert_eq!(
+                        step.next_action.is_some(),
+                        step.status == "missing" || step.status == "invalid",
+                        "断环必给下一步、通环不许瞎指挥：{:?}", step
+                    );
+                }
+                proptest::prop_assert_eq!(col.readability_band, band(col.readability));
+                if kinds[i] == 0 {
+                    proptest::prop_assert_eq!(col.staff.as_deref(), Some("rest"));
+                    proptest::prop_assert_eq!(col.jianpu_source, "rest");
+                    proptest::prop_assert!(col.jianzi.is_none() && col.tab.is_none());
+                    proptest::prop_assert!(col.frequency_hz.is_none());
+                    proptest::prop_assert_eq!(col.readability, 100);
+                } else {
+                    proptest::prop_assert_eq!(
+                        col.staff.is_some(), col.frequency_hz.is_some(),
+                        "音名与频率同生同灭，不许有名字没频率"
+                    );
+                    proptest::prop_assert_eq!(
+                        col.cents_deviation.is_some(), col.frequency_hz.is_some()
+                    );
+                    if let Some(f) = col.frequency_hz {
+                        proptest::prop_assert!(f.is_finite() && f > 0.0, "freq={f}");
+                    }
+                    if let Some(c) = col.cents_deviation {
+                        proptest::prop_assert!(c.abs() <= 50.05, "cents={c}");
+                    }
+                }
+            }
+        }
+
+        /// 四分音符流水账：小节号只由拍数决定，填满才进下一节。
+        #[test]
+        fn quarter_notes_bar_numbering(
+            count in 0usize..40,
+            beats_per_bar in proptest::sample::select(vec![2.0f64, 3.0, 4.0, 6.0]),
+        ) {
+            let notes: Vec<TextNote> = (0..count)
+                .map(|_| note(serde_json::json!({
+                    "jianpuNumber":"5","duration":"四分",
+                    "jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}
+                })))
+                .collect();
+            let doc = aligned_document(&notes, "zhengdiao", 440.0, beats_per_bar).unwrap();
+            for (i, col) in doc.columns.iter().enumerate() {
+                proptest::prop_assert_eq!(col.bar, i / beats_per_bar as usize + 1);
+            }
+        }
     }
 }
