@@ -142,6 +142,26 @@ describe("琴面音位全览", () => {
     expect(screen.getByText(/散音就是空弦/)).toBeInTheDocument();
   });
 
+  it("谱面选中音在琴面高亮，点琴面回调落点供录入填入", async () => {
+    const onPick = vi.fn();
+    const { QinBoard } = await import("@/components/qin-board");
+    render(
+      <QinBoard
+        highlight={{ kind: "按", stringNumber: "三", hui: 7 }}
+        onPick={onPick}
+      />,
+    );
+    const dot = screen.getByLabelText("三弦七徽 F3");
+    expect(dot).toHaveAttribute("data-highlighted", "true");
+    fireEvent.click(dot);
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick.mock.calls[0][0]).toMatchObject({
+      kind: "按",
+      stringNumber: "三",
+      hui: 7,
+    });
+  });
+
   it("没有音频设备时不报错，界面照常", async () => {
     (globalThis as unknown as { AudioContext: unknown }).AudioContext = class {
       constructor() {
