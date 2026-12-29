@@ -4,9 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   RAPID_CHEATSHEET,
   createEmptyState,
+  decodeJianziBatchSync,
+  encodeJianziBatchSync,
   ime,
   jianziToText,
+  useWasmInit,
 } from "@/lib/client";
+import {
+  buildSingleJianziShareUrl,
+  readSingleJianziCode,
+} from "@/lib/share-link";
 import {
   DEFAULT_DURATIONS,
   DEFAULT_JIANPU_NUMBERS,
@@ -270,6 +277,73 @@ export function ImeKeyboard({
     if (detailsRef.current) detailsRef.current.open = true;
   }, [boardSeed, boardSeedRevision, dispatch, syncInput]);
 
+  // 单字深链（?code=，规格 docs/sdd/single-jianzi-deep-link）：
+  // 打开链接把那一个字装进录入区（与琴面点选同一 EditFrom 通道），
+  // 不自动入谱、不动已有曲谱。整谱参数（?s= / ?score=）并存时
+  // readSingleJianziCode 返回 null，整谱优先。只载入一次，
+  // 重渲染不覆盖用户打开后改的内容；引擎未就绪则等就绪再解码。
+  const { state: wasmState } = useWasmInit();
+  const [linkNotice, setLinkNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const deepLinkLoadedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkLoadedRef.current || wasmState !== "ready") return;
+    deepLinkLoadedRef.current = true;
+    const code = readSingleJianziCode(window.location.search);
+    if (!code) return;
+    // 与工作台分享载入同形：状态搬运放进异步回调，不在 effect 里同步 setState
+    void (async () => {
+    try {
+      const result = decodeJianziBatchSync(code);
+      const entry = result.entries.length === 1 ? result.entries[0] : null;
+      if (!entry?.state || entry.isRest) {
+        setLinkNotice({
+          tone: "error",
+          text: `链接里的减字码「${code}」读不通，没有载入；可以照常打谱。`,
+        });
+        return;
+      }
+      // 解码器给全称（勾/名/食），键盘槽位存偏旁字形（勹/夕/亻）：
+      // 不归一的话字装进来了、槽位按钮却不高亮，用户以为没载入。
+      // 复合指法（抹挑等）槽位本就是全称，不在表里、原样透传。
+      const LEFT_GLYPH: Record<string, string> = { 名: "夕", 食: "亻" };
+      const RIGHT_GLYPH: Record<string, string> = {
+        勾: "勹",
+        抹: "木",
+        挑: "乚",
+        托: "乇",
+        打: "丁",
+        劈: "尸",
+        摘: "倽",
+      };
+      const state: JianziState = {
+        ...entry.state,
+        rhythmMode: null,
+        leftFinger: entry.state.leftFinger
+          ? (LEFT_GLYPH[entry.state.leftFinger] ?? entry.state.leftFinger)
+          : null,
+        rightAction: entry.state.rightAction
+          ? (RIGHT_GLYPH[entry.state.rightAction] ?? entry.state.rightAction)
+          : null,
+      };
+      dispatch({ type: "EditFrom", state: domainToWire(state) });
+      syncInput(jianziToText(state));
+      if (detailsRef.current) detailsRef.current.open = true;
+      setLinkNotice({
+        tone: "ok",
+        text: `已载入链接里的减字：${jianziToText(state)}，确认后入谱。`,
+      });
+    } catch {
+      setLinkNotice({
+        tone: "error",
+        text: `链接里的减字码「${code}」读不通，没有载入；可以照常打谱。`,
+      });
+    }
+    })();
+  }, [wasmState, dispatch, syncInput]);
+
   const viewState = useMemo<JianziState>(() => {
     if (snapshot) return wireToDomain(snapshot.state);
     return defaultNote ? { ...defaultNote.jianzi } : emptySan();
@@ -320,6 +394,39 @@ export function ImeKeyboard({
   const confirmDisabled = snapshot !== null && snapshot.phase !== "Ready";
   const confirmLabel = defaultNote ? "更新" : "确认";
 
+  // 复制单字链接：当前字编成减字码拼 ?code=（规格 single-jianzi-deep-link）。
+  // 编码在核心，编不出（不完整/引擎未就绪）明确提示、不写剪贴板；
+  // 剪贴板被拒退回手动复制，与整谱分享同一兜底。
+  const copySingleJianziLink = async (): Promise<void> => {
+    let url: string;
+    let code: string;
+    try {
+      const [encoded] = encodeJianziBatchSync([viewState]);
+      if (!encoded) throw new Error("encode returned null");
+      code = encoded;
+      url = buildSingleJianziShareUrl(code);
+    } catch {
+      setLinkNotice({
+        tone: "error",
+        text: "这个字还编不出码，先把部件选齐再复制链接。",
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkNotice({
+        tone: "ok",
+        text: `单字链接已复制（${code}），发给琴友打开即是这个字。`,
+      });
+    } catch {
+      window.prompt("复制单字链接", url);
+      setLinkNotice({
+        tone: "ok",
+        text: `单字链接（${code}）已备好，手动复制后发给琴友。`,
+      });
+    }
+  };
+
   return (
     <div className="flex flex-col items-center gap-4 w-full">
       <div className="flex flex-col gap-4">
@@ -347,6 +454,30 @@ export function ImeKeyboard({
             onTextChange={setInputText}
             syncText={syncText}
           />
+
+          {snapshot?.phase === "Ready" && (
+            <button
+              type="button"
+              onClick={() => void copySingleJianziLink()}
+              title="把这一个减字做成链接，发给琴友打开即是这个字"
+              className="rounded-full border border-amber-700/30 px-3 py-1 text-[12px] tracking-wider text-amber-900 transition-all duration-200 hover:bg-amber-700/10 active:scale-[0.98]"
+            >
+              复制单字链接
+            </button>
+          )}
+
+          {linkNotice && (
+            <p
+              role={linkNotice.tone === "error" ? "alert" : "status"}
+              className={
+                linkNotice.tone === "error"
+                  ? "rounded-full border border-red-700/30 bg-red-700/10 px-3 py-1 text-[12px] tracking-wider text-red-900"
+                  : "rounded-full border border-amber-700/30 bg-amber-700/10 px-3 py-1 text-[12px] tracking-wider text-amber-900"
+              }
+            >
+              {linkNotice.text}
+            </p>
+          )}
 
           {lastCommitted && commitCount > 0 && (
             <p

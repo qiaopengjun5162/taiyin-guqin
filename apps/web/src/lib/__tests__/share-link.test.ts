@@ -122,3 +122,39 @@ describe("离线分享码（?s=）", () => {
     expect(decodeScoreShareCode(code!)?.tuning).toBe("zhengdiao");
   });
 });
+
+import {
+  buildSingleJianziShareUrl,
+  readSingleJianziCode,
+} from "../share-link";
+
+describe("单字深链（?code=）", () => {
+  it("取出合法单码", () => {
+    expect(readSingleJianziCode("?code=sg4")).toBe("sg4");
+    expect(readSingleJianziCode("?a=1&code=ad9g4")).toBe("ad9g4");
+  });
+
+  it("没有 code / 空串 / 畸形（多码、时值后缀、非法字符、超长）返回 null", () => {
+    expect(readSingleJianziCode("")).toBeNull();
+    expect(readSingleJianziCode("?code=")).toBeNull();
+    expect(readSingleJianziCode("?code=sg4%20sg3")).toBeNull();
+    expect(readSingleJianziCode("?code=sg4%3A8")).toBeNull();
+    expect(readSingleJianziCode("?code=sg-4")).toBeNull();
+    expect(readSingleJianziCode(`?code=${"a".repeat(33)}`)).toBeNull();
+  });
+
+  it("与整谱参数并存时整谱优先，单字不载入", () => {
+    expect(readSingleJianziCode("?code=sg4&s=abc")).toBeNull();
+    expect(readSingleJianziCode("?code=sg4&score=abc")).toBeNull();
+  });
+
+  it("构造链接保留 basePath、清旧 query/hash，只带 ?code=，且可读回", () => {
+    const url = buildSingleJianziShareUrl(
+      "sg4",
+      "https://h/taiyin-guqin/?foo=1#bar",
+    );
+    expect(url).toBe("https://h/taiyin-guqin/?code=sg4");
+    expect(readSingleJianziCode(new URL(url).search)).toBe("sg4");
+    expect(buildSingleJianziShareUrl("sg4", "")).toBe("?code=sg4");
+  });
+});
