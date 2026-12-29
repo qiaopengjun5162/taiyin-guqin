@@ -30,6 +30,11 @@
  *    构建机有 cargo、没 wasm32 target，wasm-pack 报
  *    "target not found in sysroot" 挂掉。只在 cargo 缺失时
  *    装工具链不够，target 必须无条件确保。
+ * E. 测试文件里 vi.spyOn 的目标不得是 Record<string, unknown>
+ *    强转。next build 类型检查覆盖 __tests__（tsconfig include 覆盖全部 ts/tsx），spyOn 要求目标属性是函数类型，unknown 值
+ *    直接 TS2345。2026-12-29 实测：wasm32 与 wasm-pack 都过了，
+ *    死在两处 lianmei 测试的 spyOn 类型。修法是给强转写明
+ *    被 spy 的导出签名，不是关类型检查、不是 any。
  *
  * # 用法
  *   node scripts/verify-vercel-production.mjs
@@ -69,6 +74,31 @@ export function checkBuildScript(name, scriptText) {
     );
   }
   return problems;
+}
+
+export function checkSpyOnTyping(name, sourceText) {
+  const problems = [];
+  if (
+    /as unknown as Record<string, unknown>/.test(sourceText) &&
+    /\.spyOn\(/.test(sourceText)
+  ) {
+    problems.push(
+      `${name}: spyOn 目标是 Record<string, unknown> 强转，` +
+        "next build 类型检查必 TS2345（2026-12-29 实测）；" +
+        "请给强转写明被 spy 导出的函数签名",
+    );
+  }
+  return problems;
+}
+
+function collectTestFiles(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...collectTestFiles(p));
+    else if (/\.test\.tsx?$/.test(entry.name)) out.push(p);
+  }
+  return out;
 }
 
 export function extractWasmCalls(sourceText) {
@@ -132,6 +162,11 @@ function runReal() {
     for (const c of extractWasmCalls(readFileSync(f, "utf8"))) calls.add(c);
   }
   problems.push(...checkCallsAgainstContract(calls, contract.exports));
+  for (const f of collectTestFiles(join(ROOT, "apps/web/src"))) {
+    problems.push(
+      ...checkSpyOnTyping(f.slice(ROOT.length + 1), readFileSync(f, "utf8")),
+    );
+  }
   if (problems.length) {
     console.error("Vercel 生产构建闸门红：");
     for (const p of problems) console.error(`  - ${p}`);
@@ -175,6 +210,20 @@ function selfTest() {
       checkBuildScript(
         "x",
         "rustup target add wasm32-unknown-unknown\nwasm-pack build",
+      ).length === 0,
+    ],
+    [
+      "spyOn Record 强转必须红",
+      checkSpyOnTyping(
+        "x",
+        "const w = m as unknown as Record<string, unknown>; vi.spyOn(w, 'f');",
+      ).length > 0,
+    ],
+    [
+      "spyOn 写明签名必须绿",
+      checkSpyOnTyping(
+        "x",
+        "const w = m as unknown as { f: (s: string) => string }; vi.spyOn(w, 'f');",
       ).length === 0,
     ],
     [
