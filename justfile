@@ -280,6 +280,13 @@ verify-visual-sync:
 verify-public-numbers:
     node scripts/verify-public-numbers.mjs --self-test && node scripts/verify-public-numbers.mjs
 
+# Vercel 生产构建闸门：两份 vercel.json 必须现编 WASM（不许用提交态旧产物），
+# 前端强类型 WASM 调用必须在导出契约内。2026-12-29 生产连环失败的防复发，
+# 见 docs/sdd/vercel-production-gate/spec.md。CI 接线待本地补（集成无 workflow 写权限）。
+verify-vercel-production:
+    node scripts/verify-vercel-production.mjs --self-test
+    node scripts/verify-vercel-production.mjs
+
 # Agent 文档一致性：CLAUDE.md 是唯一真相，AGENTS.md 只许是一行转发。
 #
 # 多个 AI 工具各读各的文件名。两边各放一份完整内容必然漂移；本项目改成
@@ -317,7 +324,7 @@ coverage-local:
     node scripts/coverage-local.mjs
 
 # 所有静态契约闸门（与 CI 的 build.yml 保持一致；本地跑得到就等于提前发现）
-verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-msrv verify-agent-docs verify-public-numbers verify-text-identity
+verify-contracts: verify-gate-coverage verify-layers verify-tuning verify-duration verify-domain verify-wasm-fresh verify-wasm-exports verify-wasm-budget verify-roundtrip verify-derived-data verify-audit-exemptions verify-msrv verify-agent-docs verify-public-numbers verify-text-identity verify-vercel-production
 
 # 需要 dev server 的闸门（不进 verify-contracts，因为它要一个活着的页面）
 verify-visual: verify-visual-sync verify-layout verify-geometry
