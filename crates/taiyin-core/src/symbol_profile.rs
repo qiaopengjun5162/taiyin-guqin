@@ -125,13 +125,10 @@ pub fn validate_provenance_chain(steps: &[ProvenanceStep]) -> Result<(), String>
             return Err(format!("演变链重复步：{} {}", step.era_label, step.form));
         }
         if let Some(year) = step.year {
-            if let Some(prev) = last_year {
-                if year <= prev {
-                    return Err(format!(
-                        "演变链年代倒退：{} 不晚于前一步 {}",
-                        year, prev
-                    ));
-                }
+            if let Some(prev) = last_year
+                && year <= prev
+            {
+                return Err(format!("演变链年代倒退：{} 不晚于前一步 {}", year, prev));
             }
             last_year = Some(year);
         }

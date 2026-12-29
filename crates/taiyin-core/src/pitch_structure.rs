@@ -15,7 +15,10 @@ pub struct DualChannelNote {
 pub fn validate_dual_channel(notes: &[DualChannelNote]) -> Result<(), String> {
     for (i, n) in notes.iter().enumerate() {
         if !(0..=127).contains(&n.absolute_midi) {
-            return Err(format!("note {i}: absolute_midi {} out of 0..=127", n.absolute_midi));
+            return Err(format!(
+                "note {i}: absolute_midi {} out of 0..=127",
+                n.absolute_midi
+            ));
         }
         match (i, n.interval_from_prev) {
             (0, Some(_)) => return Err("first note interval_from_prev must be None".into()),
@@ -45,9 +48,14 @@ pub fn check_transposition_symmetry(
     for (i, n) in notes.iter().enumerate() {
         let moved = n.absolute_midi + shift;
         if !(0..=127).contains(&moved) {
-            return Err(format!("note {i}: transposed {moved} out of 0..=127, refuse to clamp"));
+            return Err(format!(
+                "note {i}: transposed {moved} out of 0..=127, refuse to clamp"
+            ));
         }
-        out.push(DualChannelNote { absolute_midi: moved, interval_from_prev: n.interval_from_prev });
+        out.push(DualChannelNote {
+            absolute_midi: moved,
+            interval_from_prev: n.interval_from_prev,
+        });
     }
     validate_dual_channel(&out)?;
     Ok(out)
@@ -85,10 +93,16 @@ pub fn validate_residual(r: &ResidualInjection) -> Result<f64, String> {
         return Err(format!("gate {} out of [0,1]", r.gate));
     }
     if !r.bound.is_finite() || r.bound <= 0.0 {
-        return Err("residual bound must be positive and finite (unbounded = uncontrolled channel)".into());
+        return Err(
+            "residual bound must be positive and finite (unbounded = uncontrolled channel)".into(),
+        );
     }
     if !r.residual.is_finite() || r.residual.abs() > r.bound {
-        return Err(format!("|residual| {} exceeds bound {}", r.residual.abs(), r.bound));
+        return Err(format!(
+            "|residual| {} exceeds bound {}",
+            r.residual.abs(),
+            r.bound
+        ));
     }
     Ok(r.gate * r.residual)
 }
@@ -134,9 +148,18 @@ mod tests {
 
     fn seq() -> Vec<DualChannelNote> {
         vec![
-            DualChannelNote { absolute_midi: 60, interval_from_prev: None },
-            DualChannelNote { absolute_midi: 64, interval_from_prev: Some(4) },
-            DualChannelNote { absolute_midi: 62, interval_from_prev: Some(-2) },
+            DualChannelNote {
+                absolute_midi: 60,
+                interval_from_prev: None,
+            },
+            DualChannelNote {
+                absolute_midi: 64,
+                interval_from_prev: Some(4),
+            },
+            DualChannelNote {
+                absolute_midi: 62,
+                interval_from_prev: Some(-2),
+            },
         ]
     }
 
@@ -166,23 +189,46 @@ mod tests {
     #[test]
     fn shortcut_audit_requires_blocking_method() {
         assert!(validate_shortcut_audit(&ShortcutAudit { blocked: vec![] }).is_err());
-        assert!(validate_shortcut_audit(&ShortcutAudit {
-            blocked: vec![("absolute pitch leak".into(), "".into())]
-        })
-        .is_err());
-        assert!(validate_shortcut_audit(&ShortcutAudit {
-            blocked: vec![("absolute pitch leak".into(), "relational task drops absolute channel".into())]
-        })
-        .is_ok());
+        assert!(
+            validate_shortcut_audit(&ShortcutAudit {
+                blocked: vec![("absolute pitch leak".into(), "".into())]
+            })
+            .is_err()
+        );
+        assert!(
+            validate_shortcut_audit(&ShortcutAudit {
+                blocked: vec![(
+                    "absolute pitch leak".into(),
+                    "relational task drops absolute channel".into()
+                )]
+            })
+            .is_ok()
+        );
     }
 
     #[test]
     fn residual_must_be_bounded_and_gated() {
-        let ok = ResidualInjection { gate: 0.5, residual: 0.4, bound: 1.0 };
+        let ok = ResidualInjection {
+            gate: 0.5,
+            residual: 0.4,
+            bound: 1.0,
+        };
         assert_eq!(validate_residual(&ok).unwrap(), 0.2);
         assert!(validate_residual(&ResidualInjection { gate: 1.5, ..ok }).is_err());
-        assert!(validate_residual(&ResidualInjection { residual: 2.0, ..ok }).is_err());
-        assert!(validate_residual(&ResidualInjection { bound: f64::INFINITY, ..ok }).is_err());
+        assert!(
+            validate_residual(&ResidualInjection {
+                residual: 2.0,
+                ..ok
+            })
+            .is_err()
+        );
+        assert!(
+            validate_residual(&ResidualInjection {
+                bound: f64::INFINITY,
+                ..ok
+            })
+            .is_err()
+        );
     }
 
     fn ablation() -> AblationPair {
