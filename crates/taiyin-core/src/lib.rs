@@ -57,6 +57,7 @@ pub mod puzi;
 pub mod score_text;
 pub mod sheet;
 pub mod structured_export;
+pub mod voice_group;
 pub mod wav;
 
 /// 属性测试。只在测试构建里编译，不进产物。
