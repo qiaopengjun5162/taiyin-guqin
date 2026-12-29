@@ -53,6 +53,7 @@ pub mod lianmei;
 pub mod local_music_studio;
 pub mod melody;
 pub mod midi;
+pub mod missing_glyph_registry;
 pub mod musicxml;
 pub mod notation;
 pub mod pinyin;
