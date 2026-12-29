@@ -29,6 +29,7 @@ pub mod bars;
 pub mod board;
 pub mod concordance;
 pub mod describe;
+pub mod dual_view;
 pub mod dynamic_score;
 pub mod explain;
 pub mod follow_score;
@@ -58,7 +59,6 @@ pub mod puzi;
 pub mod score_text;
 pub mod sheet;
 pub mod structured_export;
-pub mod symbol_profile;
 pub mod voice_group;
 pub mod wav;
 
