@@ -57,6 +57,7 @@ pub mod playback;
 pub mod practice_log;
 pub mod practice_progress;
 pub mod puzi;
+pub mod score_layout;
 pub mod score_text;
 pub mod sheet;
 pub mod structured_export;
