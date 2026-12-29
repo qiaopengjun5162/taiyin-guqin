@@ -27,6 +27,7 @@ pub mod aligned_rows;
 pub mod annotation;
 pub mod bars;
 pub mod board;
+pub mod catalog_governance;
 pub mod concordance;
 pub mod converge_check;
 pub mod corpus_gate;
