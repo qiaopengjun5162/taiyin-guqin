@@ -44,6 +44,7 @@ pub mod jianzi_rapid;
 pub mod jianzi_stats;
 pub mod jianzi_text;
 pub mod lianmei;
+pub mod local_music_studio;
 pub mod melody;
 pub mod midi;
 pub mod musicxml;
