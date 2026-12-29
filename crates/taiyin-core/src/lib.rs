@@ -60,6 +60,7 @@ pub mod playback;
 pub mod practice_log;
 pub mod practice_progress;
 pub mod puzi;
+pub mod score_image_import;
 pub mod score_layout;
 pub mod score_structure;
 pub mod score_text;
