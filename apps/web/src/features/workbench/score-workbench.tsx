@@ -2209,7 +2209,8 @@ export function ScoreWorkbench() {
               wasmReady={wasmState === "ready"}
             />
             {/*
-             * 四行对齐（五线/简谱/减字/TAB）：默认折叠，长在旋律法面板之下，
+             * 四行对齐 / 三行对照（五线/简谱/减字/TAB；三行带泛按散、
+             * 拍号变化与出处标注）：默认折叠，长在旋律法面板之下，
              * 同样不进 #score-area。推不出显示「—」+回溯下一步，不猜。
              */}
             <AlignedRowsPanel
@@ -2219,6 +2220,7 @@ export function ScoreWorkbench() {
               wasmReady={wasmState === "ready"}
               playingIndex={playingIndex ?? followHighlight}
               editingIndex={editingIndex}
+              title={scoreTitle}
             />
             {/*
              * 联袂候选确认：导入的谱落到工作台后，形状对得上的联袂
