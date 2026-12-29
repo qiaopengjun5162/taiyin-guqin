@@ -49,6 +49,7 @@ pub mod musicxml;
 pub mod notation;
 pub mod pinyin;
 pub mod pitch;
+pub mod pitch_structure;
 pub mod pitch_detect;
 pub mod play_along;
 pub mod playback;
