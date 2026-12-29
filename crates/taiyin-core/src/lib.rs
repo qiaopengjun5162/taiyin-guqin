@@ -49,6 +49,7 @@ pub mod jianzi_dictionary;
 pub mod jianzi_rapid;
 pub mod jianzi_stats;
 pub mod jianzi_text;
+pub mod kani_harness;
 pub mod lazy_model_loading;
 pub mod lianmei;
 pub mod local_music_studio;
