@@ -13,6 +13,12 @@
 //!   批量送审。这里的可读性分是**内部代理指标**（完整性、音分偏差、字宽），
 //!   阈值与样本同源——分数只能用来排「先看哪一列」，不能当客观结论对外报。
 //!
+//! - **浙派《碣石调·幽兰》三行对照谱**（公众号分享，2026-12-29 吸收）：
+//!   五线 / 简谱 / 减字三行同列、段落间拍号变化、泛·按·散标记随列、
+//!   谱面出处（谱集 + 版本馆藏 + 卷次页码）结构化标注。只借版式与标注
+//!   口径，**不复制谱图、不录入该谱音符**；三行是四行的子集视图，
+//!   TAB 弦徽行保留为第四行。
+//!
 //! # 形状
 //!
 //! 输入与文本/结构化导出同形（notes），外加 `tuningId`（定弦标识，未知定弦
@@ -72,6 +78,13 @@ pub struct AlignedColumn {
     pub jianzi: Option<String>,
     /// TAB 行：弦·徽，如 `4弦·9徽六分`、`散·1弦`。
     pub tab: Option<String>,
+    /// 泛 / 按 / 散 / 休止 / 未知——三行对照谱的音色标记，随列走，
+    /// 不靠读者从减字部件里反推。未知不猜成按音。
+    pub tone_marker: &'static str,
+    /// 本列所在小节的每小节拍数（拍号变化后随之变）。
+    pub beats_per_bar: f64,
+    /// 本列是拍号变化的第一音（谱面应在此处标新拍号）。
+    pub meter_change: bool,
     pub components: Vec<Component>,
     pub trace: Vec<TraceStep>,
     /// 实际频率（Hz），推不出为 `None`。
@@ -91,6 +104,40 @@ pub struct AlignedRows {
     pub jianpu: Vec<Option<String>>,
     pub jianzi: Vec<Option<String>>,
     pub tab: Vec<Option<String>>,
+    /// 泛 / 按 / 散标记行，与列等长。
+    pub tone_marker: Vec<&'static str>,
+}
+
+/// 三行对照视图（五线 / 简谱 / 减字）：四行的子集，同一批列派生，
+/// 不另算一份，避免两视图漂移。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ThreeRows {
+    pub staff: Vec<Option<String>>,
+    pub jianpu: Vec<Option<String>>,
+    pub jianzi: Vec<Option<String>>,
+}
+
+/// 谱面出处三要素（古籍打谱口径，见 docs/ancient-score-resources.md）。
+/// 全是标注不是核验：填了什么回显什么，空字段不编造。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Provenance {
+    /// 谱集名，如《碣石调·幽兰》所据谱集。
+    pub collection: Option<String>,
+    /// 版本 / 馆藏。
+    pub edition_holder: Option<String>,
+    /// 卷次 / 页码定位。
+    pub locator: Option<String>,
+    /// 流派 / 打谱人，如「浙派」。
+    pub school: Option<String>,
+}
+
+/// 一处拍号变化：从第 `at_index` 个音（0 起）起每小节 `beats_per_bar` 拍。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeterChange {
+    pub at_index: usize,
+    pub beats_per_bar: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -110,7 +157,13 @@ pub struct AlignedSummary {
 #[serde(rename_all = "camelCase")]
 pub struct AlignedDocument {
     pub tuning_id: String,
+    /// 出处标注（未给为 `None`，不编造）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<Provenance>,
+    /// 生效的拍号变化（按 at_index 升序）。
+    pub meter_changes: Vec<MeterChange>,
     pub rows: AlignedRows,
+    pub three_rows: ThreeRows,
     pub columns: Vec<AlignedColumn>,
     pub summary: AlignedSummary,
 }
@@ -490,6 +543,20 @@ pub fn aligned_document(
     concert_pitch: f64,
     beats_per_bar: f64,
 ) -> Result<AlignedDocument, String> {
+    aligned_document_ext(notes, tuning_id, concert_pitch, beats_per_bar, &[], None)
+}
+
+/// 带拍号变化与出处标注的四行 / 三行对齐文档。
+/// 拍号变化非法（越界、重复位置、拍数非正或过大）整份报错，不静默忽略——
+/// 忽略一处变化，后面所有小节号都会错且谱面看不出来。
+pub fn aligned_document_ext(
+    notes: &[TextNote],
+    tuning_id: &str,
+    concert_pitch: f64,
+    beats_per_bar: f64,
+    meter_changes: &[MeterChange],
+    provenance: Option<Provenance>,
+) -> Result<AlignedDocument, String> {
     let tuning = PitchTuning::parse(tuning_id)
         .ok_or_else(|| format!("未知定弦『{tuning_id}』，不回落正调"))?;
     if !concert_pitch.is_finite() || concert_pitch <= 0.0 {
@@ -499,10 +566,41 @@ pub fn aligned_document(
         tuning,
         concert_pitch,
     };
+    if !beats_per_bar.is_finite() || beats_per_bar <= 0.0 || beats_per_bar > 12.0 {
+        return Err(format!("每小节拍数 {beats_per_bar} 不在 (0, 12] 内"));
+    }
+    let mut meters: Vec<MeterChange> = meter_changes.to_vec();
+    meters.sort_by_key(|m| m.at_index);
+    for (i, m) in meters.iter().enumerate() {
+        if m.at_index >= notes.len() {
+            return Err(format!(
+                "拍号变化位置 {} 越界（全谱 {} 个音）",
+                m.at_index,
+                notes.len()
+            ));
+        }
+        if !m.beats_per_bar.is_finite() || m.beats_per_bar <= 0.0 || m.beats_per_bar > 12.0 {
+            return Err(format!(
+                "第 {} 个音起拍数 {} 不在 (0, 12] 内",
+                m.at_index + 1,
+                m.beats_per_bar
+            ));
+        }
+        if i > 0 && meters[i - 1].at_index == m.at_index {
+            return Err(format!("第 {} 个音有两处拍号变化", m.at_index + 1));
+        }
+    }
+    let provenance = provenance.map(|p| Provenance {
+        collection: p.collection.filter(|v| !v.trim().is_empty()),
+        edition_holder: p.edition_holder.filter(|v| !v.trim().is_empty()),
+        locator: p.locator.filter(|v| !v.trim().is_empty()),
+        school: p.school.filter(|v| !v.trim().is_empty()),
+    });
 
     let mut columns = Vec::with_capacity(notes.len());
     let mut acc = 0.0_f64;
     let mut bar = 1usize;
+    let mut current_beats = beats_per_bar;
     let mut section_ordinal = 0usize;
     for (index, note) in notes.iter().enumerate() {
         if note.section.is_some() {
@@ -518,7 +616,20 @@ pub fn aligned_document(
             ));
         }
         let beats = duration_to_beats(&note.duration, note.jianpu_dot);
-        if acc > 0.0 && acc + beats > beats_per_bar {
+        let meter_change = meters.iter().any(|m| m.at_index == index);
+        if meter_change {
+            current_beats = meters
+                .iter()
+                .find(|m| m.at_index == index)
+                .unwrap()
+                .beats_per_bar;
+            // 拍号变化处起新小节（首音除外），旧小节不满也封口
+            if index > 0 && acc > 0.0 {
+                bar += 1;
+                acc = 0.0;
+            }
+        }
+        if acc > 0.0 && acc + beats > current_beats {
             bar += 1;
             acc = 0.0;
         }
@@ -534,6 +645,18 @@ pub fn aligned_document(
             jianpu_source: d.jianpu_source,
             jianzi: d.jianzi,
             tab: d.tab,
+            tone_marker: if note.jianpu_number.as_deref() == Some("0") {
+                "休止"
+            } else {
+                match note.jianzi.tone_type.as_deref() {
+                    Some("泛") => "泛",
+                    Some("散") => "散",
+                    Some("按") => "按",
+                    _ => "未知",
+                }
+            },
+            beats_per_bar: current_beats,
+            meter_change,
             components: components(&note.jianzi),
             trace: d.trace,
             frequency_hz: d.frequency_hz,
@@ -548,6 +671,12 @@ pub fn aligned_document(
         jianpu: columns.iter().map(|c| c.jianpu.clone()).collect(),
         jianzi: columns.iter().map(|c| c.jianzi.clone()).collect(),
         tab: columns.iter().map(|c| c.tab.clone()).collect(),
+        tone_marker: columns.iter().map(|c| c.tone_marker).collect(),
+    };
+    let three_rows = ThreeRows {
+        staff: rows.staff.clone(),
+        jianpu: rows.jianpu.clone(),
+        jianzi: rows.jianzi.clone(),
     };
     let count = |b: &str| columns.iter().filter(|c| c.readability_band == b).count();
     let summary = AlignedSummary {
@@ -569,7 +698,10 @@ pub fn aligned_document(
 
     Ok(AlignedDocument {
         tuning_id: tuning_id.to_string(),
+        provenance,
+        meter_changes: meters,
         rows,
+        three_rows,
         columns,
         summary,
     })
@@ -587,15 +719,21 @@ pub fn format_json(input_json: &str) -> Result<String, String> {
         concert_pitch: Option<f64>,
         #[serde(rename = "beatsPerBar", default)]
         beats_per_bar: Option<f64>,
+        #[serde(rename = "meterChanges", default)]
+        meter_changes: Vec<MeterChange>,
+        #[serde(default)]
+        provenance: Option<Provenance>,
     }
     let req: Request =
         serde_json::from_str(input_json).map_err(|e| format!("四行对齐参数解析失败：{e}"))?;
-    let doc = aligned_document(
+    let doc = aligned_document_ext(
         &req.notes,
         req.tuning_id.as_deref().unwrap_or("zhengdiao"),
         req.concert_pitch
             .unwrap_or(crate::pitch::CONCERT_PITCH_DEFAULT),
         req.beats_per_bar.unwrap_or(4.0),
+        &req.meter_changes,
+        req.provenance,
     )?;
     serde_json::to_string_pretty(&doc).map_err(|e| format!("四行对齐序列化失败：{e}"))
 }
@@ -743,7 +881,18 @@ mod tests {
         assert_eq!(fen_fraction(" 半 "), Some(0.5));
         // 越界显式拒绝：不外推到下一徽之后、不静默当整徽
         for bad in [
-            "", " ", "分", "abc", "六徽", "11", "99", "-1", "1.5", "6.0", "十一分", "inf",
+            "",
+            " ",
+            "分",
+            "abc",
+            "六徽",
+            "11",
+            "99",
+            "-1",
+            "1.5",
+            "6.0",
+            "十一分",
+            "inf",
             "NaN",
         ] {
             assert_eq!(fen_fraction(bad), None, "{bad:?}");
@@ -1111,5 +1260,90 @@ mod tests {
                 proptest::prop_assert_eq!(col.bar, i / beats_per_bar as usize + 1);
             }
         }
+    }
+    // ── 浙派三行对照吸收：拍号变化 / 泛按散 / 出处 / 三行 ──
+    #[test]
+    fn meter_change_starts_new_bar_and_marks_column() {
+        let notes: Vec<TextNote> = (0..7).map(|_| pressed()).collect();
+        let doc = aligned_document_ext(
+            &notes,
+            "zhengdiao",
+            440.0,
+            4.0,
+            &[MeterChange {
+                at_index: 4,
+                beats_per_bar: 3.0,
+            }],
+            None,
+        )
+        .unwrap();
+        let bars: Vec<usize> = doc.columns.iter().map(|c| c.bar).collect();
+        assert_eq!(bars, vec![1, 1, 1, 1, 2, 2, 2]);
+        assert!(doc.columns[4].meter_change);
+        assert_eq!(doc.columns[4].beats_per_bar, 3.0);
+        assert_eq!(doc.columns[0].beats_per_bar, 4.0);
+        assert_eq!(doc.meter_changes.len(), 1);
+    }
+
+    #[test]
+    fn invalid_meter_change_rejected_not_ignored() {
+        let notes = vec![pressed()];
+        for bad in [
+            vec![MeterChange {
+                at_index: 1,
+                beats_per_bar: 3.0,
+            }],
+            vec![MeterChange {
+                at_index: 0,
+                beats_per_bar: 0.0,
+            }],
+            vec![
+                MeterChange {
+                    at_index: 0,
+                    beats_per_bar: 3.0,
+                },
+                MeterChange {
+                    at_index: 0,
+                    beats_per_bar: 2.0,
+                },
+            ],
+        ] {
+            assert!(aligned_document_ext(&notes, "zhengdiao", 440.0, 4.0, &bad, None).is_err());
+        }
+    }
+
+    #[test]
+    fn tone_markers_and_three_rows_and_provenance() {
+        let notes = vec![
+            note(
+                serde_json::json!({"jianpuNumber":"5","duration":"四分","jianzi":{"toneType":"散","rightAction":"乚","stringNumber":"一"}}),
+            ),
+            note(
+                serde_json::json!({"jianpuNumber":"6","duration":"四分","jianzi":{"toneType":"泛","leftFinger":"大","hui":"七","rightAction":"乚","stringNumber":"一"}}),
+            ),
+            pressed(),
+            note(serde_json::json!({"jianpuNumber":"0","duration":"四分","jianzi":{}})),
+        ];
+        let doc = aligned_document_ext(
+            &notes,
+            "zhengdiao",
+            440.0,
+            4.0,
+            &[],
+            Some(Provenance {
+                collection: Some("碣石调·幽兰".into()),
+                edition_holder: None,
+                locator: Some("卷一".into()),
+                school: Some("浙派".into()),
+            }),
+        )
+        .unwrap();
+        assert_eq!(doc.rows.tone_marker, vec!["散", "泛", "按", "休止"]);
+        assert_eq!(doc.three_rows.staff.len(), 4);
+        assert_eq!(doc.three_rows.jianpu, doc.rows.jianpu);
+        assert_eq!(doc.three_rows.jianzi, doc.rows.jianzi);
+        let prov = doc.provenance.unwrap();
+        assert_eq!(prov.school.as_deref(), Some("浙派"));
+        assert!(prov.edition_holder.is_none(), "未给的出处不编造");
     }
 }
