@@ -19,6 +19,14 @@
 - CI 的 web job 会先用 wasm-pack 重建 WASM 再构建，所以 CI 里
   类型是对的；但 web job 更早死在 `verify-wasm-fresh`（指纹过期），
   rust job 同期红。两道红灯都不是 required check，PR 照常合并。
+- 续测（2026-12-29 同日）：taiyin-guqin-alws 的 Root Directory
+  已改仓库根并保存，Redeploy 最新 main（PR #86，`5224730`）
+  构建在仓库根执行 install 与 build-static，但失败：
+  `Error: wasm32-unknown-unknown target not found in sysroot`，
+  Hint 为 `rustup target add wasm32-unknown-unknown`。
+  原因：`scripts/build-static.sh` 只在 cargo 缺失时装 Rust
+  工具链，从不装 wasm32 target；Vercel 构建机有 cargo、
+  没 target，wasm-pack 编译第一步就挂。线上仍停 PR #61 旧版。
 
 ## 2. 根因分类
 
@@ -62,6 +70,12 @@
   Vercel 两个状态设为 required（设置页操作，见清单）。
 - REQ-5：Vercel 只保留一个生产项目（保留对外公布的
   taiyin-guqin-alws），另一个断开 Git 或删除，止住配额双吃。
+- REQ-6：`scripts/build-static.sh` 必须无条件确保 wasm32
+  target：缺 rustup 时先补装 rustup 工具链（cargo 存在不等于
+  rustup 存在，且 target 要装进实际编译用的 sysroot），然后
+  `rustup target add wasm32-unknown-unknown`，再跑 wasm-pack。
+  wasm-bindgen CLI 由 wasm-pack 自行下载匹配版，不单独装。
+  闸门脚本机核构建脚本含该命令（判据 D），变异自证能红。
 
 ## 5. 验收
 
@@ -73,6 +87,9 @@
   追上 main（需 REQ-4/5 设置配合与配额恢复）。
 - AC-4：故意让任一 required 检查变红时 PR 无法合并
   （设置页验收）。
+- AC-5：REQ-6 合并后 Redeploy 最新 main，构建越过 wasm-pack
+  编译步（不再报 target not found），最终状态 success、
+  线上追上 main。
 
 ## 6. 需要人在设置页做的事（不跑命令）
 
