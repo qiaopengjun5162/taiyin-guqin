@@ -14,9 +14,11 @@
  *
  * # 判据（静态、秒级、不联网）
  *
- * A. 根 vercel.json 与 apps/web/vercel.json 的 buildCommand
- *    都必须走 scripts/build-static.sh（现编 WASM），
- *    不许退回裸 pnpm build 用旧产物。
+ * A. 根 vercel.json 的 buildCommand 必须走
+ *    scripts/build-static.sh（现编 WASM）。生产项目 Root
+ *    Directory 必须是仓库根——子目录构建够不到 crates/
+ *    （Vercel 官方限制，cd ../.. 实测失败），apps/web 的
+ *    vercel.json 不得再作生产根，设置清单见规格第 6 节。
  * B. apps/web/src 里强类型调用的 WASM 导出
  *    （getWasmSync().xxx / wasm.xxx）必须都在
  *    crates/taiyin-core/wasm-exports.json 契约内；
@@ -84,7 +86,7 @@ function collectSourceFiles(dir) {
 
 function runReal() {
   const problems = [];
-  for (const rel of ["vercel.json", "apps/web/vercel.json"]) {
+  for (const rel of ["vercel.json"]) {
     const p = join(ROOT, rel);
     if (!existsSync(p)) {
       console.error(`环境问题：缺 ${rel}`);
@@ -110,7 +112,7 @@ function runReal() {
     process.exit(1);
   }
   console.log(
-    `Vercel 生产构建闸门绿：两份 vercel.json 均现编 WASM，` +
+    `Vercel 生产构建闸门绿：根 vercel.json 现编 WASM，` +
       `前端 ${calls.size} 个强类型 WASM 调用全在契约（${contract.exports.length} 个导出）内。`,
   );
 }

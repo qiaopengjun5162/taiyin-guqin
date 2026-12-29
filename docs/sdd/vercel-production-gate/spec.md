@@ -45,8 +45,13 @@
 ## 4. 需求
 
 - REQ-1：Vercel 构建必须从 Rust 源码现编 WASM，不得使用
-  提交态预编译产物。根目录与 apps/web 两份 vercel.json
-  的 buildCommand 都必须走 `scripts/build-static.sh`。
+  提交态预编译产物。实现方式只能是把项目 Root Directory
+  改为仓库根（`./`），走根 vercel.json 的
+  `scripts/build-static.sh`。Vercel 官方文档明确：Root
+  Directory 子目录构建不能访问目录外文件、不能用 `..`
+  上移（2026-12-29 本 PR 首版试 `cd ../..` 实测快速失败
+  已证伪）。apps/web/vercel.json 保留作子目录模式的
+  历史配置，不得再作为生产项目根。
 - REQ-2：新增静态闸门 `scripts/verify-vercel-production.mjs`，
   机核 REQ-1 与「前端强类型调用的 WASM 导出 ⊆ 导出契约」，
   带 --self-test 变异自证能红。
@@ -62,7 +67,8 @@
 
 - AC-1：`node scripts/verify-vercel-production.mjs --self-test`
   变异全红、实跑全绿。
-- AC-2：两份 vercel.json 的 buildCommand 均含 build-static.sh。
+- AC-2：根 vercel.json 的 buildCommand 含 build-static.sh，
+  且生产项目 Root Directory 为仓库根（设置页核对）。
 - AC-3：下一次 main 部署 Vercel 状态 success，线上版本
   追上 main（需 REQ-4/5 设置配合与配额恢复）。
 - AC-4：故意让任一 required 检查变红时 PR 无法合并
@@ -76,11 +82,16 @@
    关闭管理员绕过（Do not allow bypassing）。
    风险：当前 web/rust 既存红灯未清前，所有 PR 都会被拦——
    这正是闸门的意义；先合本修复并清红灯，再开。
-2. Vercel 项目 taiyin-guqin（非 alws）：Settings → Git →
-   Disconnect，或直接删除项目。保留 taiyin-guqin-alws
-   （对外链接）。风险：taiyin-guqin.vercel.app 域名失效，
-   若已对外公布需先确认。
-3. 本地补 CI 接线一行（或让 Hermes 做）：build.yml 的 web job
+2. Vercel 项目 taiyin-guqin-alws（保留的那个）：
+   Settings → Build and Deployment → Root Directory
+   改为 `./`（仓库根）并保存，然后 Redeploy 最新 main。
+   这一步是生产恢复的关键：根目录构建走根 vercel.json
+   现编 WASM。风险：首次构建要装 Rust 工具链，耗时数分钟；
+   构建失败不影响当前线上旧版。
+3. Vercel 项目 taiyin-guqin（非 alws）：Settings → Git →
+   Disconnect，或直接删除项目。风险：
+   taiyin-guqin.vercel.app 域名失效，若已对外公布需先确认。
+4. 本地补 CI 接线一行（或让 Hermes 做）：build.yml 的 web job
    加 `node scripts/verify-vercel-production.mjs --self-test`
    与实跑行，并登记 verify-gate-coverage。
 
