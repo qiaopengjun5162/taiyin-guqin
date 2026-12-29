@@ -144,7 +144,7 @@ pub fn validate_ontology(elements: &[ScoreElement]) -> Result<(), ScoreStructure
                         e.id
                     )));
                 }
-                if e.duration_ticks.map_or(true, |d| d == 0) {
+                if e.duration_ticks.is_none_or(|d| d == 0) {
                     return Err(ScoreStructureError::InvalidOntology(format!(
                         "Note {} 缺正时值语义",
                         e.id
@@ -158,7 +158,7 @@ pub fn validate_ontology(elements: &[ScoreElement]) -> Result<(), ScoreStructure
                         e.id
                     )));
                 }
-                if e.duration_ticks.map_or(true, |d| d == 0) {
+                if e.duration_ticks.is_none_or(|d| d == 0) {
                     return Err(ScoreStructureError::InvalidOntology(format!(
                         "Rest {} 缺正时值语义",
                         e.id
@@ -268,7 +268,7 @@ pub fn validate_measure(measure: &MeasureCheck) -> Result<(), ScoreStructureErro
         )));
     }
     let expected = numerator / denominator;
-    if measure.note_durations_ticks.iter().any(|d| *d == 0) {
+    if measure.note_durations_ticks.contains(&0) {
         return Err(ScoreStructureError::InvalidMeasure(format!(
             "小节 {} 含零时值音符",
             measure.number

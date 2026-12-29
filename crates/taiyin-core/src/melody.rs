@@ -227,10 +227,12 @@ pub fn analyze_melody_json(input_json: &str) -> Result<String, String> {
                     ),
                 });
             }
-            if ps == cs {
-                if let (Some(ph), Some(ch)) = (hui_of(prev), hui_of(cur)) {
-                    if (ph - ch).abs() >= 4.0 && beats <= 0.5 {
-                        warnings.push(MelodyWarning {
+            if ps == cs
+                && let (Some(ph), Some(ch)) = (hui_of(prev), hui_of(cur))
+                && (ph - ch).abs() >= 4.0
+                && beats <= 0.5
+            {
+                warnings.push(MelodyWarning {
                             kind: "playability",
                             note_index: Some(i),
                             message: format!(
@@ -238,8 +240,6 @@ pub fn analyze_melody_json(input_json: &str) -> Result<String, String> {
                                 i + 1
                             ),
                         });
-                    }
-                }
             }
         }
         if cur.jianzi.left_finger.as_deref() == Some("跪")
@@ -352,9 +352,7 @@ mod tests {
 
     #[test]
     fn playability_fast_cross_string_and_gui_streak() {
-        let fast = format!(
-            r#"{{"duration":"八分","jianzi":{{"toneType":"按","leftFinger":"大","hui":"九","rightAction":"挑","stringNumber":"7"}}}}"#
-        );
+        let fast = r#"{"duration":"八分","jianzi":{"toneType":"按","leftFinger":"大","hui":"九","rightAction":"挑","stringNumber":"7"}}"#.to_string();
         let r = report(&[note(1, None), fast]);
         assert!(
             r["warnings"]

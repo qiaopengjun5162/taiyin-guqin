@@ -138,8 +138,7 @@ pub fn validate_entry(entry: &LibraryEntry) -> Result<(), TranscriptionLoopError
         && entry
             .proofreader
             .as_deref()
-            .map(str::trim)
-            .unwrap_or("")
+            .map_or("", str::trim)
             .is_empty()
     {
         return Err(TranscriptionLoopError::ArchiveGate(format!(
