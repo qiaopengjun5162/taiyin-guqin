@@ -25,6 +25,7 @@ pub mod wasm;
 
 pub mod aligned_rows;
 pub mod annotation;
+pub mod atomic_batch;
 pub mod bars;
 pub mod board;
 pub mod catalog_governance;
