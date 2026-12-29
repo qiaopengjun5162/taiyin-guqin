@@ -33,6 +33,7 @@ pub mod dual_view;
 pub mod dynamic_score;
 pub mod explain;
 pub mod follow_score;
+pub mod font_registry;
 pub mod glyph_placeholder;
 pub mod handwriting_input;
 pub mod huifen;
