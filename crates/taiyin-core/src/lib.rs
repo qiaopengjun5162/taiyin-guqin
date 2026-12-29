@@ -31,6 +31,7 @@ pub mod concordance;
 pub mod describe;
 pub mod explain;
 pub mod follow_score;
+pub mod glyph_placeholder;
 pub mod huifen;
 pub mod ime;
 pub mod jianpu;
