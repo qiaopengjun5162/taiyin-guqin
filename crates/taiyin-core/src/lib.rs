@@ -63,6 +63,7 @@ pub mod score_text;
 pub mod sheet;
 pub mod structured_export;
 pub mod symbol_profile;
+pub mod transcription_loop;
 pub mod voice_group;
 pub mod wav;
 
