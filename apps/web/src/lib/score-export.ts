@@ -143,10 +143,32 @@ export function formatScoreAsStructured(
   return getWasmSync().format_score_structured(JSON.stringify(payload));
 }
 
+/** 谱面出处四要素（#84）：全是标注不是核验，空字段不编造。 */
+export interface ScoreProvenance {
+  /** 谱集名。 */
+  collection?: string | null;
+  /** 版本 / 馆藏。 */
+  editionHolder?: string | null;
+  /** 卷次 / 页码定位。 */
+  locator?: string | null;
+  /** 流派 / 打谱人，如「浙派」。 */
+  school?: string | null;
+}
+
+/** 一处拍号变化：从第 `atIndex` 个音（0 起）起每小节 `beatsPerBar` 拍。 */
+export interface MeterChange {
+  atIndex: number;
+  beatsPerBar: number;
+}
+
 export interface AlignedRowsOptions {
   /** 定弦标识（如 `zhengdiao` / `ruibin`），未知定弦核心直接报错。 */
   tuningId?: string;
   beatsPerBar?: number;
+  /** 拍号变化标注（#84），非法（越界 / 重复 / 拍数越界）核心整份报错。 */
+  meterChanges?: MeterChange[];
+  /** 出处标注（#84），核心修剪空字段后回显。 */
+  provenance?: ScoreProvenance | null;
 }
 
 export interface AlignedColumn {
@@ -158,6 +180,12 @@ export interface AlignedColumn {
   jianpuSource: "score" | "derived" | "rest" | "missing";
   jianzi: string | null;
   tab: string | null;
+  /** 泛 / 按 / 散 / 休止 / 未知（#84），未知不猜成按音。 */
+  toneMarker: string;
+  /** 本列所在小节的每小节拍数（拍号变化后随之变）。 */
+  beatsPerBar: number;
+  /** 本列是拍号变化的第一音。 */
+  meterChange: boolean;
   components: Array<{
     slot: string;
     value: string | null;
@@ -177,11 +205,23 @@ export interface AlignedColumn {
 
 export interface AlignedRowsDocument {
   tuningId: string;
+  /** 出处标注回显（未标注时缺省，不编造）。 */
+  provenance?: ScoreProvenance;
+  /** 生效的拍号变化（按 atIndex 升序）。 */
+  meterChanges: MeterChange[];
   rows: {
     staff: Array<string | null>;
     jianpu: Array<string | null>;
     jianzi: Array<string | null>;
     tab: Array<string | null>;
+    /** 泛 / 按 / 散标记行，与列等长。 */
+    toneMarker: string[];
+  };
+  /** 三行对照（五线 / 简谱 / 减字）：四行的子集视图（#84）。 */
+  threeRows: {
+    staff: Array<string | null>;
+    jianpu: Array<string | null>;
+    jianzi: Array<string | null>;
   };
   columns: AlignedColumn[];
   summary: {
@@ -220,6 +260,8 @@ export function formatAlignedRows(
     })),
     tuningId: options.tuningId ?? "zhengdiao",
     beatsPerBar: options.beatsPerBar ?? 4,
+    meterChanges: options.meterChanges ?? [],
+    provenance: options.provenance ?? null,
   };
   const fn = (
     getWasmSync() as unknown as Record<string, unknown>
@@ -230,9 +272,62 @@ export function formatAlignedRows(
       "当前核心产物缺少 format_aligned_rows 导出（.wasm 产物比源码旧，需重建 WASM 后刷新）",
     );
   }
-  return JSON.parse(
+  const raw = JSON.parse(
     (fn as (input: string) => string)(JSON.stringify(payload)),
-  ) as AlignedRowsDocument;
+  ) as Partial<AlignedRowsDocument> & {
+    rows: AlignedRowsDocument["rows"] & { tone_marker?: string[] };
+  };
+  // 提交态 .wasm 可能比核心源码旧（无 #84 字段）：补齐缺省形状让面板
+  // 不崩，但不编造——三行取四行子集、音色显「未知」、拍号 / 出处只
+  // 回显用户自己的标注。生产 / 预览现编 WASM 时走核心真值。
+  const meterChanges =
+    raw.meterChanges ??
+    [...(options.meterChanges ?? [])].sort((a, b) => a.atIndex - b.atIndex);
+  const columns = (raw.columns ?? []).map((col) => ({
+    ...col,
+    toneMarker: col.toneMarker ?? "未知",
+    beatsPerBar: col.beatsPerBar ?? options.beatsPerBar ?? 4,
+    meterChange:
+      col.meterChange ?? meterChanges.some((m) => m.atIndex === col.index),
+  }));
+  const provenance =
+    raw.provenance ?? trimProvenance(options.provenance ?? null);
+  return {
+    ...(raw as AlignedRowsDocument),
+    ...(provenance ? { provenance } : {}),
+    meterChanges,
+    rows: {
+      ...raw.rows,
+      toneMarker:
+        raw.rows.toneMarker ??
+        raw.rows.tone_marker ??
+        columns.map((c) => c.toneMarker),
+    },
+    threeRows: raw.threeRows ?? {
+      staff: raw.rows.staff,
+      jianpu: raw.rows.jianpu,
+      jianzi: raw.rows.jianzi,
+    },
+    columns,
+  };
+}
+
+/** 出处修剪：去空白、空字段去掉、全空返回 undefined（与核心口径一致）。 */
+function trimProvenance(
+  p: ScoreProvenance | null,
+): ScoreProvenance | undefined {
+  if (!p) return undefined;
+  const out: ScoreProvenance = {};
+  for (const key of [
+    "collection",
+    "editionHolder",
+    "locator",
+    "school",
+  ] as const) {
+    const v = p[key]?.trim();
+    if (v) out[key] = v;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**

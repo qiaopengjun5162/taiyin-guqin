@@ -237,6 +237,8 @@ export {
   formatAlignedRows,
   type AlignedRowsDocument,
   type AlignedColumn,
+  type MeterChange,
+  type ScoreProvenance,
 } from "@/lib/score-export";
 
 // ──────────────────────────────────────────────

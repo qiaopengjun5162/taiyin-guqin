@@ -497,6 +497,36 @@ describe("formatAlignedRows", () => {
       formatAlignedRows([makeNote()], { tuningId: "nope" }),
     ).toThrow(/未知定弦/);
   });
+
+  it("三行 / 拍号 / 出处形状齐全（#84，旧 .wasm 下薄壳归一不编造）", () => {
+    const doc = formatAlignedRows(
+      [makeNote({ jianpuNumber: "5" }), makeNote({ id: "n2" })],
+      {
+        meterChanges: [{ atIndex: 1, beatsPerBar: 3 }],
+        provenance: {
+          collection: " 某谱集 ",
+          editionHolder: "",
+          school: "浙派",
+        },
+      },
+    );
+    // 三行是四行子集、与列等长
+    expect(doc.threeRows.staff).toEqual(doc.rows.staff);
+    expect(doc.threeRows.jianpu).toEqual(doc.rows.jianpu);
+    expect(doc.threeRows.jianzi).toEqual(doc.rows.jianzi);
+    expect(doc.threeRows.staff).toHaveLength(2);
+    // 拍号变化回显且列级标记对齐
+    expect(doc.meterChanges).toEqual([{ atIndex: 1, beatsPerBar: 3 }]);
+    expect(doc.columns[1].meterChange).toBe(true);
+    expect(doc.columns[1].beatsPerBar).toBe(3);
+    expect(doc.columns[0].meterChange).toBe(false);
+    // 出处修剪空字段后回显；音色行与列等长（旧产物显「未知」不猜）
+    expect(doc.provenance?.collection).toBe("某谱集");
+    expect(doc.provenance?.school).toBe("浙派");
+    expect(doc.provenance?.editionHolder ?? null).toBeNull();
+    expect(doc.rows.toneMarker).toHaveLength(2);
+    expect(doc.columns[0].toneMarker).toBeTruthy();
+  });
 });
 
 describe("downloadTextFile", () => {
