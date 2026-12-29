@@ -482,8 +482,7 @@ fn derive(note: &TextNote, ctx: PitchContext, tuning_id: &str) -> Derived {
         let broken = trace
             .iter()
             .find(|s| s.status == "missing" || s.status == "invalid")
-            .map(|s| s.stage)
-            .unwrap_or("pitch");
+            .map_or("pitch", |s| s.stage);
         TraceStep {
             stage: "pitch",
             status: "missing",
@@ -537,7 +536,8 @@ fn derive(note: &TextNote, ctx: PitchContext, tuning_id: &str) -> Derived {
 }
 
 /// 派生四行对齐文档。时值名不在可导出表、定弦未知时整份报错，不静默降级。
-pub fn aligned_document(
+#[cfg(test)]
+pub(crate) fn aligned_document(
     notes: &[TextNote],
     tuning_id: &str,
     concert_pitch: f64,
@@ -549,7 +549,7 @@ pub fn aligned_document(
 /// 带拍号变化与出处标注的四行 / 三行对齐文档。
 /// 拍号变化非法（越界、重复位置、拍数非正或过大）整份报错，不静默忽略——
 /// 忽略一处变化，后面所有小节号都会错且谱面看不出来。
-pub fn aligned_document_ext(
+pub(crate) fn aligned_document_ext(
     notes: &[TextNote],
     tuning_id: &str,
     concert_pitch: f64,

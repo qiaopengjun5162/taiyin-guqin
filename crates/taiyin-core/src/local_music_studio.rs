@@ -277,40 +277,48 @@ mod tests {
     #[test]
     fn valid_declarations_pass() {
         assert!(validate_pipeline(&pipeline()).is_ok());
-        assert!(validate_library_entry(&LibraryEntry {
-            relative_path: "qin/you-lan-take1.wav".into(),
-            tags: vec!["古琴".into(), "幽兰".into()],
-            db_only_metadata: false,
-        })
-        .is_ok());
-        assert!(validate_service_call(&LocalServiceCall {
-            bind_host: "127.0.0.1".into(),
-            tools: vec!["render".into(), "list_library".into()],
-            log_entry_id: "log-1".into(),
-            rollback_point_id: "snap-1".into(),
-            log_recorded_rollback_id: "snap-1".into(),
-        })
-        .is_ok());
-        assert!(validate_quant(&QuantRecommendation {
-            available_vram_gb: 16.0,
-            available_ram_gb: 32.0,
-            required_vram_gb: 12.0,
-            minimum_vram_gb: 8.0,
-            fallback: "lower-quant".into(),
-            claims_lossless_quality: false,
-        })
-        .is_ok());
-        assert!(validate_style_prompt(&StylePrompt {
-            genre: "guqin-ambient".into(),
-            mood: "meditative".into(),
-            bpm: 60,
-            instrumentation: vec!["guqin".into()],
-            vocal: "instrumental".into(),
-            vocal_detail: String::new(),
-            language: "none".into(),
-            negative_constraints: vec!["distortion".into()],
-        })
-        .is_ok());
+        assert!(
+            validate_library_entry(&LibraryEntry {
+                relative_path: "qin/you-lan-take1.wav".into(),
+                tags: vec!["古琴".into(), "幽兰".into()],
+                db_only_metadata: false,
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_service_call(&LocalServiceCall {
+                bind_host: "127.0.0.1".into(),
+                tools: vec!["render".into(), "list_library".into()],
+                log_entry_id: "log-1".into(),
+                rollback_point_id: "snap-1".into(),
+                log_recorded_rollback_id: "snap-1".into(),
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_quant(&QuantRecommendation {
+                available_vram_gb: 16.0,
+                available_ram_gb: 32.0,
+                required_vram_gb: 12.0,
+                minimum_vram_gb: 8.0,
+                fallback: "lower-quant".into(),
+                claims_lossless_quality: false,
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_style_prompt(&StylePrompt {
+                genre: "guqin-ambient".into(),
+                mood: "meditative".into(),
+                bpm: 60,
+                instrumentation: vec!["guqin".into()],
+                vocal: "instrumental".into(),
+                vocal_detail: String::new(),
+                language: "none".into(),
+                negative_constraints: vec!["distortion".into()],
+            })
+            .is_ok()
+        );
     }
 
     #[test]
