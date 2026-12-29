@@ -24,6 +24,12 @@
  *    crates/taiyin-core/wasm-exports.json 契约内；
  *    调用了契约外导出 = Rust 侧没导，生产必挂。
  * C. 契约导出数与 wasm-exports.json 的 count 字段一致。
+ * D. scripts/build-static.sh 必须含
+ *    `rustup target add wasm32-unknown-unknown`。2026-12-29
+ *    Root Directory 改仓库根后首次 Redeploy 实测：Vercel
+ *    构建机有 cargo、没 wasm32 target，wasm-pack 报
+ *    "target not found in sysroot" 挂掉。只在 cargo 缺失时
+ *    装工具链不够，target 必须无条件确保。
  *
  * # 用法
  *   node scripts/verify-vercel-production.mjs
@@ -49,6 +55,17 @@ export function checkVercelConfig(name, jsonText) {
     problems.push(
       `${name}: buildCommand「${cmd}」未走 scripts/build-static.sh，` +
         "生产会用提交态旧 WASM（2026-12-29 事故形态）",
+    );
+  }
+  return problems;
+}
+
+export function checkBuildScript(name, scriptText) {
+  const problems = [];
+  if (!/rustup\s+target\s+add\s+wasm32-unknown-unknown/.test(scriptText)) {
+    problems.push(
+      `${name}: 缺 rustup target add wasm32-unknown-unknown，` +
+        "构建机有 cargo 没 target 时 wasm-pack 必挂（2026-12-29 实测）",
     );
   }
   return problems;
@@ -94,6 +111,15 @@ function runReal() {
     }
     problems.push(...checkVercelConfig(rel, readFileSync(p, "utf8")));
   }
+  const buildScript = "scripts/build-static.sh";
+  const buildScriptPath = join(ROOT, buildScript);
+  if (!existsSync(buildScriptPath)) {
+    console.error(`环境问题：缺 ${buildScript}`);
+    process.exit(2);
+  }
+  problems.push(
+    ...checkBuildScript(buildScript, readFileSync(buildScriptPath, "utf8")),
+  );
   const contractPath = join(ROOT, "crates/taiyin-core/wasm-exports.json");
   const contract = JSON.parse(readFileSync(contractPath, "utf8"));
   if (contract.count !== contract.exports.length) {
@@ -138,6 +164,17 @@ function selfTest() {
         JSON.stringify({
           buildCommand: "cd ../.. && bash scripts/build-static.sh",
         }),
+      ).length === 0,
+    ],
+    [
+      "构建脚本缺 wasm32 target 安装必须红",
+      checkBuildScript("x", "wasm-pack build --target web").length > 0,
+    ],
+    [
+      "构建脚本含 wasm32 target 安装必须绿",
+      checkBuildScript(
+        "x",
+        "rustup target add wasm32-unknown-unknown\nwasm-pack build",
       ).length === 0,
     ],
     [
