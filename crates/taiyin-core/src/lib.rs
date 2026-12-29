@@ -29,6 +29,7 @@ pub mod bars;
 pub mod board;
 pub mod concordance;
 pub mod describe;
+pub mod dynamic_score;
 pub mod explain;
 pub mod follow_score;
 pub mod glyph_placeholder;
