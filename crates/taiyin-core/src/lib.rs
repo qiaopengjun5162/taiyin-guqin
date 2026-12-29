@@ -28,6 +28,7 @@ pub mod annotation;
 pub mod bars;
 pub mod board;
 pub mod concordance;
+pub mod corpus_gate;
 pub mod describe;
 pub mod dual_view;
 pub mod dynamic_score;
