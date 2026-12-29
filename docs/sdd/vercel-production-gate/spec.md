@@ -27,6 +27,15 @@
   原因：`scripts/build-static.sh` 只在 cargo 缺失时装 Rust
   工具链，从不装 wasm32 target；Vercel 构建机有 cargo、
   没 target，wasm-pack 编译第一步就挂。线上仍停 PR #61 旧版。
+- 再续测（2026-12-29，REQ-6 合并后 Redeploy）：wasm32 target
+  与 wasm-pack 编译已通过，死在 `next build` 类型检查两处
+  TS2345：`lianmei-candidate-panel.test.tsx(145,20)` 与
+  `lianmei.test.ts(314,20)`，均为
+  `vi.spyOn(wasm, "detect_lianmei_candidates")`，其中 wasm 被
+  强转为 `Record<string, unknown>`。spyOn 要求目标属性是函数
+  类型，unknown 值不满足；tsconfig include 覆盖 `**/*.ts(x)`，
+  生产构建连测试文件一起查。本地 tsc 复刻同约束：旧写法
+  TS2345、新写法（写明导出签名）通过。
 
 ## 2. 根因分类
 
@@ -76,6 +85,11 @@
   `rustup target add wasm32-unknown-unknown`，再跑 wasm-pack。
   wasm-bindgen CLI 由 wasm-pack 自行下载匹配版，不单独装。
   闸门脚本机核构建脚本含该命令（判据 D），变异自证能红。
+- REQ-7：测试里 spy WASM 导出时，强转必须写明被 spy 导出的
+  函数签名（如 `{ detect_lianmei_candidates: (input: string)
+  => string }`），不得用 `Record<string, unknown>` 强转后
+  spyOn。禁止为过构建关生产类型检查或用 any 糊弄。
+  闸门脚本机核测试文件无此形态（判据 E），变异自证能红。
 
 ## 5. 验收
 
@@ -89,6 +103,9 @@
   （设置页验收）。
 - AC-5：REQ-6 合并后 Redeploy 最新 main，构建越过 wasm-pack
   编译步（不再报 target not found），最终状态 success、
+  线上追上 main。
+- AC-6：REQ-7 合并后 Redeploy，构建越过 next build 类型
+  检查（不再报 lianmei 两处 TS2345），最终状态 success、
   线上追上 main。
 
 ## 6. 需要人在设置页做的事（不跑命令）

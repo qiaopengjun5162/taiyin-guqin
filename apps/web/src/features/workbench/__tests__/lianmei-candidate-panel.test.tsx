@@ -140,7 +140,9 @@ describe("LianmeiCandidatePanel", () => {
 
   it("核心识别抛错时诚实降级并给出原因", async () => {
     const { getWasmSync } = await import("@/lib/taiyin-wasm");
-    const wasm = getWasmSync() as unknown as Record<string, unknown>;
+    const wasm = getWasmSync() as unknown as {
+      detect_lianmei_candidates: (input: string) => string;
+    };
     const spy = vi
       .spyOn(wasm, "detect_lianmei_candidates")
       .mockImplementation(() => {

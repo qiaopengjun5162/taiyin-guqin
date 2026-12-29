@@ -309,7 +309,9 @@ describe("detectLianmeiCandidates + confirmLianmeiCandidate", () => {
   it("核心报错时抛中文原因，不假装没有候选", async () => {
     const notes = [pitched("a", "按", "一", "七"), pitched("b", "散", "六")];
     const { getWasmSync } = await import("../taiyin-wasm");
-    const wasm = getWasmSync() as unknown as Record<string, unknown>;
+    const wasm = getWasmSync() as unknown as {
+      detect_lianmei_candidates: (input: string) => string;
+    };
     const spy = vi
       .spyOn(wasm, "detect_lianmei_candidates")
       .mockReturnValue(JSON.stringify({ error: "模拟：请求体坏了" }));
