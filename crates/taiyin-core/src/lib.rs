@@ -57,6 +57,7 @@ pub mod puzi;
 pub mod score_text;
 pub mod sheet;
 pub mod structured_export;
+pub mod transcription_loop;
 pub mod voice_group;
 pub mod wav;
 
