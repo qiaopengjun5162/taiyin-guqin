@@ -44,6 +44,7 @@ pub mod glyph_placeholder;
 pub mod handwriting_input;
 pub mod huifen;
 pub mod ime;
+pub mod incremental_render;
 pub mod jianpu;
 pub mod jianpu_parse;
 pub mod jianzi_code;
