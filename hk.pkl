@@ -1,0 +1,7 @@
+// Shared pre-commit formatting from qiaopengjun5162/shared-hooks.
+// Formats only staged files before commit; unstaged work is preserved.
+// Update the tag to adopt a new shared version. CI checks stay required:
+// cloud API pushes do not run local hooks.
+// This repo uses native .githooks (core.hooksPath), which calls
+// `hk run pre-commit` first; do not also run `hk install` (shadowed).
+amends "hk:/git/github.com/qiaopengjun5162/shared-hooks@v0.1.0/hk/rust.pkl"
