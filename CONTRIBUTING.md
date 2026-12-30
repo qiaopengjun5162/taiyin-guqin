@@ -51,10 +51,18 @@ docs: 更新 API 文档
 仓库**统一使用 git native hook + `just`**（不依赖 python 的 pre-commit 框架）。首次克隆后运行一次：
 
 ```bash
+mise install      # 装 hk（版本见 mise.toml）
 just setup-hooks
 ```
 
-此后每次 `git commit` 会自动执行 `just precommit`，包含：
+格式化配置不在本仓各写一份：`hk.pkl` 引用共享仓
+[qiaopengjun5162/shared-hooks](https://github.com/qiaopengjun5162/shared-hooks)
+的 tag（当前 v0.1.0）。每次 `git commit` 先由原生钩子跑 `hk run pre-commit`
+只格式化暂存文件（未暂存改动原样保留），再执行 `just precommit`。
+不要再 `hk install`，会被 core.hooksPath=.githooks 遮蔽。
+CI required checks 不撤：云端 API 推送不跑本地钩子。
+
+`just precommit` 包含：
 
 - `cargo fmt --all -- --check`（格式化）
 - `cargo clippy ... -D warnings`（lint）

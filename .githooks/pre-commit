@@ -11,6 +11,11 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 
+echo "→ hk 格式化暂存文件（shared-hooks，只动暂存版，未暂存改动原样保留）"
+# 不要 hk install：core.hooksPath=.githooks 会遮蔽它；原生钩子直接调 hk。
+command -v hk >/dev/null 2>&1 || { echo "✗ 未找到 hk：先在仓库根目录运行 mise install（hk 版本见 mise.toml）" >&2; exit 1; }
+hk run pre-commit
+
 echo "→ 检查合并冲突标记与行尾空白"
 # `-I` 跳过二进制：本仓库把 wasm 产物纳入版本控制，二进制里随机出现 0x20 行尾
 # 是常态。不加 `-I` 时，一次 rebuild 就会把整批产物判成「行尾空白」，
