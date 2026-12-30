@@ -60,6 +60,7 @@ pub mod melody;
 pub mod midi;
 pub mod missing_glyph_registry;
 pub mod musicxml;
+pub mod musicxml_lint_gate;
 pub mod notation;
 pub mod pinyin;
 pub mod pitch;
