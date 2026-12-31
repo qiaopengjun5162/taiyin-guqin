@@ -56,6 +56,7 @@ pub mod kani_harness;
 pub mod lazy_model_loading;
 pub mod lianmei;
 pub mod local_music_studio;
+pub mod low_confidence_index;
 pub mod melody;
 pub mod midi;
 pub mod missing_glyph_registry;
