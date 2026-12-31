@@ -32,6 +32,7 @@ pub mod catalog_governance;
 pub mod concordance;
 pub mod converge_check;
 pub mod corpus_gate;
+pub mod defect_trend_gate;
 pub mod describe;
 pub mod dual_view;
 pub mod dynamic_score;
