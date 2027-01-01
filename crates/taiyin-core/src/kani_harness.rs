@@ -116,6 +116,9 @@ fn loop_invariant_problem(expr: &str) -> Option<String> {
                     }
                     i += 1;
                 }
+                if i >= chars.len() {
+                    return Some("字符串字面量未闭合".into());
+                }
             }
             '\'' => {
                 // 字符字面量 'x' / '\n' 跳过；生命周期 'a 不跳。
@@ -524,7 +527,15 @@ mod tests {
     // 字符串/字符字面量里的 || 与括号不误判。
     #[test]
     fn malformed_invariant_rejected_literals_not_misread() {
-        for expr in ["", "  ", "(a || b", "a || b)", ")a("] {
+        for expr in [
+            "",
+            "  ",
+            "(a || b",
+            "a || b)",
+            ")a(",
+            "label == \"a || b",
+            "label == \"abc",
+        ] {
             let mut h = harness("bad");
             h.loop_invariants = vec![expr.into()];
             assert!(
