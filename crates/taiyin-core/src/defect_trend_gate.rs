@@ -49,7 +49,10 @@ pub struct StockDefects {
 
 impl StockDefects {
     pub fn total(&self) -> u32 {
-        self.high + self.medium + self.low
+        // 饱和相加：溢出回绕会把巨额存量算成 0 而 fail-open。
+        self.high
+            .saturating_add(self.medium)
+            .saturating_add(self.low)
     }
 }
 
@@ -147,7 +150,7 @@ pub fn evaluate_gate(input: &GateInput) -> GateOutcome {
 
     // AC-4：序列逐日连续（缺天/重复/乱序点名）。
     for pair in input.samples.windows(2) {
-        if pair[1].day != pair[0].day + 1 {
+        if pair[1].day.checked_sub(pair[0].day) != Some(1) {
             reasons.push(format!(
                 "缺陷序列不连续：day {} 之后是 day {}",
                 pair[0].day, pair[1].day
@@ -458,5 +461,28 @@ mod tests {
         inp.config = config();
         inp.config.window_days = 0;
         assert_eq!(evaluate_gate(&inp).verdict, GateVerdict::Fail);
+    }
+
+    // 植入负例（独立审查）：存量计数溢出不得回绕成 0 放行；
+    // day 取 i64::MAX 时连续性判定不得溢出 panic。
+    #[test]
+    fn stock_overflow_and_day_edge_do_not_fail_open() {
+        let out = evaluate_gate(&input(
+            &[0, 0, 0, 0, 0, 0, 0],
+            StockDefects {
+                high: 0,
+                medium: u32::MAX,
+                low: 1,
+            },
+            vec![],
+        ));
+        assert_eq!(out.verdict, GateVerdict::Fail);
+        assert_eq!(out.stock.total(), u32::MAX);
+
+        let mut inp = input(&[0, 0, 0, 0, 0, 0, 0], StockDefects::default(), vec![]);
+        inp.samples[0].day = i64::MAX;
+        let out = evaluate_gate(&inp);
+        assert_eq!(out.verdict, GateVerdict::Fail);
+        assert!(out.reasons.iter().any(|r| r.contains("不连续")));
     }
 }
