@@ -826,3 +826,65 @@ describe("ImeKeyboard · 保存栏与降级", () => {
     expect(panelDetails(container).open).toBe(true);
   });
 });
+
+describe("ImeKeyboard · 单字深链（?code=，规格 single-jianzi-deep-link）", () => {
+  afterEach(() => {
+    window.history.pushState(null, "", "/");
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  it("字不完整时不显示复制按钮；拼好后复制的链接只带 ?code= 且码对应这个字", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<ImeKeyboard onAppend={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "复制单字链接" })).toBeNull();
+
+    pick("右手 · 勾");
+    pick("弦序 · 四");
+    fireEvent.click(button("复制单字链接"));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const url = writeText.mock.calls[0][0] as string;
+    expect(new URL(url).search).toBe("?code=sg4");
+    expect(await screen.findByText(/单字链接已复制（sg4）/)).toBeTruthy();
+  });
+
+  it("打开 ?code=sg4 把散勾四装进录入区，确认后才入谱", async () => {
+    window.history.pushState(null, "", "/?code=sg4");
+    const onAppend = vi.fn();
+    render(<ImeKeyboard onAppend={onAppend} />);
+
+    expect(await screen.findByText(/已载入链接里的减字/)).toBeTruthy();
+    expect(onAppend).not.toHaveBeenCalled();
+    await waitFor(() => expect(confirmButton().disabled).toBe(false));
+    expect(button("右手 · 勾").getAttribute("aria-pressed")).toBe("true");
+    expect(button("弦序 · 四").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(confirmButton());
+    expect(onAppend).toHaveBeenCalledTimes(1);
+    expect(noteAt(onAppend).jianzi).toMatchObject({
+      toneType: "散",
+      rightAction: "勹",
+      stringNumber: "四",
+    });
+  });
+
+  it("坏码与休止符码不装填、给错误提示；与整谱参数并存时整谱优先", async () => {
+    window.history.pushState(null, "", "/?code=r");
+    const first = render(<ImeKeyboard onAppend={vi.fn()} />);
+    expect(await screen.findByText(/读不通，没有载入/)).toBeTruthy();
+    expect(confirmButton().disabled).toBe(true);
+    first.unmount();
+
+    window.history.pushState(null, "", "/?code=sg4&s=whatever");
+    render(<ImeKeyboard onAppend={vi.fn()} />);
+    // 整谱优先：单字不载入、不报错，录入区保持初始态
+    expect(screen.queryByText(/已载入链接里的减字/)).toBeNull();
+    expect(screen.queryByText(/读不通/)).toBeNull();
+    expect(confirmButton().disabled).toBe(true);
+  });
+});

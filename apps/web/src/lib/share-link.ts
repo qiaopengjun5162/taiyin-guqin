@@ -157,3 +157,59 @@ export function buildScoreCodeShareUrl(
     return `?s=${code}`;
   }
 }
+
+// ──────────────────────────────────────────────
+// 单字深链（?code=<减字码>，规格 docs/sdd/single-jianzi-deep-link）
+// ──────────────────────────────────────────────
+//
+// 整谱分享（?s= / ?score=）解决「把一首谱发给琴友」；单字深链解决
+// 「就这一个字」：老师讲一个指法、琴友请教一个字，链接打开后该字
+// 落进录入区可看可改，不必整首谱陪跑。体验思路借減字拼字台的
+// ?code= 单字深链（见 docs/competitive-analysis.md 二十四章），
+// 码格式是太音自有 jianzi_code（如 sg4 = 散勾四），与对方不互通，
+// 也不复制其代码/字体。
+
+/** 单字码长度上限：最长的合法码（按音带分带走手）也远短于此，超长即畸形。 */
+export const MAX_SINGLE_JIANZI_CODE_LENGTH = 32;
+
+/**
+ * 从 query string 取单字深链的减字码；没有、畸形或与整谱参数并存时返回 null。
+ *
+ * - 只认单个码：字符集限字母数字，多码（空格分隔）、时值后缀（`:8`）
+ *   一律拒绝——单字链接只带字本身，时值等排版字段不进链接。
+ * - 与 `?s=` / `?score=` 并存时整谱优先：对方发的是整首谱，
+ *   不能让一个字抢在前面把录入区占了。
+ * - 这里只判形状，码读不读得通由核心解码器判（调用方负责提示）。
+ */
+export function readSingleJianziCode(search: string): string | null {
+  try {
+    const params = new URLSearchParams(search);
+    if (params.has("s") || params.has("score")) return null;
+    const code = params.get("code")?.trim();
+    if (!code || code.length > MAX_SINGLE_JIANZI_CODE_LENGTH) return null;
+    if (!/^[A-Za-z0-9]+$/.test(code)) return null;
+    return code;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 构造单字深链（`?code=<减字码>`）。
+ *
+ * 与整谱分享同口径：保留 origin 与 pathname（含 basePath），
+ * 清掉已有 query / hash，只留 `?code=`。
+ */
+export function buildSingleJianziShareUrl(code: string, href?: string): string {
+  const base = href ?? (typeof window !== "undefined" ? window.location.href : "");
+  if (!base) return `?code=${encodeURIComponent(code)}`;
+  try {
+    const url = new URL(base);
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("code", code);
+    return url.toString();
+  } catch {
+    return `?code=${encodeURIComponent(code)}`;
+  }
+}
