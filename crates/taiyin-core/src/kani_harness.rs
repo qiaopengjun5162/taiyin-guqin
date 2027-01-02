@@ -56,6 +56,9 @@ pub struct ProofHarness {
     pub on_counterexample: CounterexampleAction,
     /// 豁免理由，`Waive` 时必填（REQ-6.2）。
     pub waiver_reason: Option<String>,
+    /// 登记的 `#[kani::loop_invariant(...)]` 表达式原文
+    /// （最外层括号内），无循环不变式时为空（REQ-7）。
+    pub loop_invariants: Vec<String>,
 }
 
 /// 一次 harness 计划：声明计数 + 全部 harness。
@@ -84,6 +87,75 @@ fn pinned(version: &str) -> bool {
         && !matches!(v, "latest" | "main" | "master" | "nightly" | "*")
         && !v.contains('*')
         && v.chars().any(|c| c.is_ascii_digit())
+}
+
+/// loop_invariant 括号规则（REQ-7）：上游宏把不变式拼成
+/// `index <= len && <expr>` 且不给 expr 加括号，expr 含顶层
+/// `||` 时实际按 `(index <= len && A) || B` 解析，B 在无
+/// index 上界时求值，正确循环也会误报越界（上游 issue
+/// #5463，规格草案已核）。含顶层 `||` 必须整体外加一层
+/// 括号登记为 `(A || B)`。文本级扫描：跳过字符串/字符
+/// 字面量与行注释，只认括号深度为零处的 `||`；不做完整
+/// Rust 解析，闭包等复杂表达式登记前人工复核。
+fn loop_invariant_problem(expr: &str) -> Option<String> {
+    let expr = expr.trim();
+    if expr.is_empty() {
+        return Some("表达式为空".into());
+    }
+    let chars: Vec<char> = expr.chars().collect();
+    let mut depth: i32 = 0;
+    let mut top_level_or = false;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '"' => {
+                i += 1;
+                while i < chars.len() && chars[i] != '"' {
+                    if chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if i >= chars.len() {
+                    return Some("字符串字面量未闭合".into());
+                }
+            }
+            '\'' => {
+                // 字符字面量 'x' / '\n' 跳过；生命周期 'a 不跳。
+                let is_char_literal =
+                    (i + 2 < chars.len() && chars[i + 1] != '\\' && chars[i + 2] == '\'')
+                        || (i + 3 < chars.len() && chars[i + 1] == '\\' && chars[i + 3] == '\'');
+                if is_char_literal {
+                    i += if chars[i + 1] == '\\' { 3 } else { 2 };
+                }
+            }
+            '/' if i + 1 < chars.len() && chars[i + 1] == '/' => break,
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return Some("括号不配平（右括号多于左括号）".into());
+                }
+            }
+            '|' if depth == 0 && i + 1 < chars.len() && chars[i + 1] == '|' => {
+                top_level_or = true;
+                i += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if depth != 0 {
+        return Some("括号不配平（左括号未闭合）".into());
+    }
+    if top_level_or {
+        return Some(
+            "含顶层 || 未整体加括号：上游宏拼接会按 \
+             (index <= len && A) || B 解析致误报，须登记为 (A || B)"
+                .into(),
+        );
+    }
+    None
 }
 
 pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
@@ -123,10 +195,7 @@ pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
             if input.trim().is_empty() {
                 reasons.push(format!("harness {} 非确定输入名为空", h.id));
             } else if inputs.contains(&input.as_str()) {
-                reasons.push(format!(
-                    "harness {} 非确定输入重复: {}",
-                    h.id, input
-                ));
+                reasons.push(format!("harness {} 非确定输入重复: {}", h.id, input));
             }
             inputs.push(input.as_str());
         }
@@ -152,9 +221,7 @@ pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
                 ));
             }
         }
-        if h.target_uses_unsafe
-            && !h.checks.contains(&CheckKind::UndefinedBehavior)
-        {
+        if h.target_uses_unsafe && !h.checks.contains(&CheckKind::UndefinedBehavior) {
             reasons.push(format!(
                 "harness {} 目标含 unsafe 但未查未定义行为（UB）",
                 h.id
@@ -163,10 +230,7 @@ pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
         let mut seen_checks: Vec<CheckKind> = Vec::new();
         for check in &h.checks {
             if seen_checks.contains(check) {
-                reasons.push(format!(
-                    "harness {} 检查项重复声明: {:?}",
-                    h.id, check
-                ));
+                reasons.push(format!("harness {} 检查项重复声明: {:?}", h.id, check));
             }
             seen_checks.push(*check);
         }
@@ -176,13 +240,13 @@ pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
                 h.id
             ));
         }
-        if let Some(theorem) = &h.lean_theorem {
-            if !locatable(theorem) {
-                reasons.push(format!(
-                    "harness {} 的 Lean 定理引用不可定位: {}",
-                    h.id, theorem
-                ));
-            }
+        if let Some(theorem) = &h.lean_theorem
+            && !locatable(theorem)
+        {
+            reasons.push(format!(
+                "harness {} 的 Lean 定理引用不可定位: {}",
+                h.id, theorem
+            ));
         }
         if h.ci_job.trim().is_empty() {
             reasons.push(format!("harness {} 未声明 CI job", h.id));
@@ -196,22 +260,24 @@ pub fn validate_harness_plan(plan: &HarnessPlan) -> HarnessVerdict {
         match h.on_counterexample {
             CounterexampleAction::AddRegressionTest => {}
             CounterexampleAction::Ignore => {
-                reasons.push(format!(
-                    "harness {} 反例处置为忽略，拒绝",
-                    h.id
-                ));
+                reasons.push(format!("harness {} 反例处置为忽略，拒绝", h.id));
             }
             CounterexampleAction::Waive => {
                 let has_reason = h
                     .waiver_reason
                     .as_deref()
-                    .map_or(false, |r| !r.trim().is_empty());
+                    .is_some_and(|r| !r.trim().is_empty());
                 if !has_reason {
-                    reasons.push(format!(
-                        "harness {} 豁免反例但无理由留痕，拒绝",
-                        h.id
-                    ));
+                    reasons.push(format!("harness {} 豁免反例但无理由留痕，拒绝", h.id));
                 }
+            }
+        }
+        for invariant in &h.loop_invariants {
+            if let Some(problem) = loop_invariant_problem(invariant) {
+                reasons.push(format!(
+                    "harness {} loop_invariant 拒绝登记：{invariant}（{problem}）",
+                    h.id
+                ));
             }
         }
     }
@@ -243,6 +309,7 @@ mod tests {
             ci_tool_version: "0.56.0".into(),
             on_counterexample: CounterexampleAction::AddRegressionTest,
             waiver_reason: None,
+            loop_invariants: vec![],
         }
     }
 
@@ -259,10 +326,7 @@ mod tests {
             harness("parse-jianzi"),
             harness("parse-jianpu"),
         ]));
-        assert_eq!(
-            verdict,
-            HarnessVerdict::Accept { harness_count: 2 }
-        );
+        assert_eq!(verdict, HarnessVerdict::Accept { harness_count: 2 });
     }
 
     #[test]
@@ -281,10 +345,7 @@ mod tests {
 
     #[test]
     fn duplicate_id_and_unlocatable_target_rejected() {
-        let verdict = validate_harness_plan(&plan(vec![
-            harness("a"),
-            harness("a"),
-        ]));
+        let verdict = validate_harness_plan(&plan(vec![harness("a"), harness("a")]));
         assert!(matches!(verdict, HarnessVerdict::Reject { .. }));
         let mut h = harness("b");
         h.target = "解析入口".into();
@@ -335,11 +396,7 @@ mod tests {
             HarnessVerdict::Reject { .. }
         ));
         let mut h = harness("a");
-        h.checks = vec![
-            CheckKind::Panic,
-            CheckKind::Overflow,
-            CheckKind::Overflow,
-        ];
+        h.checks = vec![CheckKind::Panic, CheckKind::Overflow, CheckKind::Overflow];
         assert!(matches!(
             validate_harness_plan(&plan(vec![h])),
             HarnessVerdict::Reject { .. }
@@ -412,6 +469,94 @@ mod tests {
             HarnessVerdict::Reject { .. }
         ));
         h.waiver_reason = Some("已知误报，跟踪 issue 已开".into());
+        assert!(matches!(
+            validate_harness_plan(&plan(vec![h])),
+            HarnessVerdict::Accept { .. }
+        ));
+    }
+
+    // REQ-7 植入负例：无括号顶层 || 必须拦下并点名
+    // （上游 #5463 形状：index == 0 || last == a[index - 1]）。
+    #[test]
+    fn unparenthesized_top_level_or_invariant_rejected() {
+        for expr in [
+            "index == 0 || last == a[index - 1]",
+            "a && b || c",
+            "(a) || (b)",
+            "!(a) || b",
+        ] {
+            let mut h = harness("last-element");
+            h.loop_invariants = vec![expr.into()];
+            match validate_harness_plan(&plan(vec![h])) {
+                HarnessVerdict::Reject { reasons } => assert!(
+                    reasons
+                        .iter()
+                        .any(|r| r.contains("last-element") && r.contains(expr)),
+                    "拒绝理由须点名 harness 与表达式: {reasons:?}"
+                ),
+                other => panic!("{expr} 应被拒绝，实际 {other:?}"),
+            }
+        }
+    }
+
+    // REQ-7 放行：整体加括号、简单不变式、|| 只在括号内。
+    #[test]
+    fn parenthesized_or_simple_invariant_accepted() {
+        for expr in [
+            "(index == 0 || last == a[index - 1])",
+            "((index == 0 || last == a[index - 1]))",
+            "index <= len",
+            "index <= len && sum >= 0",
+            "(a || b) && c",
+            "!(a || b)",
+            "flags | mask == 0",
+        ] {
+            let mut h = harness("ok");
+            h.loop_invariants = vec![expr.into()];
+            assert!(
+                matches!(
+                    validate_harness_plan(&plan(vec![h])),
+                    HarnessVerdict::Accept { .. }
+                ),
+                "{expr} 应放行"
+            );
+        }
+    }
+
+    // REQ-7 植入负例：空表达式与括号不配平拒绝；
+    // 字符串/字符字面量里的 || 与括号不误判。
+    #[test]
+    fn malformed_invariant_rejected_literals_not_misread() {
+        for expr in [
+            "",
+            "  ",
+            "(a || b",
+            "a || b)",
+            ")a(",
+            "label == \"a || b",
+            "label == \"abc",
+        ] {
+            let mut h = harness("bad");
+            h.loop_invariants = vec![expr.into()];
+            assert!(
+                matches!(
+                    validate_harness_plan(&plan(vec![h])),
+                    HarnessVerdict::Reject { .. }
+                ),
+                "{expr:?} 应被拒绝"
+            );
+        }
+        let mut h = harness("lit");
+        h.loop_invariants = vec![
+            "label == \"a || (b\"".into(),
+            "ch == ')' || ch == '('".into(),
+        ];
+        // 第二条含真顶层 ||，仍须拦；只登记第一条时放行。
+        assert!(matches!(
+            validate_harness_plan(&plan(vec![h.clone()])),
+            HarnessVerdict::Reject { .. }
+        ));
+        h.loop_invariants.truncate(1);
         assert!(matches!(
             validate_harness_plan(&plan(vec![h])),
             HarnessVerdict::Accept { .. }
